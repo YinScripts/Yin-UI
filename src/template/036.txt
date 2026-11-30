@@ -794,10 +794,33 @@
             local layoutKey = table.concat({ columns, gapX, gapY, cellW, cellH, rowCoverSize, tostring(m.compact) }, "|")
             if SpotifyState._LayoutKey ~= layoutKey then
                 SpotifyState._LayoutKey = layoutKey
-                for _, rowData in pairs(SpotifyState.RowButtons) do
-                    local background = rowData.Row.BackgroundColor3
-                    applySpotifyRowLayout(rowData)
-                    rowData.Row.BackgroundColor3 = background
+                -- Arreglo (consola de Nick: "layout al abrir: 1017 ms"): re-acomodar TODAS las tarjetas en el mismo frame
+                -- congelaba ~1 s. Ahora se hacen las primeras 12 al toque y el resto de a 12 por frame (no se nota).
+                local rows = {}
+                for _, rowData in pairs(SpotifyState.RowButtons) do rows[#rows + 1] = rowData end
+                local function applyRows(a, b)
+                    for i = a, math.min(b, #rows) do
+                        local rowData = rows[i]
+                        if rowData and rowData.Row and rowData.Row.Parent then
+                            local background = rowData.Row.BackgroundColor3
+                            applySpotifyRowLayout(rowData)
+                            rowData.Row.BackgroundColor3 = background
+                        end
+                    end
+                end
+                SpotifyState._LayoutJob = (SpotifyState._LayoutJob or 0) + 1
+                local job = SpotifyState._LayoutJob
+                applyRows(1, 12)
+                if #rows > 12 then
+                    task.spawn(function()
+                        local i = 13
+                        while i <= #rows do
+                            task.wait()
+                            if SpotifyState._LayoutJob ~= job then return end
+                            applyRows(i, i + 11)
+                            i = i + 12
+                        end
+                    end)
                 end
                 -- Las tarjetas especiales dependen del tamaño de la ventana.
                 if SpotifyState._FavoritesTile then safeDestroy(SpotifyState._FavoritesTile) SpotifyState._FavoritesTile = nil end
