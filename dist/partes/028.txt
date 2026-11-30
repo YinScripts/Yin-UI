@@ -1,4 +1,516 @@
- then
+alizado" or "Crear Tema Personalizado"
+        local titleEnglish = themeName and "Edit Custom Theme" or "Create Custom Theme"
+        EditorTitle:SetAttribute("TextSpanish", titleSpanish)
+        EditorTitle:SetAttribute("TextEnglish", titleEnglish)
+        EditorTitle.Text = GetText(titleSpanish, titleEnglish)
+        local saveSpanish = themeName and "Guardar Cambios" or "Crear Tema"
+        local saveEnglish = themeName and "Save Changes" or "Create Theme"
+        SaveThemeButton:SetAttribute("TextSpanish", saveSpanish)
+        SaveThemeButton:SetAttribute("TextEnglish", saveEnglish)
+        SaveThemeButton.Text = GetText(saveSpanish, saveEnglish)
+        ThemeNameInput.Text = themeName or ""
+        ThemeNameInput.TextEditable = not themeName
+        ThemeImageInput.Text = data and (data.Background or "") or ""
+        ThemeSoundInput.Text = data and (data.Sound or "") or ""
+        TabIconEditor.build(data and data.TabIcons or nil)
+
+        for _, info in ipairs(colorRoles) do
+            local color = palette[info[1]]
+            colorFields[info[1]].Box.Text = colorToHex(color)
+            colorFields[info[1]].Swatch.BackgroundColor3 = color
+        end
+
+        EditorMock.Paint(palette)
+        EditorMock.Play()
+        EditorOverlay.Visible = true
+    end
+
+    local function closeThemeEditor()
+        EditorOverlay.Visible = false
+        EditorMock.Stop()
+        editingThemeName = nil
+    end
+
+    CloseEditor.MouseButton1Click:Connect(closeThemeEditor)
+    CancelThemeButton.MouseButton1Click:Connect(closeThemeEditor)
+    CreateThemeButton.MouseButton1Click:Connect(function() openThemeEditor(nil) end)
+
+    SaveThemeButton.MouseButton1Click:Connect(function()
+        local name = ThemeNameInput.Text:match("^%s*(.-)%s*$")
+        if name == "" then
+            EditorStatus:SetAttribute("TextSpanish", "Escribe un nombre para el tema.")
+            EditorStatus:SetAttribute("TextEnglish", "Enter a name for the theme.")
+            EditorStatus.Text = GetText("Escribe un nombre para el tema.", "Enter a name for the theme.")
+            return
+        end
+        if not editingThemeName and (OfficialThemeNames[name] or CustomThemes[name]) then
+            EditorStatus:SetAttribute("TextSpanish", "Ya existe un tema con ese nombre.")
+            EditorStatus:SetAttribute("TextEnglish", "A theme with that name already exists.")
+            EditorStatus.Text = GetText("Ya existe un tema con ese nombre.", "A theme with that name already exists.")
+            return
+        end
+
+        local paletteData = {}
+        for _, info in ipairs(colorRoles) do
+            local color = hexToColor(colorFields[info[1]].Box.Text)
+            if not color then
+                local colorErrorSpanish = info[2] .. " debe usar formato #RRGGBB."
+                local colorErrorEnglish = info[3] .. " must use the #RRGGBB format."
+                EditorStatus:SetAttribute("TextSpanish", colorErrorSpanish)
+                EditorStatus:SetAttribute("TextEnglish", colorErrorEnglish)
+                EditorStatus.Text = GetText(colorErrorSpanish, colorErrorEnglish)
+                return
+            end
+            paletteData[info[1]] = colorToArray(color)
+        end
+
+        local image = normalizeAssetId(ThemeImageInput.Text)
+        if ThemeImageInput.Text:match("%S") and not image then
+            EditorStatus:SetAttribute("TextSpanish", "El ID de imagen no es válido.")
+            EditorStatus:SetAttribute("TextEnglish", "The image ID is invalid.")
+            EditorStatus.Text = GetText("El ID de imagen no es válido.", "The image ID is invalid.")
+            return
+        end
+        local sound = normalizeAssetId(ThemeSoundInput.Text)
+        if ThemeSoundInput.Text:match("%S") and not sound then
+            EditorStatus:SetAttribute("TextSpanish", "El ID de sonido no es válido.")
+            EditorStatus:SetAttribute("TextEnglish", "The sound ID is invalid.")
+            EditorStatus.Text = GetText("El ID de sonido no es válido.", "The sound ID is invalid.")
+            return
+        end
+
+        local tabIcons, badTab = TabIconEditor.collect()
+        if tabIcons == false then
+            local errES = "El ID del ícono de " .. tostring(badTab) .. " no es válido."
+            local errEN = "The icon ID for " .. tostring(badTab) .. " is invalid."
+            EditorStatus:SetAttribute("TextSpanish", errES)
+            EditorStatus:SetAttribute("TextEnglish", errEN)
+            EditorStatus.Text = GetText(errES, errEN)
+            return
+        end
+
+        local finalName = editingThemeName or name
+        CustomThemes[finalName] = {
+            Palette = paletteData,
+            Background = image or "",
+            Sound = sound or "",
+            TabIcons = tabIcons, -- íconos propios de las pestañas (nil = los de siempre)
+        }
+        if not editingThemeName then
+            table.insert(CustomThemeOrder, finalName)
+        end
+
+        applyCustomThemeToRuntime(finalName, CustomThemes[finalName])
+        SaveCustomThemes()
+        if Window.CurrentTheme == finalName then
+            Window:SetTheme(finalName)
+        end
+        rebuildThemeCards()
+        closeThemeEditor()
+    end)
+
+    local DeleteOverlay = mk("Frame", {
+        Parent = Main,
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+        BackgroundTransparency = 0.35,
+        BorderSizePixel = 0,
+        Visible = false,
+        ZIndex = 220,
+    })
+    local DeletePanel = mk("Frame", {
+        Parent = DeleteOverlay,
+        Size = UDim2.new(0.72, 0, 0.46, 0),
+        Position = UDim2.new(0.5, 0, 0.5, 0),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        BackgroundColor3 = Theme.Background,
+        BorderSizePixel = 0,
+        ZIndex = 221,
+    })
+    DeletePanel:SetAttribute("ThemeRole", "Background")
+    corner(DeletePanel, 10)
+    stroke(DeletePanel, Theme.Stroke, 1.5, 0.25)
+
+    local DeleteLabel = mk("TextLabel", {
+        Parent = DeletePanel,
+        Size = UDim2.new(1, -24, 0, 70),
+        Position = UDim2.new(0, 12, 0, 12),
+        BackgroundTransparency = 1,
+        Text = "",
+        TextColor3 = Theme.Text,
+        TextSize = 13,
+        Font = Enum.Font.GothamBold,
+        TextWrapped = true,
+        ZIndex = 222,
+    })
+    DeleteLabel:SetAttribute("ThemeTextRole", "Text")
+
+    local CancelDelete = mk("TextButton", {
+        Parent = DeletePanel,
+        Size = UDim2.new(0.45, 0, 0, 34),
+        Position = UDim2.new(0.04, 0, 1, -46),
+        BackgroundColor3 = Theme.Secondary,
+        BorderSizePixel = 0,
+        Text = GetText("Cancelar", "Cancel"),
+        TextColor3 = Theme.Text,
+        TextSize = 12,
+        Font = Enum.Font.GothamBold,
+        ZIndex = 222,
+    })
+    CancelDelete:SetAttribute("ThemeRole", "Secondary")
+    CancelDelete:SetAttribute("ThemeTextRole", "Text")
+    CancelDelete:SetAttribute("TextSpanish", "Cancelar")
+    CancelDelete:SetAttribute("TextEnglish", "Cancel")
+    corner(CancelDelete, 6)
+
+    local ConfirmDelete = mk("TextButton", {
+        Parent = DeletePanel,
+        Size = UDim2.new(0.45, 0, 0, 34),
+        Position = UDim2.new(0.51, 0, 1, -46),
+        BackgroundColor3 = Color3.fromRGB(190, 55, 55),
+        BorderSizePixel = 0,
+        Text = GetText("Eliminar", "Delete"),
+        TextColor3 = Color3.fromRGB(255, 255, 255),
+        TextSize = 12,
+        Font = Enum.Font.GothamBold,
+        ZIndex = 222,
+    })
+    ConfirmDelete:SetAttribute("TextSpanish", "Eliminar")
+    ConfirmDelete:SetAttribute("TextEnglish", "Delete")
+    corner(ConfirmDelete, 6)
+
+    local pendingDeleteTheme = nil
+    confirmDeleteTheme = function(themeName)
+        pendingDeleteTheme = themeName
+        local deleteSpanish = "¿Eliminar el tema personalizado '" .. themeName .. "'?"
+        local deleteEnglish = "Delete the custom theme '" .. themeName .. "'?"
+        DeleteLabel:SetAttribute("TextSpanish", deleteSpanish)
+        DeleteLabel:SetAttribute("TextEnglish", deleteEnglish)
+        DeleteLabel.Text = GetText(deleteSpanish, deleteEnglish)
+        DeleteOverlay.Visible = true
+    end
+    CancelDelete.MouseButton1Click:Connect(function()
+        DeleteOverlay.Visible = false
+        pendingDeleteTheme = nil
+    end)
+    ConfirmDelete.MouseButton1Click:Connect(function()
+        local themeName = pendingDeleteTheme
+        if not themeName or not CustomThemes[themeName] then return end
+
+        if Window.CurrentTheme == themeName then
+            Window:SetTheme("Senju")
+        end
+
+        CustomThemes[themeName] = nil
+        ThemePalettes[themeName] = nil
+        ThemeBackgroundImages[themeName] = nil
+        ThemeClickSounds[themeName] = nil
+        for i = #CustomThemeOrder, 1, -1 do
+            if CustomThemeOrder[i] == themeName then
+                table.remove(CustomThemeOrder, i)
+            end
+        end
+
+        SaveCustomThemes()
+        DeleteOverlay.Visible = false
+        pendingDeleteTheme = nil
+        rebuildThemeCards()
+    end)
+
+    local lastThemeEditorLanguage = LibraryLanguage
+    RunService.Heartbeat:Connect(function()
+        local currentLanguage = LibraryLanguage
+        if currentLanguage == lastThemeEditorLanguage then return end
+        lastThemeEditorLanguage = currentLanguage
+
+        for _, root in ipairs({AutoTabTemas.Page, EditorOverlay, DeleteOverlay}) do
+            for _, element in ipairs(root:GetDescendants()) do
+                if element:IsA("TextLabel") or element:IsA("TextButton") then
+                    local spanish = element:GetAttribute("TextSpanish")
+                    local english = element:GetAttribute("TextEnglish")
+                    if spanish and english then
+                        element.Text = GetText(spanish, english)
+                    end
+                elseif element:IsA("TextBox") then
+                    local spanish = element:GetAttribute("PlaceholderSpanish")
+                    local english = element:GetAttribute("PlaceholderEnglish")
+                    if spanish and english then
+                        element.PlaceholderText = GetText(spanish, english)
+                    end
+                end
+            end
+        end
+    end)
+
+    ThemeSearchBox:GetPropertyChangedSignal("Text"):Connect(applyThemeSearch)
+    rebuildThemeCards()
+    end
+    BuildTemasTab()
+
+    local AutoTabEfectos = Window:CreateTab("Efectos", "Effects", "rbxassetid://72741468127071")
+
+    local EffectsPage = AutoTabEfectos.Page
+    EffectsPage.ScrollBarThickness = 2
+
+    local EffectsRoot = mk("Frame", {
+        Parent = EffectsPage,
+        Size = UDim2.new(1, 0, 0, 0),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        AutomaticSize = Enum.AutomaticSize.Y,
+        ZIndex = 9,
+        LayoutOrder = 1,
+    })
+
+    mk("UIPadding", {
+        Parent = EffectsRoot,
+        PaddingTop = UDim.new(0, 8),
+        PaddingLeft = UDim.new(0, 8),
+        PaddingRight = UDim.new(0, 8),
+        PaddingBottom = UDim.new(0, 10),
+    })
+
+    mk("UIListLayout", {
+        Parent = EffectsRoot,
+        Padding = UDim.new(0, 10),
+        SortOrder = Enum.SortOrder.LayoutOrder,
+    })
+
+    -- Cabecera con el efecto actual en vivo + grilla de 2 columnas
+    local EffectsUI = {}
+    EffectsUI.Hero = mk("Frame", {
+        Parent = EffectsRoot,
+        Size = UDim2.new(1, 0, 0, 96),
+        BackgroundColor3 = Theme.Secondary, -- antes negro fijo: ahora sigue al tema
+        BackgroundTransparency = 0.12,
+        BorderSizePixel = 0,
+        ClipsDescendants = true,
+        LayoutOrder = 0,
+        ZIndex = 10,
+    })
+    EffectsUI.Hero:SetAttribute("ThemeRole", "Secondary")
+    corner(EffectsUI.Hero, 16)
+    EffectsUI.HeroStroke = mk("UIStroke", {Parent = EffectsUI.Hero, Thickness = 1.5, Transparency = 0.35, Color = Theme.Accent})
+    EffectsUI.HeroGlow = mk("Frame", {
+        Parent = EffectsUI.Hero,
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundColor3 = Color3.new(1, 1, 1),
+        BackgroundTransparency = 0.82,
+        BorderSizePixel = 0,
+        ZIndex = 10,
+    })
+    EffectsUI.HeroGrad = mk("UIGradient", {
+        Parent = EffectsUI.HeroGlow,
+        Rotation = 20,
+        Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0),
+            NumberSequenceKeypoint.new(0.55, 0.6),
+            NumberSequenceKeypoint.new(1, 1),
+        }),
+    })
+    EffectsUI.HeroCaption = mk("TextLabel", {
+        Parent = EffectsUI.Hero,
+        Size = UDim2.new(0.6, 0, 0, 12),
+        Position = UDim2.new(0, 16, 0, 12),
+        BackgroundTransparency = 1,
+        Text = GetText("EFECTO DE TEXTO ACTUAL", "CURRENT TEXT EFFECT"),
+        Font = Enum.Font.GothamBlack,
+        TextSize = 9,
+        TextColor3 = Color3.fromRGB(170, 170, 180),
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 12,
+    })
+    EffectsUI.HeroCaption:SetAttribute("TextSpanish", "EFECTO DE TEXTO ACTUAL")
+    EffectsUI.HeroCaption:SetAttribute("TextEnglish", "CURRENT TEXT EFFECT")
+    EffectsUI.HeroCaption:SetAttribute("IgnoreTextEffect", true)
+    EffectsUI.HeroText = mk("TextLabel", {
+        Parent = EffectsUI.Hero,
+        Size = UDim2.new(1, -32, 0, 36),
+        Position = UDim2.new(0, 16, 0, 26),
+        BackgroundTransparency = 1,
+        Text = "Yin Yang",
+        Font = Enum.Font.GothamBlack,
+        TextSize = 32,
+        TextColor3 = Color3.new(1, 1, 1),
+        TextStrokeColor3 = Color3.new(0, 0, 0),
+        TextStrokeTransparency = 0.6,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 12,
+    })
+    EffectsUI.HeroText:SetAttribute("IgnoreTextEffect", true)
+    EffectsUI.HeroTextGrad = mk("UIGradient", {Parent = EffectsUI.HeroText})
+    EffectsUI.HeroSub = mk("TextLabel", {
+        Parent = EffectsUI.Hero,
+        Size = UDim2.new(1, -140, 0, 14),
+        Position = UDim2.new(0, 16, 0, 68),
+        BackgroundTransparency = 1,
+        Text = GetText("Tocá una tarjeta para cambiar cómo brillan los textos", "Tap a card to change how texts glow"),
+        Font = Enum.Font.GothamMedium,
+        TextSize = 10,
+        TextColor3 = Color3.fromRGB(170, 170, 180),
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        ZIndex = 12,
+    })
+    EffectsUI.HeroSub:SetAttribute("TextSpanish", "Tocá una tarjeta para cambiar cómo brillan los textos")
+    EffectsUI.HeroSub:SetAttribute("TextEnglish", "Tap a card to change how texts glow")
+    EffectsUI.HeroSub:SetAttribute("IgnoreTextEffect", true)
+    EffectsUI.HeroChip = mk("TextLabel", {
+        Parent = EffectsUI.Hero,
+        Size = UDim2.new(0, 0, 0, 22),
+        AutomaticSize = Enum.AutomaticSize.X,
+        AnchorPoint = Vector2.new(1, 1),
+        Position = UDim2.new(1, -14, 1, -12),
+        BackgroundColor3 = Theme.Accent,
+        Text = "",
+        Font = Enum.Font.GothamBlack,
+        TextSize = 10,
+        TextColor3 = Theme.AccentText,
+        ZIndex = 13,
+    })
+    EffectsUI.HeroChip:SetAttribute("ThemeRole", "Accent")
+    EffectsUI.HeroChip:SetAttribute("ThemeTextRole", "AccentText")
+    EffectsUI.HeroChip:SetAttribute("IgnoreTextEffect", true)
+    corner(EffectsUI.HeroChip, 999)
+    mk("UIPadding", {Parent = EffectsUI.HeroChip, PaddingLeft = UDim.new(0, 26), PaddingRight = UDim.new(0, 10)})
+    RowKit.IconAt(EffectsUI.HeroChip, 103456899356871, 12, UDim2.new(0, -18, 0.5, -6), 14, "AccentText")
+
+    EffectsUI.Grid = mk("Frame", {
+        Parent = EffectsRoot,
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundTransparency = 1,
+        LayoutOrder = 2,
+        ZIndex = 9,
+    })
+    -- Filtros por categoría (chips deslizables entre la cabecera y la grilla)
+    EffectsUI.Filter = "all"
+    EffectsUI.Chips = {}
+    EffectsUI.ChipBar = mk("ScrollingFrame", {
+        Parent = EffectsRoot, Size = UDim2.new(1, 0, 0, 30), BackgroundTransparency = 1, BorderSizePixel = 0,
+        ScrollBarThickness = 0, ScrollingDirection = Enum.ScrollingDirection.X, AutomaticCanvasSize = Enum.AutomaticSize.X,
+        CanvasSize = UDim2.new(0, 0, 0, 0), LayoutOrder = 1, ZIndex = 10,
+    })
+    mk("UIListLayout", {Parent = EffectsUI.ChipBar, FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder})
+    EffectsUI.PaintChips = function()
+        for _, c in ipairs(EffectsUI.Chips) do
+            local on = c.key == EffectsUI.Filter
+            c.button.BackgroundColor3 = on and Theme.Accent or Theme.Secondary
+            c.button.BackgroundTransparency = on and 0 or 0.3
+            c.button.TextColor3 = on and Theme.AccentText or Theme.TextDim
+        end
+    end
+    for i, f in ipairs({{"all", "Todos", "All"}, {"soft", "Suaves", "Soft"}, {"rainbow", "Arcoíris", "Rainbow"}, {"neon", "Neón", "Neon"},
+        {"warm", "Cálidos", "Warm"}, {"cold", "Fríos", "Cold"}, {"special", "Especiales", "Special"}}) do
+        local b = mk("TextButton", {
+            Parent = EffectsUI.ChipBar, Size = UDim2.new(0, 0, 1, -4), AutomaticSize = Enum.AutomaticSize.X, LayoutOrder = i,
+            Text = GetText(f[2], f[3]), Font = Enum.Font.GothamBold, TextSize = 11, AutoButtonColor = false, ZIndex = 11,
+        })
+        b:SetAttribute("TextSpanish", f[2])
+        b:SetAttribute("TextEnglish", f[3])
+        b:SetAttribute("IgnoreTextEffect", true)
+        corner(b, 999)
+        mk("UIPadding", {Parent = b, PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12)})
+        table.insert(EffectsUI.Chips, {key = f[1], button = b})
+        b.MouseButton1Click:Connect(function()
+            playSound(Sounds.Click, 0.5)
+            EffectsUI.Filter = f[1]
+            EffectsUI.PaintChips()
+            if EffectsUI.ApplyFilter then EffectsUI.ApplyFilter() end
+        end)
+    end
+    EffectsUI.PaintChips()
+    mk("UIGridLayout", {
+        Parent = EffectsUI.Grid,
+        CellSize = UDim2.new(0.5, -5, 0, 136),
+        CellPadding = UDim2.new(0, 10, 0, 10),
+        SortOrder = Enum.SortOrder.LayoutOrder,
+    })
+
+    local effectRows = {}
+
+    local function isEffectActive(mode)
+        return Window.CurrentTextEffect == mode or (mode == "Off" and Window.CurrentTextEffect == "Off")
+    end
+
+    local function refreshEffectRows()
+        for _, row in ipairs(effectRows) do
+            local active = isEffectActive(row.mode)
+            if row.badge then
+                row.badge.Visible = active
+                row.badge.BackgroundColor3 = Theme.Accent
+            end
+            if row.card then
+                row.card.BackgroundTransparency = active and 0.06 or 0.20
+            end
+            if row.stroke then
+                row.stroke.Transparency = active and 0.05 or 0.75
+                row.stroke.Thickness = active and 2 or 1.5
+                row.stroke:SetAttribute("ThemeRole", active and "Accent" or "Stroke")
+                row.stroke.Color = active and Theme.Accent or Theme.Stroke
+            end
+            if row.title then
+                row.title.TextColor3 = active and Theme.Accent or Theme.Text
+            end
+            if row.desc then
+                row.desc.TextColor3 = active and Theme.Text or Theme.TextDim
+            end
+            if active then
+                EffectsUI.HeroChip.Text = GetText(row.titleES or row.mode, row.titleEN or row.mode)
+            end
+        end
+        EffectsUI.HeroChip.BackgroundColor3 = Theme.Accent
+        EffectsUI.HeroChip.TextColor3 = Theme.AccentText
+        EffectsUI.HeroStroke.Color = Theme.Accent
+    end
+
+    Window._refreshEffectRows = refreshEffectRows
+
+    -- Aplica los 3 colores de una muestra: texto, brillo de fondo y barra inferior
+    local function setPreviewStripColors(entry, c1, c2, c3)
+        if not entry then return end
+        local seq = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, c1),
+            ColorSequenceKeypoint.new(0.5, c2),
+            ColorSequenceKeypoint.new(1, c3),
+        })
+        -- el texto de la muestra lleva el degradé de los 3 colores (se ve cómo corre el efecto por las letras)
+        if entry.text then entry.text.TextColor3 = Color3.new(1, 1, 1) end
+        if entry.textGrad then entry.textGrad.Color = seq end
+        if entry.glowGrad then entry.glowGrad.Color = seq end
+        if entry.barGrad then entry.barGrad.Color = seq end
+    end
+
+    local effectPreviews = {}
+    local effectPreviewElapsed = 0
+
+    local function getEffectPreviewColor(mode, elapsed)
+        if mode == "WhiteCyan" then
+            local alpha = (math.sin(elapsed * 1.6) + 1) / 2
+            return Color3.fromRGB(255, 255, 255):Lerp(Color3.fromRGB(120, 225, 255), alpha)
+        elseif mode == "WhitePink" then
+            local alpha = (math.sin(elapsed * 0.6) + 1) / 2
+            return Color3.fromRGB(255, 255, 255):Lerp(Color3.fromRGB(255, 130, 205), alpha)
+        elseif mode == "Rainbow" then
+            return Color3.fromHSV((elapsed * 0.12) % 1, 0.85, 1)
+        elseif mode == "RainbowFast" then
+            return Color3.fromHSV((elapsed * 0.45) % 1, 1, 1)
+        elseif mode == "RainbowDarkWhite" then
+            local value = (elapsed * 0.25) % 1
+            return Color3.new(value, value, value)
+        elseif mode == "ErisRainbow" then
+            local cycle = (elapsed * 0.167) % 1
+            if cycle < 0.333 then
+                return Color3.fromRGB(math.floor(255 * (1 - (cycle / 0.333))), 0, 0)
+            elseif cycle < 0.667 then
+                local value = math.floor(255 * ((cycle - 0.333) / 0.334))
+                return Color3.fromRGB(value, value, value)
+            end
+            local t = (cycle - 0.667) / 0.333
+            return Color3.fromRGB(255, math.floor(255 * (1 - t)), math.floor(255 * (1 - t)))
+        elseif mode == "FireEffect" then
+            local cycle = (elapsed * 2.2) % 1
+            if cycle < 0.33 then
                 return Color3.fromRGB(255, math.floor(60 * (cycle / 0.33)), 0)
             elseif cycle < 0.66 then
                 return Color3.fromRGB(255, math.floor(60 + 120 * ((cycle - 0.33) / 0.33)), 0)
@@ -395,323 +907,4 @@
             "FogColor", "FogEnd", "FogStart", "GeographicLatitude", "GlobalShadows",
             "OutdoorAmbient", "ShadowSoftness", "TimeOfDay",
         },
-        Terrain = {"WaterColor", "WaterReflectance", "WaterTransparency", "WaterWaveSize", "WaterWaveSpeed"},
-        Sky = {
-            "CelestialBodiesShown", "MoonAngularSize", "MoonTextureId", "SkyboxBk", "SkyboxDn",
-            "SkyboxFt", "SkyboxLf", "SkyboxOrientation", "SkyboxRt", "SkyboxUp", "StarCount",
-            "SunAngularSize", "SunTextureId",
-        },
-        Atmosphere = {"Color", "Decay", "Density", "Glare", "Haze", "Offset"},
-        Clouds = {"Color", "Cover", "Density"},
-        BloomEffect = {"Enabled", "Intensity", "Size", "Threshold"},
-        BlurEffect = {"Enabled", "Size"},
-        ColorCorrectionEffect = {"Enabled", "Brightness", "Contrast", "Saturation", "TintColor"},
-        ColorGradingEffect = {"Enabled", "TonemapperPreset"},
-        DepthOfFieldEffect = {"Enabled", "FarIntensity", "FocusDistance", "InFocusRadius", "NearIntensity"},
-        SunRaysEffect = {"Enabled", "Intensity", "Spread"},
-    }
-
-    local ShaderPresets = {
-        Morning = {
-            Lighting = {
-                ClockTime = 6.9, GeographicLatitude = 41, Brightness = 2.6,
-                Ambient = Color3.fromRGB(78, 82, 96), OutdoorAmbient = Color3.fromRGB(128, 124, 132),
-                ColorShift_Top = Color3.fromRGB(255, 214, 170), ColorShift_Bottom = Color3.fromRGB(170, 190, 228),
-                EnvironmentDiffuseScale = 0.90, EnvironmentSpecularScale = 0.85,
-                ExposureCompensation = 0.12, GlobalShadows = true, ShadowSoftness = 0.28,
-            },
-            Atmosphere = {
-                Density = 0.32, Offset = 0.18, Color = Color3.fromRGB(214, 214, 236),
-                Decay = Color3.fromRGB(126, 128, 168), Glare = 0.55, Haze = 1.60,
-            },
-            Clouds = {Cover = 0.34, Density = 0.22, Color = Color3.fromRGB(255, 236, 222)},
-            ColorCorrectionEffect = {
-                Enabled = true, Brightness = 0.03, Contrast = 0.18, Saturation = 0.16,
-                TintColor = Color3.fromRGB(255, 246, 232),
-            },
-            BloomEffect = {Enabled = true, Intensity = 0.32, Size = 26, Threshold = 0.95},
-            BlurEffect = {Enabled = false, Size = 0},
-            DepthOfFieldEffect = {Enabled = true, FarIntensity = 0.08, FocusDistance = 90, InFocusRadius = 60, NearIntensity = 0},
-            SunRaysEffect = {Enabled = true, Intensity = 0.20, Spread = 0.72},
-            ColorGradingEffect = {Enabled = false, TonemapperPreset = Enum.TonemapperPreset.Default},
-        },
-        Midday = {
-            Lighting = {
-                ClockTime = 12.4, GeographicLatitude = 30, Brightness = 3.4,
-                Ambient = Color3.fromRGB(104, 106, 112), OutdoorAmbient = Color3.fromRGB(166, 166, 172),
-                ColorShift_Top = Color3.fromRGB(255, 250, 240), ColorShift_Bottom = Color3.fromRGB(206, 222, 255),
-                EnvironmentDiffuseScale = 1.0, EnvironmentSpecularScale = 1.0,
-                ExposureCompensation = 0.06, GlobalShadows = true, ShadowSoftness = 0.12,
-            },
-            Atmosphere = {
-                Density = 0.18, Offset = 0.06, Color = Color3.fromRGB(200, 224, 255),
-                Decay = Color3.fromRGB(96, 128, 190), Glare = 0.25, Haze = 0.80,
-            },
-            Clouds = {Cover = 0.28, Density = 0.20, Color = Color3.fromRGB(255, 255, 255)},
-            ColorCorrectionEffect = {Enabled = true, Brightness = 0.02, Contrast = 0.20, Saturation = 0.22, TintColor = Color3.fromRGB(255, 253, 248)},
-            BloomEffect = {Enabled = true, Intensity = 0.20, Size = 18, Threshold = 1.4},
-            BlurEffect = {Enabled = false, Size = 0},
-            DepthOfFieldEffect = {Enabled = false},
-            SunRaysEffect = {Enabled = true, Intensity = 0.10, Spread = 0.85},
-            ColorGradingEffect = {Enabled = false, TonemapperPreset = Enum.TonemapperPreset.Default},
-        },
-        Sunset = {
-            Lighting = {
-                ClockTime = 18.1, GeographicLatitude = 26, Brightness = 2.3,
-                Ambient = Color3.fromRGB(90, 54, 62), OutdoorAmbient = Color3.fromRGB(160, 84, 60),
-                ColorShift_Top = Color3.fromRGB(255, 128, 60), ColorShift_Bottom = Color3.fromRGB(90, 60, 120),
-                EnvironmentDiffuseScale = 0.75, EnvironmentSpecularScale = 1.0,
-                ExposureCompensation = 0.08, GlobalShadows = true, ShadowSoftness = 0.38,
-            },
-            Atmosphere = {
-                Density = 0.34, Offset = 0.16, Color = Color3.fromRGB(255, 150, 96),
-                Decay = Color3.fromRGB(140, 52, 72), Glare = 1.20, Haze = 1.90,
-            },
-            Clouds = {Cover = 0.46, Density = 0.34, Color = Color3.fromRGB(255, 160, 110)},
-            ColorCorrectionEffect = {Enabled = true, Brightness = 0.02, Contrast = 0.26, Saturation = 0.28, TintColor = Color3.fromRGB(255, 212, 180)},
-            BloomEffect = {Enabled = true, Intensity = 0.50, Size = 32, Threshold = 0.85},
-            BlurEffect = {Enabled = false, Size = 0},
-            DepthOfFieldEffect = {Enabled = true, FarIntensity = 0.10, FocusDistance = 100, InFocusRadius = 50, NearIntensity = 0},
-            SunRaysEffect = {Enabled = true, Intensity = 0.32, Spread = 0.80},
-            ColorGradingEffect = {Enabled = false, TonemapperPreset = Enum.TonemapperPreset.Default},
-        },
-        Night = {
-            Lighting = {
-                ClockTime = 0.6, GeographicLatitude = 45, Brightness = 1.30,
-                Ambient = Color3.fromRGB(24, 30, 56), OutdoorAmbient = Color3.fromRGB(40, 50, 92),
-                ColorShift_Top = Color3.fromRGB(70, 96, 170), ColorShift_Bottom = Color3.fromRGB(12, 18, 44),
-                EnvironmentDiffuseScale = 0.40, EnvironmentSpecularScale = 1.0,
-                ExposureCompensation = 0.05, GlobalShadows = true, ShadowSoftness = 0.60,
-            },
-            Atmosphere = {
-                Density = 0.34, Offset = 0.20, Color = Color3.fromRGB(36, 52, 110),
-                Decay = Color3.fromRGB(10, 16, 48), Glare = 0.12, Haze = 1.60,
-            },
-            Clouds = {Cover = 0.32, Density = 0.20, Color = Color3.fromRGB(48, 62, 108)},
-            ColorCorrectionEffect = {Enabled = true, Brightness = 0.0, Contrast = 0.24, Saturation = 0.10, TintColor = Color3.fromRGB(190, 208, 255)},
-            BloomEffect = {Enabled = true, Intensity = 0.45, Size = 30, Threshold = 0.62},
-            BlurEffect = {Enabled = false, Size = 0},
-            DepthOfFieldEffect = {Enabled = false},
-            SunRaysEffect = {Enabled = false, Intensity = 0, Spread = 0.50},
-            ColorGradingEffect = {Enabled = false, TonemapperPreset = Enum.TonemapperPreset.Default},
-        },
-        Rain = {
-            Lighting = {
-                ClockTime = 15.2, GeographicLatitude = 40, Brightness = 1.05,
-                Ambient = Color3.fromRGB(40, 45, 58), OutdoorAmbient = Color3.fromRGB(68, 74, 88),
-                ColorShift_Top = Color3.fromRGB(120, 138, 172), ColorShift_Bottom = Color3.fromRGB(44, 52, 72),
-                EnvironmentDiffuseScale = 0.50, EnvironmentSpecularScale = 1.0,
-                ExposureCompensation = -0.12, GlobalShadows = true, ShadowSoftness = 0.92,
-                FogColor = Color3.fromRGB(86, 96, 116), FogStart = 12, FogEnd = 480,
-            },
-            Atmosphere = {
-                Density = 0.42, Offset = 0.22, Color = Color3.fromRGB(104, 118, 142),
-                Decay = Color3.fromRGB(44, 52, 72), Glare = 0, Haze = 3.0,
-            },
-            Clouds = {Cover = 0.90, Density = 0.78, Color = Color3.fromRGB(72, 80, 96)},
-            ColorCorrectionEffect = {Enabled = true, Brightness = -0.05, Contrast = 0.18, Saturation = -0.18, TintColor = Color3.fromRGB(200, 216, 244)},
-            BloomEffect = {Enabled = true, Intensity = 0.16, Size = 14, Threshold = 1.6},
-            BlurEffect = {Enabled = false, Size = 0},
-            DepthOfFieldEffect = {Enabled = true, FarIntensity = 0.12, FocusDistance = 60, InFocusRadius = 40, NearIntensity = 0},
-            SunRaysEffect = {Enabled = false, Intensity = 0, Spread = 0.50},
-            ColorGradingEffect = {Enabled = false, TonemapperPreset = Enum.TonemapperPreset.Default},
-            Terrain = {
-                WaterColor = Color3.fromRGB(31, 56, 77), WaterReflectance = 0.60,
-                WaterTransparency = 0.25, WaterWaveSize = 0.22, WaterWaveSpeed = 12,
-            },
-        },
-        Stormfront = {
-            Lighting = {
-                ClockTime = 16.0, GeographicLatitude = 42, Brightness = 0.85,
-                Ambient = Color3.fromRGB(30, 34, 48), OutdoorAmbient = Color3.fromRGB(52, 58, 74),
-                ColorShift_Top = Color3.fromRGB(100, 118, 156), ColorShift_Bottom = Color3.fromRGB(32, 40, 60),
-                EnvironmentDiffuseScale = 0.42, EnvironmentSpecularScale = 1.0,
-                ExposureCompensation = -0.22, GlobalShadows = true, ShadowSoftness = 0.96,
-                FogColor = Color3.fromRGB(62, 72, 92), FogStart = 10, FogEnd = 360,
-            },
-            Atmosphere = {
-                Density = 0.52, Offset = 0.24, Color = Color3.fromRGB(84, 96, 120),
-                Decay = Color3.fromRGB(28, 34, 50), Glare = 0, Haze = 3.8,
-            },
-            Clouds = {Cover = 0.98, Density = 0.92, Color = Color3.fromRGB(52, 58, 72)},
-            ColorCorrectionEffect = {Enabled = true, Brightness = -0.08, Contrast = 0.26, Saturation = -0.24, TintColor = Color3.fromRGB(190, 208, 246)},
-            BloomEffect = {Enabled = true, Intensity = 0.20, Size = 14, Threshold = 1.5},
-            BlurEffect = {Enabled = false, Size = 0},
-            DepthOfFieldEffect = {Enabled = true, FarIntensity = 0.14, FocusDistance = 46, InFocusRadius = 22, NearIntensity = 0.03},
-            SunRaysEffect = {Enabled = false, Intensity = 0, Spread = 0.50},
-            ColorGradingEffect = {Enabled = false, TonemapperPreset = Enum.TonemapperPreset.Default},
-            Terrain = {
-                WaterColor = Color3.fromRGB(21, 42, 64), WaterReflectance = 0.75,
-                WaterTransparency = 0.20, WaterWaveSize = 0.32, WaterWaveSpeed = 16,
-            },
-        },
-        Cinematic = {
-            Lighting = {
-                ClockTime = 17.2, GeographicLatitude = 30, Brightness = 1.90,
-                Ambient = Color3.fromRGB(56, 48, 60), OutdoorAmbient = Color3.fromRGB(110, 82, 86),
-                ColorShift_Top = Color3.fromRGB(230, 140, 100), ColorShift_Bottom = Color3.fromRGB(40, 44, 80),
-                EnvironmentDiffuseScale = 0.70, EnvironmentSpecularScale = 1.0,
-                ExposureCompensation = 0.02, GlobalShadows = true, ShadowSoftness = 0.45,
-            },
-            Atmosphere = {
-                Density = 0.30, Offset = 0.12, Color = Color3.fromRGB(214, 146, 120),
-                Decay = Color3.fromRGB(70, 36, 56), Glare = 0.60, Haze = 1.40,
-            },
-            Clouds = {Cover = 0.36, Density = 0.26, Color = Color3.fromRGB(240, 180, 160)},
-            ColorCorrectionEffect = {Enabled = true, Brightness = -0.01, Contrast = 0.34, Saturation = 0.04, TintColor = Color3.fromRGB(255, 226, 206)},
-            BloomEffect = {Enabled = true, Intensity = 0.38, Size = 28, Threshold = 0.90},
-            BlurEffect = {Enabled = false, Size = 0},
-            DepthOfFieldEffect = {Enabled = true, FarIntensity = 0.22, FocusDistance = 55, InFocusRadius = 16, NearIntensity = 0.10},
-            SunRaysEffect = {Enabled = true, Intensity = 0.20, Spread = 0.74},
-            ColorGradingEffect = {Enabled = false, TonemapperPreset = Enum.TonemapperPreset.Default},
-        },
-        GoldenSpecular = {
-            Lighting = {
-                ClockTime = 17.38, GeographicLatitude = 28, Brightness = 2.50,
-                Ambient = Color3.fromRGB(70, 60, 67), OutdoorAmbient = Color3.fromRGB(150, 112, 90),
-                ColorShift_Top = Color3.fromRGB(255, 176, 100), ColorShift_Bottom = Color3.fromRGB(70, 83, 126),
-                EnvironmentDiffuseScale = 0.75, EnvironmentSpecularScale = 1.0,
-                ExposureCompensation = 0.15, GlobalShadows = true, ShadowSoftness = 0.40,
-            },
-            Atmosphere = {
-                Density = 0.24, Offset = 0.06, Color = Color3.fromRGB(240, 175, 129),
-                Decay = Color3.fromRGB(97, 52, 69), Glare = 0.90, Haze = 1.10,
-            },
-            Clouds = {Cover = 0.22, Density = 0.18, Color = Color3.fromRGB(255, 204, 165)},
-            ColorCorrectionEffect = {Enabled = true, Brightness = 0.02, Contrast = 0.30, Saturation = 0.14, TintColor = Color3.fromRGB(255, 231, 207)},
-            BloomEffect = {Enabled = true, Intensity = 0.36, Size = 28, Threshold = 0.95},
-            BlurEffect = {Enabled = false, Size = 0},
-            DepthOfFieldEffect = {Enabled = true, FarIntensity = 0.13, FocusDistance = 74, InFocusRadius = 25, NearIntensity = 0.035},
-            SunRaysEffect = {Enabled = true, Intensity = 0.26, Spread = 0.80},
-            ColorGradingEffect = {Enabled = false, TonemapperPreset = Enum.TonemapperPreset.Default},
-        },
-        OilWet = {
-            Lighting = {
-                ClockTime = 18.6, GeographicLatitude = 40, Brightness = 2.6,
-                Ambient = Color3.fromRGB(70, 62, 92), OutdoorAmbient = Color3.fromRGB(96, 86, 130),
-                ColorShift_Top = Color3.fromRGB(90, 60, 110), ColorShift_Bottom = Color3.fromRGB(20, 16, 36),
-                EnvironmentDiffuseScale = 0.55, EnvironmentSpecularScale = 1.0,
-                ExposureCompensation = 0.40, GlobalShadows = true, ShadowSoftness = 0.50,
-            },
-            Atmosphere = {
-                Density = 0.24, Offset = 0.10, Color = Color3.fromRGB(110, 90, 150),
-                Decay = Color3.fromRGB(70, 40, 110), Glare = 0.40, Haze = 1.30,
-            },
-            Clouds = {Cover = 0.20, Density = 0.15, Color = Color3.fromRGB(90, 76, 120)},
-            ColorCorrectionEffect = {Enabled = true, Brightness = 0.03, Contrast = 0.36, Saturation = 0.34, TintColor = Color3.fromRGB(255, 240, 245)},
-            BloomEffect = {Enabled = true, Intensity = 0.80, Size = 38, Threshold = 0.68},
-            BlurEffect = {Enabled = false, Size = 0},
-            DepthOfFieldEffect = {Enabled = false},
-            SunRaysEffect = {Enabled = false, Intensity = 0, Spread = 0.50},
-            ColorGradingEffect = {Enabled = false, TonemapperPreset = Enum.TonemapperPreset.Default},
-        },
-        VibrantGlow = {
-            Lighting = {
-                ClockTime = 16.75, GeographicLatitude = 34, Brightness = 4.2,
-                Ambient = Color3.fromRGB(150, 130, 160), OutdoorAmbient = Color3.fromRGB(180, 155, 178),
-                ColorShift_Top = Color3.fromRGB(255, 240, 230), ColorShift_Bottom = Color3.fromRGB(184, 205, 255),
-                EnvironmentDiffuseScale = 1.0, EnvironmentSpecularScale = 0.50,
-                ExposureCompensation = 0.16, GlobalShadows = true, ShadowSoftness = 0.42,
-            },
-            Atmosphere = {
-                Density = 0.35, Offset = 0.12, Color = Color3.fromRGB(255, 200, 220),
-                Decay = Color3.fromRGB(190, 145, 210), Glare = 0.38, Haze = 2.0,
-            },
-            Clouds = {Cover = 0.38, Density = 0.30, Color = Color3.fromRGB(255, 220, 236)},
-            ColorCorrectionEffect = {
-                Enabled = true, Brightness = 0.10, Contrast = 0.20, Saturation = 0.36,
-                TintColor = Color3.fromRGB(255, 245, 250),
-            },
-            BloomEffect = {Enabled = true, Intensity = 1.35, Size = 28, Threshold = 1.80},
-            BlurEffect = {Enabled = false, Size = 0},
-            DepthOfFieldEffect = {Enabled = true, FarIntensity = 0.22, FocusDistance = 22, InFocusRadius = 30, NearIntensity = 0.04},
-            SunRaysEffect = {Enabled = true, Intensity = 0.10, Spread = 0.60},
-            ColorGradingEffect = {Enabled = false, TonemapperPreset = Enum.TonemapperPreset.Default},
-        },
-        depthstyle = {
-            Lighting = {
-                Brightness = 1.55, Ambient = Color3.fromRGB(0, 0, 0), OutdoorAmbient = Color3.fromRGB(0, 0, 0),
-                ColorShift_Top = Color3.fromRGB(0, 0, 0), ColorShift_Bottom = Color3.fromRGB(0, 0, 0),
-                EnvironmentDiffuseScale = 0, EnvironmentSpecularScale = 0,
-                ExposureCompensation = 0.10, GlobalShadows = true, ShadowSoftness = 0.35,
-                FogColor = Color3.fromRGB(255, 255, 255), FogStart = 0, FogEnd = 180,
-            },
-            Atmosphere = {
-                Density = 0.78, Offset = 0.12, Color = Color3.fromRGB(255, 255, 255),
-                Decay = Color3.fromRGB(255, 255, 255), Glare = 0.05, Haze = 4.20,
-            },
-            Clouds = {Cover = 0.55, Density = 0.50, Color = Color3.fromRGB(255, 255, 255)},
-            ColorCorrectionEffect = {
-                Enabled = true, Brightness = 0.10, Contrast = 0.42, Saturation = -1,
-                TintColor = Color3.fromRGB(255, 255, 255),
-            },
-            BloomEffect = {Enabled = true, Intensity = 0.28, Size = 22, Threshold = 1.35},
-            BlurEffect = {Enabled = false, Size = 0},
-            DepthOfFieldEffect = {Enabled = false},
-            SunRaysEffect = {Enabled = false, Intensity = 0, Spread = 0.50},
-            ColorGradingEffect = {Enabled = false, TonemapperPreset = Enum.TonemapperPreset.Default},
-        },
-        Retro = {
-            ColorCorrectionEffect = {Enabled = true, Brightness = 0.0, Contrast = 0.05, Saturation = -0.10, TintColor = Color3.fromRGB(255, 245, 224)},
-            ColorGradingEffect = {Enabled = true, TonemapperPreset = Enum.TonemapperPreset.Retro},
-            BloomEffect = {Enabled = false}, BlurEffect = {Enabled = false, Size = 0},
-            DepthOfFieldEffect = {Enabled = false}, SunRaysEffect = {Enabled = false},
-        },
-        -- ---------- presets nuevos (v2-24) ----------
-        Photoreal = {
-            Lighting = {
-                ClockTime = 14.2, GeographicLatitude = 38, Brightness = 3.0,
-                Ambient = Color3.fromRGB(70, 72, 80), OutdoorAmbient = Color3.fromRGB(130, 132, 140),
-                ColorShift_Top = Color3.fromRGB(255, 244, 226), ColorShift_Bottom = Color3.fromRGB(190, 206, 236),
-                EnvironmentDiffuseScale = 1.0, EnvironmentSpecularScale = 1.0,
-                ExposureCompensation = 0.0, GlobalShadows = true, ShadowSoftness = 0.15,
-            },
-            Atmosphere = {
-                Density = 0.24, Offset = 0.08, Color = Color3.fromRGB(196, 214, 240),
-                Decay = Color3.fromRGB(110, 130, 170), Glare = 0.30, Haze = 1.0,
-            },
-            Clouds = {Cover = 0.40, Density = 0.30, Color = Color3.fromRGB(250, 250, 255)},
-            ColorCorrectionEffect = {Enabled = true, Brightness = 0.0, Contrast = 0.22, Saturation = 0.06, TintColor = Color3.fromRGB(255, 252, 246)},
-            BloomEffect = {Enabled = true, Intensity = 0.18, Size = 20, Threshold = 1.6},
-            BlurEffect = {Enabled = false, Size = 0},
-            DepthOfFieldEffect = {Enabled = true, FarIntensity = 0.06, FocusDistance = 120, InFocusRadius = 80, NearIntensity = 0},
-            SunRaysEffect = {Enabled = true, Intensity = 0.12, Spread = 0.80},
-            ColorGradingEffect = {Enabled = false, TonemapperPreset = Enum.TonemapperPreset.Default},
-        },
-        BlueHour = {
-            Lighting = {
-                ClockTime = 19.1, GeographicLatitude = 35, Brightness = 1.6,
-                Ambient = Color3.fromRGB(50, 60, 96), OutdoorAmbient = Color3.fromRGB(80, 96, 150),
-                ColorShift_Top = Color3.fromRGB(140, 160, 255), ColorShift_Bottom = Color3.fromRGB(40, 40, 90),
-                EnvironmentDiffuseScale = 0.60, EnvironmentSpecularScale = 1.0,
-                ExposureCompensation = 0.10, GlobalShadows = true, ShadowSoftness = 0.50,
-            },
-            Atmosphere = {
-                Density = 0.36, Offset = 0.18, Color = Color3.fromRGB(100, 120, 200),
-                Decay = Color3.fromRGB(40, 30, 90), Glare = 0.40, Haze = 1.80,
-            },
-            Clouds = {Cover = 0.30, Density = 0.20, Color = Color3.fromRGB(150, 140, 210)},
-            ColorCorrectionEffect = {Enabled = true, Brightness = 0.02, Contrast = 0.24, Saturation = 0.10, TintColor = Color3.fromRGB(210, 220, 255)},
-            BloomEffect = {Enabled = true, Intensity = 0.50, Size = 30, Threshold = 0.80},
-            BlurEffect = {Enabled = false, Size = 0},
-            DepthOfFieldEffect = {Enabled = false},
-            SunRaysEffect = {Enabled = true, Intensity = 0.08, Spread = 0.60},
-            ColorGradingEffect = {Enabled = false, TonemapperPreset = Enum.TonemapperPreset.Default},
-        },
-        Foggy = {
-            Lighting = {
-                ClockTime = 8.2, GeographicLatitude = 40, Brightness = 1.7,
-                Ambient = Color3.fromRGB(100, 104, 112), OutdoorAmbient = Color3.fromRGB(150, 154, 162),
-                ColorShift_Top = Color3.fromRGB(230, 232, 240), ColorShift_Bottom = Color3.fromRGB(180, 186, 198),
-                EnvironmentDiffuseScale = 0.90, EnvironmentSpecularScale = 0.60,
-                ExposureCompensation = 0.10, GlobalShadows = true, ShadowSoftness = 0.90,
-                FogColor = Color3.fromRGB(196, 202, 212), FogStart = 0, FogEnd = 260,
-            },
-            Atmosphere = {
-                Density = 0.62, Offset = 0.0, Color = Color3.fromRGB(205, 210, 220),
-                Decay = Color3.fromRGB(150, 158, 170), Glare = 0, Haze = 6.0,
-            },
-            Clouds = {Cover = 0.70, Density = 0.50, Color = Color3.fromRGB(220, 224, 232)},
-            ColorCorrectionEffect = {Enabled = true, Brightness = 0.04, Contrast = 0.08, Saturation = -0.22, TintColor = Color3.fromRGB(240, 244, 250)},
-            BloomEffect = {Enabled = true, Intensity = 0.20, Size = 24, Threshold = 1.2},
-            BlurEffect = {Enabled = false, Size = 0
+        Terrain =

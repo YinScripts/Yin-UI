@@ -1,4 +1,489 @@
-(spec.key, function(img)
+) end
+        -- auto-exposición: mirar hacia los tubos del techo baja la exposición, como una cámara barata
+        local base = self.BaseExposure or 0
+        local exposure = base - math.max(0, look.Y) * 0.55 + math.sin(os.clock() * 0.7) * 0.03
+        pcall(function()
+            ShaderLightingService.ExposureCompensation = ShaderLightingService.ExposureCompensation + (exposure - ShaderLightingService.ExposureCompensation) * math.min(1, delta * 2.2)
+        end)
+        -- la parte "de cinta" corre a ~24 cuadros por segundo, como el video
+        self.Acc = self.Acc + delta
+        if self.Acc < 1 / 24 then return end
+        self.Acc = 0
+        if not PerfOpt.Flags.NoAnimations then
+            for _, dot in ipairs(self.Grain) do
+                dot.Position = UDim2.fromScale(self.Rng:NextNumber(), self.Rng:NextNumber())
+                dot.BackgroundTransparency = self.Rng:NextNumber(0.62, 0.9)
+            end
+            if self.Lines then
+                self.Lines.Position = UDim2.new(0, 0, 0, -((os.clock() * 9) % 8))
+            end
+        end
+        if self.Flicker then self.Flicker.BackgroundTransparency = self.Rng:NextNumber(0.9, 0.985) end
+        -- tirón de tracking cada 6-14 s: una banda clara baja por la pantalla y todo se borronea un instante
+        local now = os.clock()
+        if not self.GlitchT and now >= self.NextGlitch then
+            self.GlitchT = now
+            self.NextGlitch = now + self.Rng:NextNumber(6, 14)
+        end
+        if self.GlitchT and self.Band then
+            local t = (now - self.GlitchT) / 0.45
+            if t >= 1 then
+                self.GlitchT = nil
+                self.Band.BackgroundTransparency = 1
+            else
+                self.Band.Position = UDim2.new(0, 0, -0.1 + t * 1.2, 0)
+                self.Band.BackgroundTransparency = 0.2 + t * 0.5
+            end
+        end
+    end
+
+    function ShaderFootage:SetEnabled(enabled)
+        enabled = enabled == true
+        if enabled == self.Enabled then return end
+        self.Enabled = enabled
+        local camera = workspace.CurrentCamera
+        if enabled then
+            if camera then self.SavedFov = camera.FieldOfView end
+            -- base propia (la del preset): así la auto-exposición no se "acumula" con otros ajustes
+            local preset = ShaderManager.Presets.Level0
+            self.BaseExposure = preset and preset.Lighting and preset.Lighting.ExposureCompensation or 0.25
+            self.LastLook, self.Blur, self.Acc, self.GlitchT = nil, self.BaseBlur, 0, nil
+            self.NextGlitch = os.clock() + 4
+            self.Gui = self:_buildGui()
+            self:_muteAll()
+            self:_startAmbient()
+            self.Connection = RunService.RenderStepped:Connect(function(delta)
+                local ok = pcall(self._step, self, delta)
+                if not ok then return end
+            end)
+            return
+        end
+        if self.Connection then self.Connection:Disconnect(); self.Connection = nil end
+        self:_unmuteAll()
+        self:_stopAmbient()
+        if self.Gui then pcall(function() self.Gui:Destroy() end) end
+        self.Gui, self.Lines, self.Flicker, self.Band, self.Grain = nil, nil, nil, nil, {}
+        if camera and self.SavedFov then pcall(function() camera.FieldOfView = self.SavedFov end) end
+        self.SavedFov = nil
+        -- la exposición no se toca acá: la pone el modo siguiente (o "Restaurar original")
+    end
+
+    local shaderQueuePersistence = function() end
+
+    local function shaderSetQuality(name)
+        if not ShaderQualityProfiles[name] then return false end
+        ShaderSceneQuality = name
+        if ShaderReflections.Enabled then ShaderReflections:Refresh() end
+        ShaderRain:_syncVisuals()
+        shaderQueuePersistence()
+        return true
+    end
+
+    local function shaderRestoreImmersive()
+        ShaderFootage:SetEnabled(false)
+        ShaderSilhouette:SetEnabled(false)
+        ShaderRain:Destroy()
+        ShaderReflections.Enabled = false
+        if ShaderReflections.Connection then ShaderReflections.Connection:Disconnect(); ShaderReflections.Connection = nil end
+        ShaderReflections:Restore()
+    end
+
+
+    local ShaderCustomWindow = nil
+    local ShaderCustomBackdrop = nil
+    local ShaderCustomRefresh = function() end
+    local ShaderCustomControls = {}
+    local ShaderCustomOverrides = {}
+    local ShaderCustomActiveSlider = nil
+    local ShaderUISections = {}
+    local ShaderDemoEnabled = true
+    local ShaderDemoPreset = "Morning"
+    local ShaderModeLabel = nil
+    local ShaderModeCards = {}
+    local ShaderCustomConnections = {}
+    local ShaderPersistenceFile = "YinYang_Shader_Autosave.json"
+    local ShaderPersistenceToken = 0
+    local ShaderSavedState = nil
+
+    local function shaderWarn(report, context)
+        if report and not report.ok then
+            warn("[YinYang Shaders] " .. tostring(context) .. " tuvo errores", report.failed)
+        end
+    end
+
+    local function shaderClearCustomOverrides()
+        ShaderCustomOverrides = {}
+        ShaderCustomActiveSlider = nil
+    end
+
+    local function shaderSerializableOverrides()
+        local result = {}
+        for id, value in pairs(ShaderCustomOverrides) do
+            if type(id) == "string" and (type(value) == "number" or type(value) == "boolean") then
+                result[id] = value
+            end
+        end
+        return result
+    end
+
+    local function shaderCapturePersistence()
+        return {
+            version = 1,
+            demoEnabled = ShaderDemoEnabled == true,
+            preset = ShaderDemoPreset,
+            custom = shaderSerializableOverrides(),
+            customMode = next(ShaderCustomOverrides) ~= nil,
+            quality = ShaderSceneQuality,
+            overdrive = {
+                wetReflections = ShaderReflections.Enabled == true,
+                reflectionIntensity = ShaderReflections.Intensity,
+                wetness = ShaderReflections.Wetness,
+                surfaceMode = ShaderReflections.SurfaceMode,
+                sceneCoverage = ShaderReflections.SceneCoverage == true,
+                skyMirror = ShaderReflections.SkyMirrorEnabled == true,
+                stripTextures = ShaderReflections.StripTextures == true,
+                objectMirror = ShaderReflections.ObjectMirrorEnabled == true,
+                contact = ShaderReflections.ContactEnabled == true,
+                contactStrength = ShaderReflections.ContactStrength,
+                modelDetail = ShaderReflections.ModelDetailEnabled == true,
+                characterSpecular = ShaderReflections.CharacterSpecularEnabled == true,
+                excludeLocalAvatar = ShaderReflections.ExcludeLocalAvatar == true,
+                modelShadows = ShaderReflections.ShadowEnabled == true,
+                shadowStrength = ShaderReflections.ShadowStrength,
+                sunHue = ShaderSolarTone.Hue,
+                sunSaturation = ShaderSolarTone.Saturation,
+                sunStrength = ShaderSolarTone.Strength,
+                rain = ShaderRain.Enabled == true,
+                rainIntensity = ShaderRain.Intensity,
+                rainAudio = ShaderRain.SoundEnabled == true,
+                rainAudioVolume = ShaderRain.SoundVolume,
+                rainShelter = ShaderRain.RespectShelter == true,
+                storm = ShaderRain.StormEnabled == true,
+            },
+        }
+    end
+
+    shaderQueuePersistence = function()
+        if type(writefile) ~= "function" then return end
+        ShaderPersistenceToken = ShaderPersistenceToken + 1
+        local token = ShaderPersistenceToken
+        task.delay(0.35, function()
+            if token ~= ShaderPersistenceToken then return end
+            pcall(function()
+                game:GetService("HttpService"):JSONEncode(shaderCapturePersistence())
+            end)
+            pcall(function()
+                writefile(ShaderPersistenceFile, game:GetService("HttpService"):JSONEncode(shaderCapturePersistence()))
+            end)
+        end)
+    end
+
+    local function shaderLoadPersistence()
+        if type(readfile) ~= "function" or type(isfile) ~= "function" then return nil end
+        local ok, state = pcall(function()
+            if not isfile(ShaderPersistenceFile) then return nil end
+            return game:GetService("HttpService"):JSONDecode(readfile(ShaderPersistenceFile))
+        end)
+        if ok and type(state) == "table" and state.version == 1 then return state end
+        return nil
+    end
+
+    local function shaderSyncImmersivePreset(name)
+        ShaderReflections.OilSheen = false
+        local mirrorPreset = name == "OilWet" or name == "NeonNight"
+        local rainPreset = ShaderRain.SkyPresets[name] == true
+        if not mirrorPreset then
+            if ShaderReflections.ObjectMirrorEnabled then ShaderReflections:SetObjectMirrorEnabled(false) end
+            if ShaderReflections.StripTextures then ShaderReflections:SetStripTexturesEnabled(false) end
+            if ShaderReflections.SkyMirrorEnabled then ShaderReflections:SetSkyMirrorEnabled(false) end
+        end
+        -- la cámara de cinta solo vive en "Nivel 0"
+        ShaderFootage:SetEnabled(name == "Level0")
+        -- la silueta negra solo vive en depthstyle (antes quedaba prendida al pasar a otro modo)
+        if name ~= "depthstyle" then ShaderSilhouette:SetEnabled(false) end
+        if name == "depthstyle" then
+            ShaderRain:Destroy()
+            ShaderReflections:SetCharacterSpecularEnabled(false)
+            ShaderReflections:SetContactEnabled(false)
+            ShaderReflections:SetShadowEnabled(false)
+            ShaderReflections:SetEnabled(false)
+            ShaderSilhouette:SetEnabled(true)
+        elseif rainPreset then
+            local heavy = name ~= "Rain"
+            ShaderReflections:SetCharacterSpecularEnabled(false)
+            ShaderReflections:SetWetness(name == "Monsoon" and 1 or 0.92)
+            ShaderReflections:SetIntensity(name == "Monsoon" and 0.42 or (heavy and 0.36 or 0.30))
+            ShaderReflections:SetEnabled(true)
+            ShaderReflections:SetContactEnabled(true)
+            ShaderReflections:SetShadowStrength(0.24)
+            ShaderReflections:SetShadowEnabled(true)
+            ShaderRain.StormGapMin, ShaderRain.StormGapMax = (name == "Monsoon" and 3 or 5), (name == "Monsoon" and 7 or 12)
+            ShaderRain:SetIntensity(name == "Monsoon" and 1 or (heavy and 0.95 or 0.72))
+            ShaderRain:SetEnabled(true)
+            ShaderRain:SetStormEnabled(heavy)
+        elseif name == "GoldenSpecular" then
+            ShaderRain:Destroy()
+            if not PerfOpt.Flags.LiteShaders then shaderSetQuality("Cinematic") end
+            ShaderReflections:ApplyGoldenFinish()
+        elseif name == "OilWet" then
+            ShaderRain:Destroy()
+            if not PerfOpt.Flags.LiteShaders then shaderSetQuality("Cinematic") end
+            ShaderReflections:ApplyOilFinish()
+        elseif name == "NeonNight" then
+            ShaderRain:Destroy()
+            if not PerfOpt.Flags.LiteShaders then shaderSetQuality("Cinematic") end
+            ShaderReflections:ApplyMirrorFinish()
+        elseif name == "Photoreal" then
+            ShaderRain:Destroy()
+            ShaderReflections:SetCharacterSpecularEnabled(false)
+            ShaderReflections:SetSurfaceMode("Floors")
+            ShaderReflections:SetSceneCoverage(true)
+            ShaderReflections:SetIntensity(0.12)
+            ShaderReflections:SetWetness(0.5)
+            ShaderReflections:SetEnabled(true)
+            ShaderReflections:SetContactEnabled(true)
+            ShaderReflections:SetShadowStrength(0.36)
+            ShaderReflections:SetShadowEnabled(true)
+        else
+            ShaderRain:Destroy()
+            ShaderReflections:SetCharacterSpecularEnabled(false)
+            ShaderReflections:SetContactEnabled(false)
+            ShaderReflections:SetEnabled(false)
+            -- profundidad extra (sombras de contacto en modelos) para los modos de día y de cine
+            local depthModes = {Morning = true, Midday = true, Sunset = true, Cinematic = true, Desert = true, BlueHour = true}
+            if depthModes[name] then
+                ShaderReflections:SetShadowStrength(0.30)
+                ShaderReflections:SetShadowEnabled(true)
+            end
+        end
+    end
+
+    local function shaderRestoreAll(options)
+        shaderRestoreImmersive()
+        -- destroyCreated: lo que creó el sistema (Blur, DepthOfField, Atmosphere...) se borra. Si quedaba, volvía
+        -- a los valores con los que Roblox lo crea (Blur Size 24) y la pantalla quedaba toda borrosa.
+        local report = ShaderManager:Restore(options or {destroyCreated = true})
+        if report and report.ok then
+            shaderClearCustomOverrides()
+            shaderQueuePersistence()
+        end
+        return report
+    end
+
+    globalConnections.ShaderRestore = function()
+        ShaderPersistenceToken = ShaderPersistenceToken + 1
+        pcall(shaderRestoreImmersive)
+        pcall(function() ShaderManager:Restore({destroyCreated = true}) end)
+    end
+
+    local function shaderApplyPreset(name, tween)
+        local report = ShaderManager:ApplyPreset(name, {
+            tween = tween == true,
+            duration = 1,
+        })
+        if report.ok then
+            shaderClearCustomOverrides()
+            shaderSyncImmersivePreset(name)
+            pcall(PerfOpt.AfterShaders)
+            task.delay(tween and 1.05 or 0, function()
+                ShaderManualLighting.Brightness = ShaderLightingService.Brightness
+                ShaderManualLighting.ExposureCompensation = ShaderLightingService.ExposureCompensation
+                pcall(PerfOpt.AfterShaders)
+            end)
+        end
+        shaderWarn(report, "Preset " .. tostring(name))
+        if ShaderCustomRefresh then
+            task.defer(ShaderCustomRefresh)
+        end
+        if report and report.ok then shaderQueuePersistence() end
+        return report
+    end
+
+    local function shaderApplySingle(target, property, value)
+        if target == "Lighting" and (property == "Brightness" or property == "ExposureCompensation") then
+            ShaderManualLighting[property] = value
+        end
+        local report = ShaderManager:Apply({[target] = {[property] = value}}, {tween = false})
+        shaderWarn(report, target .. "." .. property)
+        if ShaderCustomRefresh then
+            task.defer(ShaderCustomRefresh)
+        end
+        if report and report.ok then shaderQueuePersistence() end
+        return report
+    end
+
+    local function shaderExistingNumber(target, property, fallback)
+        local values = ShaderManager:Read(target, {[property] = true})
+        if values and type(values[property]) == "number" then
+            return values[property]
+        end
+        return fallback
+    end
+
+    local function shaderExistingBool(target, property, fallback)
+        local values = ShaderManager:Read(target, {[property] = true})
+        if values and type(values[property]) == "boolean" then
+            return values[property]
+        end
+        return fallback
+    end
+
+    local function shaderReadCustomValue(spec, fallback, valueType)
+        local override = ShaderCustomOverrides[spec.id]
+        if type(override) == valueType then
+            return override
+        end
+
+        local current = fallback
+        if valueType == "boolean" then
+            current = shaderExistingBool(spec.target, spec.property, fallback)
+        else
+            current = shaderExistingNumber(spec.target, spec.property, fallback)
+        end
+
+        if type(spec.getValue) == "function" then
+            local ok, result = pcall(spec.getValue)
+            if ok and type(result) == valueType then
+                current = result
+            end
+        end
+        return current
+    end
+
+    local function shaderFormatValue(value)
+        if math.abs(value) >= 100 then
+            return string.format("%.0f", value)
+        elseif math.abs(value) >= 10 then
+            return string.format("%.1f", value):gsub("%.0$", "")
+        end
+        return string.format("%.2f", value):gsub("0+$", ""):gsub("%.$", "")
+    end
+
+    local function shaderAddConnection(connection)
+        table.insert(ShaderCustomConnections, connection)
+        return connection
+    end
+
+    local function shaderDisconnectAll()
+        ShaderCustomActiveSlider = nil
+        for index = #ShaderCustomConnections, 1, -1 do
+            pcall(function() ShaderCustomConnections[index]:Disconnect() end)
+            ShaderCustomConnections[index] = nil
+        end
+    end
+
+    local function shaderSetModeLabel(name)
+        local modeKey = name
+        local labelES = tostring(name)
+        local labelEN = tostring(name)
+        for key, card in pairs(ShaderModeCards) do
+            if key == name or card.labelES == name or card.labelEN == name then
+                modeKey = key
+                labelES = card.labelES
+                labelEN = card.labelEN
+                break
+            end
+        end
+        if ShaderModeLabel then
+            local activeES = "Modo activo: " .. labelES
+            local activeEN = "Active mode: " .. labelEN
+            ShaderModeLabel.Text = GetText(activeES, activeEN)
+        end
+        for key, card in pairs(ShaderModeCards) do
+            if card.setSelected then
+                pcall(function() card.setSelected(key == modeKey) end)
+            end
+        end
+    end
+
+    -- Imágenes reales de cada modo (capturas de Nick en assets/shaders del repo). Se bajan una vez al
+    -- workspace del ejecutor y se muestran con getcustomasset; sin eso, la tarjeta queda con su dibujo.
+    if not Window._ShaderArt then
+        local SA = {base = "https://raw.githubusercontent.com/YinScripts/Yin-UI/main/assets/shaders/", ver = "v1", ok = {}, espera = {}}
+        function SA.get(name, cb)
+            if type(getcustomasset) ~= "function" or type(writefile) ~= "function" then return end
+            if SA.ok[name] then cb(SA.ok[name]) return end
+            if SA.espera[name] then table.insert(SA.espera[name], cb) return end
+            SA.espera[name] = {cb}
+            task.spawn(function()
+                local archivo = "YinYang_Shader_" .. SA.ver .. "_" .. name .. ".jpg"
+                local okA, asset = pcall(function()
+                    local existe = type(isfile) == "function" and isfile(archivo)
+                    if not existe then
+                        local data = game:HttpGet(SA.base .. name .. ".jpg", true)
+                        if type(data) ~= "string" or data:sub(1, 2) ~= "\255\216" then error("no es un JPG") end
+                        writefile(archivo, data)
+                    end
+                    return getcustomasset(archivo)
+                end)
+                local lista = SA.espera[name]
+                SA.espera[name] = nil
+                if okA and type(asset) == "string" and asset ~= "" then
+                    SA.ok[name] = asset
+                    for _, f in ipairs(lista) do pcall(f, asset) end
+                else
+                    warn("[YinYang Shaders] No se pudo cargar la imagen " .. name .. ": " .. tostring(asset))
+                end
+            end)
+        end
+        Window._ShaderArt = SA
+    end
+
+    local function shaderCreateModeCard(parent, spec)
+        local holder = mk("Frame", {
+            Parent = parent,
+            Size = UDim2.new(1, -8, 0, 156),
+            BackgroundColor3 = Theme.Secondary,
+            BackgroundTransparency = 0.2,
+            BorderSizePixel = 0,
+            ClipsDescendants = true,
+            ZIndex = 9,
+        })
+        holder:SetAttribute("ThemeRole", "Secondary")
+        holder:SetAttribute("IsShaderModeCard", true)
+        corner(holder, 14)
+        local holderStroke = stroke(holder, Theme.Stroke, 1.2, 0.48)
+        local holderScale = mk("UIScale", {Parent = holder, Scale = 1})
+
+        local presetData = ShaderManager and ShaderManager.Presets and ShaderManager.Presets[spec.key]
+        local lighting = type(presetData) == "table" and type(presetData.Lighting) == "table" and presetData.Lighting or {}
+        local atmosphere = type(presetData) == "table" and type(presetData.Atmosphere) == "table" and presetData.Atmosphere or {}
+        local function col(v, fallback) return typeof(v) == "Color3" and v or fallback end
+
+        local skyTop, skyMid, skyLow
+        if spec.key == "Custom" then
+            skyTop, skyMid, skyLow = Theme.Background, Theme.Secondary, Theme.Accent
+        elseif spec.key == "Original" then
+            skyTop, skyMid, skyLow = Color3.fromRGB(40, 44, 52), Color3.fromRGB(96, 104, 118), Color3.fromRGB(170, 176, 186)
+        else
+            skyTop = col(atmosphere.Decay, Color3.fromRGB(40, 50, 90))
+            skyMid = col(atmosphere.Color, Color3.fromRGB(120, 140, 200))
+            skyLow = col(lighting.ColorShift_Top, Color3.fromRGB(255, 220, 180))
+        end
+
+        local banner = mk("Frame", {
+            Parent = holder,
+            Size = UDim2.new(1, -10, 0, 78),
+            Position = UDim2.new(0, 5, 0, 5),
+            BackgroundColor3 = Color3.new(1, 1, 1),
+            BorderSizePixel = 0,
+            ClipsDescendants = true,
+            ZIndex = 10,
+        })
+        corner(banner, 11)
+        mk("UIGradient", {
+            Parent = banner,
+            Rotation = 90,
+            Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0, skyTop),
+                ColorSequenceKeypoint.new(0.6, skyMid),
+                ColorSequenceKeypoint.new(1, skyLow),
+            }),
+        })
+
+        if spec.key ~= "Custom" and spec.key ~= "Original" then
+            -- la captura del modo tapa el dibujo (la hora y el botón APLICAR quedan encima)
+            Window._ShaderArt.get(spec.key, function(img)
                 if not banner.Parent then return end
                 local art = mk("ImageLabel", {
                     Parent = banner, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
@@ -556,292 +1041,4 @@
             TextColor3 = Theme.Accent,
             Font = Enum.Font.GothamBlack,
             TextSize = 11,
-            TextXAlignment = Enum.TextXAlignment.Center,
-            ZIndex = 315,
-        })
-        valueLabel:SetAttribute("ThemeRole", "Accent")
-        valueLabel:SetAttribute("ThemeTextRole", "Accent")
-        valueLabel:SetAttribute("IgnoreTextEffect", true)
-        corner(valueLabel, 999)
-        mk("UIPadding", {Parent = valueLabel, PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10)})
-
-        local resetButton = mk("TextButton", {
-            Parent = holder,
-            Size = UDim2.fromOffset(26, 22),
-            AnchorPoint = Vector2.new(1, 0),
-            Position = UDim2.new(1, -12, 0, 8),
-            BackgroundColor3 = Theme.AccentOff,
-            BackgroundTransparency = 0.2,
-            Text = "",
-            AutoButtonColor = false,
-            ZIndex = 315,
-        })
-        resetButton:SetAttribute("ThemeRole", "AccentOff")
-        corner(resetButton, 999)
-        RowKit.Icon(resetButton, 125802172782007, 13, 316, "Text")
-
-        local bar = mk("Frame", {
-            Parent = holder,
-            Size = UDim2.new(1, -36, 0, 8),
-            Position = UDim2.new(0, 18, 0, 44),
-            BackgroundColor3 = Theme.AccentOff,
-            BorderSizePixel = 0,
-            ZIndex = 314,
-        })
-        bar:SetAttribute("ThemeRole", "AccentOff")
-        corner(bar, 99)
-
-        local fill = mk("Frame", {
-            Parent = bar,
-            Size = UDim2.new(0, 0, 1, 0),
-            BackgroundColor3 = Theme.Accent,
-            BorderSizePixel = 0,
-            ZIndex = 315,
-        })
-        fill:SetAttribute("ThemeRole", "Accent")
-        corner(fill, 99)
-        mk("UIGradient", {
-            Parent = fill,
-            Color = ColorSequence.new(Color3.fromRGB(190, 190, 190), Color3.new(1, 1, 1)),
-        })
-
-        local defaultPercent = (spec.max - spec.min) == 0 and 0 or math.clamp((spec.default - spec.min) / (spec.max - spec.min), 0, 1)
-        local defaultTick = mk("Frame", {
-            Parent = bar,
-            Size = UDim2.fromOffset(2, 14),
-            AnchorPoint = Vector2.new(0.5, 0.5),
-            Position = UDim2.new(defaultPercent, 0, 0.5, 0),
-            BackgroundColor3 = Theme.TextDim,
-            BackgroundTransparency = 0.3,
-            BorderSizePixel = 0,
-            ZIndex = 315,
-        })
-        defaultTick:SetAttribute("ThemeRole", "TextDim")
-
-        local thumb = mk("Frame", {
-            Parent = bar,
-            Size = UDim2.fromOffset(18, 18),
-            AnchorPoint = Vector2.new(0.5, 0.5),
-            Position = UDim2.new(0, 0, 0.5, 0),
-            BackgroundColor3 = Color3.new(1, 1, 1),
-            BorderSizePixel = 0,
-            ZIndex = 316,
-        })
-        corner(thumb, 99)
-        local thumbRing = stroke(thumb, Theme.Accent, 3, 0)
-        thumbRing:SetAttribute("ThemeRole", "Accent")
-
-        local minLabel = mk("TextLabel", {
-            Parent = holder,
-            Size = UDim2.new(0, 60, 0, 12),
-            Position = UDim2.new(0, 14, 1, -18),
-            BackgroundTransparency = 1,
-            Text = shaderFormatValue(spec.min),
-            TextColor3 = Theme.TextDim,
-            Font = Enum.Font.GothamMedium,
-            TextSize = 9,
-            TextXAlignment = Enum.TextXAlignment.Left,
-            ZIndex = 314,
-        })
-        minLabel:SetAttribute("ThemeTextRole", "TextDim")
-
-        local maxLabel = mk("TextLabel", {
-            Parent = holder,
-            Size = UDim2.new(0, 60, 0, 12),
-            Position = UDim2.new(1, -74, 1, -18),
-            BackgroundTransparency = 1,
-            Text = shaderFormatValue(spec.max),
-            TextColor3 = Theme.TextDim,
-            Font = Enum.Font.GothamMedium,
-            TextSize = 9,
-            TextXAlignment = Enum.TextXAlignment.Right,
-            ZIndex = 314,
-        })
-        maxLabel:SetAttribute("ThemeTextRole", "TextDim")
-
-        local dragging = false
-
-        local function setValue(newValue, invoke)
-            local range = spec.max - spec.min
-            if spec.step and spec.step > 0 then
-                newValue = math.floor((newValue / spec.step) + 0.5) * spec.step
-            end
-            value = math.clamp(newValue, spec.min, spec.max)
-            local percent = range == 0 and 0 or math.clamp((value - spec.min) / range, 0, 1)
-            fill.Size = UDim2.new(percent, 0, 1, 0)
-            thumb.Position = UDim2.new(percent, 0, 0.5, 0)
-            valueLabel.Text = shaderFormatValue(value)
-            if invoke then
-                ShaderCustomOverrides[spec.id] = value
-                if type(spec.onChange) == "function" then
-                    pcall(spec.onChange, value)
-                else
-                    shaderApplySingle(spec.target, spec.property, value)
-                end
-                shaderQueuePersistence()
-            end
-        end
-
-        local function setFromInput(input)
-            local width = math.max(1, bar.AbsoluteSize.X)
-            local percent = math.clamp((input.Position.X - bar.AbsolutePosition.X) / width, 0, 1)
-            setValue(spec.min + (spec.max - spec.min) * percent, true)
-        end
-
-        local function beginDrag(input)
-            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-                if ShaderCustomActiveSlider and ShaderCustomActiveSlider ~= spec.id then return end
-                ShaderCustomActiveSlider = spec.id
-                dragging = true
-                thumb.Size = UDim2.fromOffset(22, 22)
-                setFromInput(input)
-            end
-        end
-
-        shaderAddConnection(bar.InputBegan:Connect(beginDrag))
-        shaderAddConnection(thumb.InputBegan:Connect(beginDrag))
-        shaderAddConnection(UserInputService.InputChanged:Connect(function(input)
-            if dragging and ShaderCustomActiveSlider == spec.id and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-                setFromInput(input)
-            end
-        end))
-        shaderAddConnection(UserInputService.InputEnded:Connect(function(input)
-            if ShaderCustomActiveSlider == spec.id and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
-                dragging = false
-                ShaderCustomActiveSlider = nil
-                thumb.Size = UDim2.fromOffset(18, 18)
-            end
-        end))
-        resetButton.MouseButton1Click:Connect(function()
-            playSound(Sounds.Click, 0.4)
-            setValue(spec.default, true)
-        end)
-
-        setValue(value, false)
-
-        ShaderCustomControls[spec.id] = {
-            refresh = function()
-                local refreshed = shaderReadCustomValue(spec, value, "number")
-                setValue(refreshed, false)
-            end,
-            set = function(newValue)
-                setValue(newValue, false)
-            end,
-        }
-    end
-
-    local function shaderCustomSpecs()
-        return {
-            {section = {"Lighting", "Lighting", "Control global de luz, tiempo, sombras y exposición.", "Global light, time, shadows and exposure control."}},
-            {id = "ClockTime", es = "Hora del día", en = "Clock time", min = 0, max = 24, default = 12, step = 0.05, target = "Lighting", property = "ClockTime"},
-            {id = "Brightness", es = "Brillo global", en = "Global brightness", min = 0, max = 10, default = 2, step = 0.05, target = "Lighting", property = "Brightness"},
-            {id = "GeographicLatitude", es = "Latitud geográfica", en = "Geographic latitude", min = 0, max = 180, default = 35, step = 1, target = "Lighting", property = "GeographicLatitude"},
-            {id = "ExposureCompensation", es = "Compensación de exposición", en = "Exposure compensation", min = -5, max = 5, default = 0, step = 0.05, target = "Lighting", property = "ExposureCompensation"},
-            {id = "EnvironmentDiffuseScale", es = "Difusión ambiental", en = "Environment diffuse", min = 0, max = 1, default = 0.5, step = 0.01, target = "Lighting", property = "EnvironmentDiffuseScale"},
-            {id = "EnvironmentSpecularScale", es = "Reflejo ambiental", en = "Environment specular", min = 0, max = 1, default = 0.5, step = 0.01, target = "Lighting", property = "EnvironmentSpecularScale"},
-            {id = "ShadowSoftness", es = "Suavidad de sombras", en = "Shadow softness", min = 0, max = 1, default = 0.5, step = 0.01, target = "Lighting", property = "ShadowSoftness"},
-            {id = "FogStart", es = "Inicio de niebla", en = "Fog start", min = 0, max = 1000, default = 0, step = 1, target = "Lighting", property = "FogStart"},
-            {id = "FogEnd", es = "Final de niebla", en = "Fog end", min = 1, max = 10000, default = 1000, step = 1, target = "Lighting", property = "FogEnd"},
-            {id = "GlobalShadows", es = "Sombras globales", en = "Global shadows", default = true, target = "Lighting", property = "GlobalShadows", toggle = true},
-
-            {section = {"Atmosphere", "Atmosphere", "Neblina, profundidad y dispersión de luz.", "Haze, depth and light scattering."}},
-            {id = "AtmosphereDensity", es = "Densidad", en = "Density", min = 0, max = 1, default = 0.2, step = 0.01, target = "Atmosphere", property = "Density"},
-            {id = "AtmosphereOffset", es = "Offset", en = "Offset", min = 0, max = 1, default = 0.1, step = 0.01, target = "Atmosphere", property = "Offset"},
-            {id = "AtmosphereGlare", es = "Brillo atmosférico", en = "Glare", min = 0, max = 10, default = 0.2, step = 0.01, target = "Atmosphere", property = "Glare"},
-            {id = "AtmosphereHaze", es = "Neblina", en = "Haze", min = 0, max = 10, default = 0.7, step = 0.01, target = "Atmosphere", property = "Haze"},
-
-            {section = {"Clouds", "Clouds", "Cantidad, densidad y presencia visual de las nubes.", "Cloud cover, density and visual presence."}},
-            {id = "CloudsCover", es = "Cobertura", en = "Cover", min = 0, max = 1, default = 0.25, step = 0.01, target = "Clouds", property = "Cover"},
-            {id = "CloudsDensity", es = "Densidad", en = "Density", min = 0, max = 1, default = 0.18, step = 0.01, target = "Clouds", property = "Density"},
-
-            {section = {"ColorCorrection", "ColorCorrection", "Ajuste fino del tono cinematográfico.", "Fine cinematic tone control."}},
-            {id = "ColorBrightness", es = "Brillo de color", en = "Color brightness", min = -1, max = 1, default = 0, step = 0.01, target = "ColorCorrectionEffect", property = "Brightness"},
-            {id = "ColorContrast", es = "Contraste", en = "Contrast", min = -1, max = 1, default = 0, step = 0.01, target = "ColorCorrectionEffect", property = "Contrast"},
-            {id = "ColorSaturation", es = "Saturación", en = "Saturation", min = -1, max = 1, default = 0, step = 0.01, target = "ColorCorrectionEffect", property = "Saturation"},
-            {id = "ColorCorrectionEnabled", es = "ColorCorrection activo", en = "ColorCorrection enabled", default = true, target = "ColorCorrectionEffect", property = "Enabled", toggle = true},
-
-            {section = {"Bloom y Blur", "Bloom and Blur", "Resplandor y desenfoque global.", "Glow and global blur."}},
-            {id = "BloomIntensity", es = "Intensidad Bloom", en = "Bloom intensity", min = 0, max = 4, default = 0.1, step = 0.01, target = "BloomEffect", property = "Intensity"},
-            {id = "BloomSize", es = "Tamaño Bloom", en = "Bloom size", min = 0, max = 56, default = 18, step = 1, target = "BloomEffect", property = "Size"},
-            {id = "BloomThreshold", es = "Umbral Bloom", en = "Bloom threshold", min = 0, max = 4, default = 1.2, step = 0.01, target = "BloomEffect", property = "Threshold"},
-            {id = "BloomEnabled", es = "Bloom activo", en = "Bloom enabled", default = true, target = "BloomEffect", property = "Enabled", toggle = true},
-            {id = "BlurSize", es = "Tamaño Blur", en = "Blur size", min = 0, max = 56, default = 0, step = 1, target = "BlurEffect", property = "Size"},
-            {id = "BlurEnabled", es = "Blur activo", en = "Blur enabled", default = false, target = "BlurEffect", property = "Enabled", toggle = true},
-
-            {section = {"DepthOfField", "DepthOfField", "Enfoque de cámara para una apariencia más cinematográfica.", "Camera focus for a more cinematic look."}},
-            {id = "DepthFarIntensity", es = "Intensidad lejana", en = "Far intensity", min = 0, max = 1, default = 0.12, step = 0.01, target = "DepthOfFieldEffect", property = "FarIntensity"},
-            {id = "DepthFocusDistance", es = "Distancia de enfoque", en = "Focus distance", min = 0, max = 200, default = 80, step = 1, target = "DepthOfFieldEffect", property = "FocusDistance"},
-            {id = "DepthInFocusRadius", es = "Radio enfocado", en = "In-focus radius", min = 0, max = 50, default = 20, step = 0.5, target = "DepthOfFieldEffect", property = "InFocusRadius"},
-            {id = "DepthNearIntensity", es = "Intensidad cercana", en = "Near intensity", min = 0, max = 1, default = 0.06, step = 0.01, target = "DepthOfFieldEffect", property = "NearIntensity"},
-            {id = "DepthEnabled", es = "DepthOfField activo", en = "DepthOfField enabled", default = false, target = "DepthOfFieldEffect", property = "Enabled", toggle = true},
-
-            {section = {"SunRays", "SunRays", "Rayos solares, tono y atmósfera luminosa.", "Sun rays, tone and luminous atmosphere."}},
-            {id = "SunColorHue", es = "Color del sol · tono", en = "Sun color · hue", min = 0, max = 1, default = 0.10, step = 0.01, target = "Lighting", property = "ColorShift_Top", getValue = function() return ShaderSolarTone.Hue end, onChange = function(value) ShaderSolarTone:SetHue(value) end},
-            {id = "SunColorSaturation", es = "Color del sol · saturación", en = "Sun color · saturation", min = 0, max = 1, default = 0.38, step = 0.01, target = "Lighting", property = "ColorShift_Top", getValue = function() return ShaderSolarTone.Saturation end, onChange = function(value) ShaderSolarTone:SetSaturation(value) end},
-            {id = "SunColorStrength", es = "Color del sol · mezcla", en = "Sun color · blend", min = 0, max = 1, default = 0.42, step = 0.01, target = "Lighting", property = "ColorShift_Top", getValue = function() return ShaderSolarTone.Strength end, onChange = function(value) ShaderSolarTone:SetStrength(value) end},
-            {id = "SunRaysIntensity", es = "Intensidad", en = "Intensity", min = 0, max = 1, default = 0.08, step = 0.01, target = "SunRaysEffect", property = "Intensity"},
-            {id = "SunRaysSpread", es = "Extensión", en = "Spread", min = 0, max = 1, default = 0.65, step = 0.01, target = "SunRaysEffect", property = "Spread"},
-            {id = "SunRaysEnabled", es = "SunRays activo", en = "SunRays enabled", default = false, target = "SunRaysEffect", property = "Enabled", toggle = true},
-
-            {section = {"Overdrive local", "Local overdrive", "Efectos visuales locales con límites de distancia, partes y tasa de partículas.", "Local visual effects with distance, part and particle-rate limits."}},
-            {id = "WetReflections", es = "Reflejos húmedos", en = "Wet reflections", default = false, target = "Lighting", property = "EnvironmentSpecularScale", toggle = true, getValue = function() return ShaderReflections.Enabled end, onChange = function(value) ShaderReflections:SetEnabled(value) end},
-            {id = "ReflectionIntensity", es = "Intensidad de reflejo", en = "Reflection intensity", min = 0.05, max = 0.60, default = 0.28, step = 0.01, target = "Lighting", property = "EnvironmentSpecularScale", getValue = function() return ShaderReflections.Intensity end, onChange = function(value) ShaderReflections:SetIntensity(value) end},
-            {id = "Wetness", es = "Acabado mojado", en = "Wet finish", min = 0.10, max = 1, default = 0.82, step = 0.01, target = "Lighting", property = "EnvironmentSpecularScale", getValue = function() return ShaderReflections.Wetness end, onChange = function(value) ShaderReflections:SetWetness(value) end},
-            {id = "AllSurfaceCoverage", es = "Cubrir paredes y techos", en = "Cover walls and ceilings", default = true, target = "Lighting", property = "EnvironmentSpecularScale", toggle = true, getValue = function() return ShaderReflections.SurfaceMode == "All" end, onChange = function(value) ShaderReflections:SetSurfaceMode(value and "All" or "Floors") end},
-            {id = "SceneCoverage", es = "Cobertura de escena", en = "Scene coverage", default = true, target = "Lighting", property = "EnvironmentSpecularScale", toggle = true, getValue = function() return ShaderReflections.SceneCoverage end, onChange = function(value) ShaderReflections:SetSceneCoverage(value) end},
-            {id = "ContactReflection", es = "Contacto del personaje", en = "Character contact", default = false, target = "Lighting", property = "EnvironmentSpecularScale", toggle = true, getValue = function() return ShaderReflections.ContactEnabled end, onChange = function(value) ShaderReflections:SetContactEnabled(value) end},
-            {id = "ContactStrength", es = "Detalle de contacto", en = "Contact detail", min = 0.05, max = 0.60, default = 0.24, step = 0.01, target = "Lighting", property = "EnvironmentSpecularScale", getValue = function() return ShaderReflections.ContactStrength end, onChange = function(value) ShaderReflections:SetContactStrength(value) end},
-            {id = "ModelSurfaceDetail", es = "Detalle en modelos", en = "Model surface detail", default = true, target = "Lighting", property = "EnvironmentSpecularScale", toggle = true, getValue = function() return ShaderReflections.ModelDetailEnabled end, onChange = function(value) ShaderReflections:SetModelDetailEnabled(value) end},
-            {id = "ModelShadows", es = "Sombras de modelos", en = "Model contact shadows", default = false, target = "Lighting", property = "ShadowSoftness", toggle = true, getValue = function() return ShaderReflections.ShadowEnabled end, onChange = function(value) ShaderReflections:SetShadowEnabled(value) end},
-            {id = "ModelShadowStrength", es = "Intensidad de sombras", en = "Shadow intensity", min = 0.05, max = 0.70, default = 0.30, step = 0.01, target = "Lighting", property = "ShadowSoftness", getValue = function() return ShaderReflections.ShadowStrength end, onChange = function(value) ShaderReflections:SetShadowStrength(value) end},
-            {id = "PhysicalRain", es = "Lluvia física", en = "Physical rain", default = false, target = "Lighting", property = "GlobalShadows", toggle = true, getValue = function() return ShaderRain.Enabled end, onChange = function(value) ShaderRain:SetEnabled(value) end},
-            {id = "RainIntensity", es = "Densidad de lluvia", en = "Rain density", min = 0.20, max = 1, default = 0.72, step = 0.01, target = "Lighting", property = "Brightness", getValue = function() return ShaderRain.Intensity end, onChange = function(value) ShaderRain:SetIntensity(value) end},
-            {id = "RainAudio", es = "Audio de lluvia", en = "Rain audio", default = true, target = "Lighting", property = "GlobalShadows", toggle = true, getValue = function() return ShaderRain.SoundEnabled end, onChange = function(value) ShaderRain:SetSoundEnabled(value) end},
-            {id = "RainAudioVolume", es = "Volumen de lluvia", en = "Rain volume", min = 0, max = 1, default = 0.34, step = 0.01, target = "Lighting", property = "Brightness", getValue = function() return ShaderRain.SoundVolume end, onChange = function(value) ShaderRain:SetSoundVolume(value) end},
-            {id = "RainShelter", es = "Respetar techos", en = "Respect roofs", default = false, target = "Lighting", property = "GlobalShadows", toggle = true, getValue = function() return ShaderRain.RespectShelter end, onChange = function(value) ShaderRain:SetRespectShelter(value) end},
-            {id = "StormMode", es = "Relámpagos dinámicos", en = "Dynamic lightning", default = false, target = "Lighting", property = "GlobalShadows", toggle = true, getValue = function() return ShaderRain.StormEnabled end, onChange = function(value) ShaderRain:SetStormEnabled(value) end},
-        }
-    end
-
-    local function shaderOpenCustomWindow()
-        if ShaderCustomWindow and ShaderCustomWindow.Parent then
-            ShaderCustomWindow.Visible = true
-            if ShaderCustomBackdrop then ShaderCustomBackdrop.Visible = true end
-            ShaderCustomRefresh()
-            return
-        end
-
-        ShaderCustomControls = {}
-        ShaderUISections = {}
-        shaderDisconnectAll()
-
-        ShaderCustomBackdrop = mk("Frame", {
-            Parent = Window.ScreenGui,
-            Size = UDim2.new(1, 0, 1, 0),
-            BackgroundColor3 = Color3.fromRGB(0, 0, 0),
-            BackgroundTransparency = 1,
-            BorderSizePixel = 0,
-            Active = false,
-            ZIndex = 300,
-        })
-
-        ShaderCustomWindow = mk("Frame", {
-            Parent = Window.ScreenGui,
-            AnchorPoint = Vector2.new(0.5, 0.5),
-            Position = UDim2.new(0.5, 0, 0.52, 0),
-            Size = UDim2.fromOffset(460, 380),
-            Active = true,
-            BackgroundColor3 = Theme.Background,
-            BackgroundTransparency = 0.04,
-            BorderSizePixel = 0,
-            ClipsDescendants = true,
-            ZIndex = 301,
-        })
-        ShaderCustomWindow:SetAttribute("ThemeRole", "Background")
-        corner(ShaderCustomWindow, 16)
-        stroke(ShaderCustomWindow, Theme.Stroke, 1.5, 0.18)
-        buildAnimatedBorder(ShaderCustomWindow, Theme.Accent, UDim.new(0, 16), true)
-        mk("UISizeConstraint", {
-            Parent = ShaderCustomWindow,
-            MinSize = Vector2.new(360, 300),
-            MaxSize = Vector2.new(
+            TextXAlignm

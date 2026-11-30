@@ -1,4 +1,373 @@
-ocal ChatTab = Window:CreateTab("Chat", "Chat", "rbxassetid://82910060656954")
+), PaddingBottom = UDim.new(0, 4)})
+
+    shaderCreateModeCard(ShaderModeGrid, {
+        key = "Custom",
+        labelES = "Personalizado",
+        labelEN = "Custom",
+        descES = "Ajustá cada shader en tiempo real",
+        descEN = "Tune every shader in real time",
+        callback = function()
+            playSound(Sounds.Click, 0.55)
+            ShaderDemoEnabled = true
+            shaderSetModeLabel("Custom")
+            shaderOpenCustomWindow()
+        end,
+    })
+
+    local shaderPresetButtons = {
+        {"Mañana", "Morning", "Morning", "Luz suave y cálida para comenzar"},
+        {"Mediodía", "Midday", "Midday", "Claridad alta y sombras definidas"},
+        {"Atardecer", "Sunset", "Sunset", "Tonos dorados con contraste cinematográfico"},
+        {"Noche", "Night", "Night", "Azules profundos y ambiente nocturno"},
+        {"Lluvia", "Rain", "Rain", "Niebla fría y cielo cubierto"},
+        {"Tormenta", "Stormfront", "Stormfront", "Lluvia local, reflejos húmedos y relámpagos dinámicos", "Local rain, wet reflections and dynamic lightning"},
+        {"Cinemático", "Cinematic", "Cinematic", "Profundidad de campo y look de película"},
+        {"Sol Especular", "Golden Specular", "GoldenSpecular", "Hora dorada, reflejos cálidos en superficies y modelos", "Golden hour, warm highlights on surfaces and models"},
+        {"Aceite Mojado", "Oil Wet", "OilWet", "Suelo y paredes espejo, bloom intenso y look aceitoso", "Mirror floors and walls, intense bloom and oily look"},
+        {"Glow Vibrante", "Vibrant Glow", "VibrantGlow", "Pasteles saturados · bloom intenso y atmósfera etérea", "Saturated pastels · intense bloom and ethereal atmosphere"},
+        {"Retro", "Retro", "Retro", "Gradación clásica y color vintage"},
+        {"depthstyle", "depthstyle", "depthstyle", "Personajes y escenario negros con cielo y atmósfera blancos", "Black characters and scene with white sky and atmosphere"},
+        {"Ultra Realista", "Photoreal", "Photoreal", "Luz natural, sombras nítidas y pisos con brillo sutil", "Natural light, crisp shadows and subtly glossy floors"},
+        {"Hora Azul", "Blue Hour", "BlueHour", "Crepúsculo azul y violeta con bloom suave", "Blue and violet dusk with soft bloom"},
+        {"Niebla", "Fog", "Foggy", "Mañana con neblina espesa y colores apagados", "Thick misty morning with muted colors"},
+        {"Desierto", "Desert", "Desert", "Sol fuerte, calima dorada y cielo despejado", "Harsh sun, golden haze and clear sky"},
+        {"Ciudad Neón", "Neon City", "NeonNight", "Noche magenta y cian con piso espejo realista", "Magenta and cyan night with realistic mirror floor"},
+        {"Diluvio", "Monsoon", "Monsoon", "Lluvia torrencial, cielo negro y rayos constantes", "Torrential rain, black sky and frequent lightning"},
+        {"Nivel 0", "Level 0", "Level0", "Cinta perdida: luz amarilla, grano, lente abierto y algo que no está bien", "Lost tape: yellow light, grain, wide lens and something not quite right"},
+    }
+    for _, presetData in ipairs(shaderPresetButtons) do
+        local data = presetData
+        shaderCreateModeCard(ShaderModeGrid, {
+            key = data[3],
+            labelES = data[1],
+            labelEN = data[2],
+            descES = data[4],
+            descEN = data[5] or (data[2] .. " atmosphere"),
+            callback = function()
+                ShaderDemoPreset = data[3]
+                ShaderDemoEnabled = true
+                shaderSetModeLabel(data[3])
+                shaderApplyPreset(data[3], true)
+            end,
+        })
+    end
+
+    shaderCreateModeCard(ShaderModeGrid, {
+        key = "Original",
+        labelES = "Restaurar original",
+        labelEN = "Restore original",
+        descES = "Volver a la iluminación guardada del juego",
+        descEN = "Return to the game's saved lighting",
+        callback = function()
+            ShaderDemoEnabled = false
+            local report = shaderRestoreAll()
+            shaderWarn(report, "Restauración")
+            shaderSetModeLabel("Original")
+            ShaderCustomRefresh()
+        end,
+    })
+    shaderSetModeLabel("Morning")
+
+    AutoTabShaders:CreateDivider()
+    AutoTabShaders:CreateLabel("Overdrive local", "Local overdrive", 13)
+    AutoTabShaders:CreateLabel(
+        "Lluvia realista, superficies húmedas y presupuesto adaptable. Todo se restaura al desactivar el modo.",
+        "Realistic rain, wet surfaces and adaptable budget. Everything restores when the mode is disabled.",
+        10
+    )
+    do
+        -- Grupos compactos de 2 columnas (antes: 11 filas grandes seguidas)
+        local function overdriveGroup(icon, titleES, titleEN, items)
+            local group = mk("Frame", {
+                Parent = AutoTabShaders.Page,
+                Size = UDim2.new(1, -8, 0, 0),
+                AutomaticSize = Enum.AutomaticSize.Y,
+                BackgroundColor3 = Theme.Secondary,
+                BackgroundTransparency = 0.35,
+                BorderSizePixel = 0,
+                ZIndex = 9,
+            })
+            group:SetAttribute("ThemeRole", "Secondary")
+            corner(group, 14)
+            stroke(group, Theme.Stroke, 1, 0.6)
+            mk("UIPadding", {Parent = group, PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10), PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10)})
+            mk("UIListLayout", {Parent = group, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder})
+
+            local head = mk("Frame", {Parent = group, Size = UDim2.new(1, 0, 0, 28), BackgroundTransparency = 1, LayoutOrder = 0, ZIndex = 10})
+            local headIcon = mk("Frame", {
+                Parent = head, Size = UDim2.fromOffset(28, 28), BackgroundColor3 = Theme.Accent, BackgroundTransparency = 0.82,
+                BorderSizePixel = 0, ZIndex = 11,
+            })
+            headIcon:SetAttribute("ThemeRole", "Accent")
+            corner(headIcon, 9)
+            RowKit.Icon(headIcon, icon, 15, 12, "Accent")
+            local headTitle = mk("TextLabel", {
+                Parent = head, Size = UDim2.new(1, -110, 1, 0), Position = UDim2.new(0, 38, 0, 0), BackgroundTransparency = 1,
+                Text = GetText(titleES, titleEN), TextColor3 = Theme.Accent, Font = Enum.Font.GothamBlack, TextSize = 13,
+                TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 11,
+            })
+            headTitle:SetAttribute("ThemeTextRole", "Accent")
+            headTitle:SetAttribute("TextSpanish", titleES)
+            headTitle:SetAttribute("TextEnglish", titleEN)
+            local counter = mk("TextLabel", {
+                Parent = head, Size = UDim2.new(0, 0, 0, 22), AutomaticSize = Enum.AutomaticSize.X, AnchorPoint = Vector2.new(1, 0.5),
+                Position = UDim2.new(1, 0, 0.5, 0), BackgroundColor3 = Theme.Background, BackgroundTransparency = 0.3,
+                Text = "", TextColor3 = Theme.TextDim, Font = Enum.Font.GothamBold, TextSize = 10, ZIndex = 11,
+            })
+            counter:SetAttribute("ThemeRole", "Background")
+            counter:SetAttribute("ThemeTextRole", "TextDim")
+            counter:SetAttribute("IgnoreTextEffect", true)
+            corner(counter, 999)
+            mk("UIPadding", {Parent = counter, PaddingLeft = UDim.new(0, 9), PaddingRight = UDim.new(0, 9)})
+
+            local grid = mk("Frame", {Parent = group, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = 1, ZIndex = 10})
+            mk("UIGridLayout", {Parent = grid, CellSize = UDim2.new(0.5, -4, 0, 58), CellPadding = UDim2.fromOffset(8, 8), SortOrder = Enum.SortOrder.LayoutOrder})
+
+            local states = {}
+            local function refreshCounter()
+                local on = 0
+                for _, v in ipairs(states) do if v.get() then on = on + 1 end end
+                counter.Text = GetText(on .. "/" .. #states .. " activos", on .. "/" .. #states .. " on")
+                counter.TextColor3 = on > 0 and Theme.ToggleOn or Theme.TextDim
+                counter:SetAttribute("ThemeTextRole", on > 0 and "ToggleOn" or "TextDim")
+            end
+
+            for order, item in ipairs(items) do
+                local state = item.get() == true
+                local tile = mk("Frame", {Parent = grid, BackgroundColor3 = Theme.Background, BackgroundTransparency = 0.25, BorderSizePixel = 0, LayoutOrder = order, ZIndex = 10})
+                tile:SetAttribute("ThemeRole", "Background")
+                corner(tile, 12)
+                local tileStroke = stroke(tile, Theme.Stroke, 1.2, 0.6)
+                local tileScale = mk("UIScale", {Parent = tile, Scale = 1})
+                local tileIcon = mk("Frame", {
+                    Parent = tile, Size = UDim2.fromOffset(30, 30), Position = UDim2.new(0, 9, 0.5, -15), BackgroundColor3 = Theme.AccentOff,
+                    BackgroundTransparency = 0.4, BorderSizePixel = 0, ZIndex = 11,
+                })
+                corner(tileIcon, 9)
+                RowKit.Icon(tileIcon, item.icon, 16, 12, "Text")
+                local tileName = mk("TextLabel", {
+                    Parent = tile, Size = UDim2.new(1, -92, 1, -12), Position = UDim2.new(0, 46, 0, 6), BackgroundTransparency = 1,
+                    Text = GetText(item.es, item.en), TextColor3 = Theme.Text, Font = Enum.Font.GothamBold, TextSize = 11,
+                    TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 11,
+                })
+                tileName:SetAttribute("ThemeTextRole", "Text")
+                tileName:SetAttribute("TextSpanish", item.es)
+                tileName:SetAttribute("TextEnglish", item.en)
+                local sw = mk("Frame", {Parent = tile, Size = UDim2.fromOffset(34, 18), AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -9, 0.5, 0), BackgroundColor3 = Theme.AccentOff, BorderSizePixel = 0, ZIndex = 11})
+                corner(sw, 999)
+                local knob = mk("Frame", {Parent = sw, Size = UDim2.fromOffset(14, 14), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 2, 0.5, 0), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 12})
+                corner(knob, 999)
+                local click = mk("TextButton", {Parent = tile, Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, ZIndex = 13})
+
+                local function paint(animate)
+                    local info = TweenInfo.new(animate and 0.2 or 0, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+                    TweenService:Create(sw, info, {BackgroundColor3 = state and Theme.ToggleOn or Theme.AccentOff}):Play()
+                    TweenService:Create(knob, info, {Position = state and UDim2.new(1, -16, 0.5, 0) or UDim2.new(0, 2, 0.5, 0)}):Play()
+                    TweenService:Create(tileIcon, info, {BackgroundColor3 = state and Theme.ToggleOn or Theme.AccentOff, BackgroundTransparency = state and 0.55 or 0.4}):Play()
+                    sw:SetAttribute("ThemeRole", state and "ToggleOn" or "AccentOff")
+                    tileIcon:SetAttribute("ThemeRole", state and "ToggleOn" or "AccentOff")
+                    tileStroke.Color = state and Theme.ToggleOn or Theme.Stroke
+                    tileStroke.Transparency = state and 0.15 or 0.6
+                    tileStroke:SetAttribute("ThemeRole", state and "ToggleOn" or "Stroke")
+                end
+                click.MouseButton1Click:Connect(function()
+                    playSound(Sounds.Click, 0.45)
+                    state = not state
+                    tileScale.Scale = 0.95
+                    TweenService:Create(tileScale, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
+                    paint(true)
+                    item.set(state)
+                    shaderQueuePersistence()
+                    refreshCounter()
+                end)
+                paint(false)
+                table.insert(states, {get = function() return state end})
+                Window._RegisterGlobalOption(AutoTabShaders, {
+                    Id = "Shaders::" .. item.es,
+                    NameSpanish = item.es,
+                    NameEnglish = item.en,
+                    Holder = tile,
+                    Kind = "Toggle",
+                })
+            end
+            refreshCounter()
+        end
+
+        overdriveGroup(114956632479378, "Superficies y reflejos", "Surfaces and reflections", {
+            {icon = 109668384272715, es = "Reflejos húmedos", en = "Wet reflections", get = function() return ShaderReflections.Enabled end, set = function(v) ShaderReflections:SetEnabled(v) end},
+            {icon = 97860481644613, es = "Espejo de cielo en suelo", en = "Sky mirror on floors", get = function() return ShaderReflections.SkyMirrorEnabled end, set = function(v) ShaderReflections:SetSkyMirrorEnabled(v) end},
+            {icon = 110711900112815, es = "Quitar texturas (reversible)", en = "Remove textures (reversible)", get = function() return ShaderReflections.StripTextures end, set = function(v) ShaderReflections:SetStripTexturesEnabled(v) end},
+            {icon = 97733925946541, es = "Reflejo de objetos (espejo real)", en = "Object reflections (real mirror)", get = function() return ShaderReflections.ObjectMirrorEnabled end, set = function(v) ShaderReflections:SetObjectMirrorEnabled(v) end},
+        })
+        overdriveGroup(108353110510004, "Personaje y modelos", "Character and models", {
+            {icon = 113127542853193, es = "Sombras de modelos", en = "Model shadows", get = function() return ShaderReflections.ShadowEnabled end, set = function(v) ShaderReflections:SetShadowEnabled(v) end},
+            {icon = 116161334433160, es = "Contacto del personaje", en = "Character contact", get = function() return ShaderReflections.ContactEnabled end, set = function(v) ShaderReflections:SetContactEnabled(v) end},
+            {icon = 100212473103391, es = "Brillo solar del personaje", en = "Character solar sheen", get = function() return ShaderReflections.CharacterSpecularEnabled end, set = function(v) ShaderReflections:SetCharacterSpecularEnabled(v) end},
+            {icon = 95096736026306, es = "Excluir mi avatar", en = "Exclude my avatar", get = function() return ShaderReflections.ExcludeLocalAvatar end, set = function(v) ShaderReflections:SetExcludeLocalAvatar(v) end},
+        })
+        overdriveGroup(98854559186277, "Lluvia y clima", "Rain and weather", {
+            {icon = 98854559186277, es = "Lluvia física", en = "Physical rain", get = function() return ShaderRain.Enabled end, set = function(v) ShaderRain:SetEnabled(v) end},
+            {icon = 72126043741813, es = "Audio de lluvia", en = "Rain audio", get = function() return ShaderRain.SoundEnabled end, set = function(v) ShaderRain:SetSoundEnabled(v) end},
+            {icon = 139958464372083, es = "Relámpagos dinámicos", en = "Dynamic lightning", get = function() return ShaderRain.StormEnabled end, set = function(v) ShaderRain:SetStormEnabled(v) end},
+        })
+    end
+
+    Window.Shaders = {
+        Core = ShaderManager,
+        Presets = ShaderPresets,
+        Catalog = ShaderPropertyCatalog,
+        Apply = function(patch, options)
+            local report = ShaderManager:Apply(patch, options or {})
+            shaderWarn(report, "Aplicación manual")
+            ShaderCustomRefresh()
+            if report and report.ok then shaderQueuePersistence() end
+            return report
+        end,
+        ApplyPreset = function(name, options)
+            local report = ShaderManager:ApplyPreset(name, options or {})
+            if report.ok then
+                shaderSyncImmersivePreset(name)
+                pcall(PerfOpt.AfterShaders)
+            end
+            shaderWarn(report, "Preset " .. tostring(name))
+            shaderSetModeLabel(name)
+            ShaderCustomRefresh()
+            if report and report.ok then shaderQueuePersistence() end
+            return report
+        end,
+        RegisterPreset = function(name, preset)
+            ShaderManager:RegisterPreset(name, preset)
+        end,
+        RegisterTarget = function(id, spec)
+            return ShaderManager:RegisterTarget(id, spec)
+        end,
+        ApplyTo = function(instance, properties, options)
+            local report = ShaderManager:ApplyTo(instance, properties, options or {})
+            shaderWarn(report, "Aplicación directa")
+            ShaderCustomRefresh()
+            return report
+        end,
+        Restore = function(options)
+            local report = shaderRestoreAll(options)
+            ShaderCustomRefresh()
+            return report
+        end,
+        GetTarget = function(id, createIfMissing)
+            return ShaderManager:GetTarget(id, createIfMissing)
+        end,
+        Read = function(targetId, properties)
+            return ShaderManager:Read(targetId, properties)
+        end,
+        SetSkyMirrorEnabled = function(enabled)
+            ShaderReflections:SetSkyMirrorEnabled(enabled)
+            shaderQueuePersistence()
+        end,
+        OpenCustom = shaderOpenCustomWindow,
+        CloseCustom = function()
+            if ShaderCustomWindow then
+                shaderDisconnectAll()
+                if ShaderCustomWindow then ShaderCustomWindow:Destroy() end
+                if ShaderCustomBackdrop then ShaderCustomBackdrop:Destroy() end
+                ShaderCustomWindow = nil
+                ShaderCustomBackdrop = nil
+                ShaderCustomControls = {}
+                ShaderCustomRefresh = function() end
+            end
+        end,
+        GetActivePreset = function()
+            return ShaderManager.ActivePreset
+        end,
+        IsDemoEnabled = function()
+            return ShaderDemoEnabled
+        end,
+        Overdrive = {
+            SetQuality = shaderSetQuality,
+            GetQuality = function() return ShaderSceneQuality end,
+            Reflections = {
+                SetEnabled = function(value) ShaderReflections:SetEnabled(value) end,
+                SetIntensity = function(value) ShaderReflections:SetIntensity(value) end,
+                SetWetness = function(value) ShaderReflections:SetWetness(value) end,
+                SetSurfaceMode = function(value) ShaderReflections:SetSurfaceMode(value) end,
+                SetSceneCoverage = function(value) ShaderReflections:SetSceneCoverage(value) end,
+                SetObjectMirrorEnabled = function(value) ShaderReflections:SetObjectMirrorEnabled(value) end,
+                SetContactEnabled = function(value) ShaderReflections:SetContactEnabled(value) end,
+                SetContactStrength = function(value) ShaderReflections:SetContactStrength(value) end,
+                SetModelDetailEnabled = function(value) ShaderReflections:SetModelDetailEnabled(value) end,
+                SetShadowEnabled = function(value) ShaderReflections:SetShadowEnabled(value) end,
+                SetShadowStrength = function(value) ShaderReflections:SetShadowStrength(value) end,
+                SetSunHue = function(value) ShaderSolarTone:SetHue(value) end,
+                SetSunSaturation = function(value) ShaderSolarTone:SetSaturation(value) end,
+                SetSunStrength = function(value) ShaderSolarTone:SetStrength(value) end,
+                Refresh = function() ShaderReflections:Refresh() end,
+                IsEnabled = function() return ShaderReflections.Enabled end,
+            },
+            Rain = {
+                SetEnabled = function(value) ShaderRain:SetEnabled(value) end,
+                SetIntensity = function(value) ShaderRain:SetIntensity(value) end,
+                SetSoundEnabled = function(value) ShaderRain:SetSoundEnabled(value) end,
+                SetSoundVolume = function(value) ShaderRain:SetSoundVolume(value) end,
+                SetRespectShelter = function(value) ShaderRain:SetRespectShelter(value) end,
+                SetStormEnabled = function(value) ShaderRain:SetStormEnabled(value) end,
+                IsEnabled = function() return ShaderRain.Enabled end,
+            },
+            Restore = shaderRestoreImmersive,
+        },
+    }
+
+    end
+
+    Window:InitializeShaderSystem()
+
+    local ChatApi = nil -- chat global v14 (se crea más abajo, en la pestaña Chat)
+
+    local AutoTabAjustes = Window:CreateTab("Ajustes", "Settings", "rbxassetid://98148562257039")
+    BuildAjustesExtras(
+        Window,
+        AutoTabAjustes,
+        function()
+            return SlidersHidden
+        end,
+        function(value)
+            SlidersHidden = value
+        end,
+        function()
+            if ChatApi then return ChatApi.GetSideNotifs() end
+            return SavedConfig.ChatCornerMessages ~= false
+        end,
+        function(value)
+            -- "Mensajes del Chat en esquina" = avisos al costado del chat v14
+            if ChatApi then ChatApi.SetSideNotifs(value) end
+        end
+    )
+
+    
+    
+
+
+    local function noop() end
+    Window.ChatMessages = {}
+    Window.RenderedChatFrames = {}
+    Window.TrackChatFrame = noop
+    Window.AddChatMessage = noop
+    Window.RenderChatMessage = noop
+    Window.SendMessage = noop
+    Window.SetReplyTarget = noop
+    Window.ClearReplyTarget = noop
+    Window.SendServerInvite = noop
+    Window.RenderInviteCard = noop
+    function Window:SendChatMessage() end
+    function Window:GetChatHistory() return Window.ChatMessages end
+    function Window:ReceiveMessage() end
+    function Window:SetUserBubbleAsset() end
+    function Window:SetUserBubbleStyle() end
+    function Window:InitializeChatStickers() end
+
+    -- ===== CHAT GLOBAL (opcional) =====
+    function Window:CreateChatTab()
+    if self.ChatTab and self.ChatTab.Page and self.ChatTab.Page.Parent then
+        return self.ChatTab
+    end
+    local ChatTab = Window:CreateTab("Chat", "Chat", "rbxassetid://82910060656954")
     self.ChatTab = ChatTab
     local ChatTabPage = ChatTab.Page
     ChatTabPage.AutomaticCanvasSize = Enum.AutomaticSize.None
@@ -512,474 +881,4 @@ ocal ChatTab = Window:CreateTab("Chat", "Chat", "rbxassetid://82910060656954")
 
     local DC = card(8, 128)
     DC.ClipsDescendants = true
-    local Stripe = mk("Frame", {
-        Parent = DC, Size = UDim2.new(0, 4, 1, -24), Position = UDim2.new(0, 0, 0, 12),
-        BackgroundColor3 = BLURPLE, BorderSizePixel = 0, ZIndex = 11,
-    })
-    corner(Stripe, 999)
-    local DCBadge = mk("Frame", {
-        Parent = DC, Size = UDim2.new(0, 40, 0, 40), Position = UDim2.new(0, 16, 0, 14),
-        BackgroundColor3 = BLURPLE, BorderSizePixel = 0, ZIndex = 11,
-    })
-    corner(DCBadge, 12)
-    mk("ImageLabel", {
-        Parent = DCBadge, Size = UDim2.new(0, 22, 0, 22), AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.new(0.5, 0, 0.5, 0), BackgroundTransparency = 1,
-        Image = "rbxassetid://132202203337109", ImageColor3 = Color3.new(1, 1, 1),
-        ScaleType = Enum.ScaleType.Fit, ZIndex = 12,
-    })
-    text({
-        Parent = DC, Size = UDim2.new(1, -80, 0, 20), Position = UDim2.new(0, 66, 0, 14),
-        Font = Enum.Font.GothamBlack, TextSize = 15, TextColor3 = Theme.Text,
-        TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 11,
-    }, "Únete a nuestro Discord", "Join our Discord", "Text")
-    text({
-        Parent = DC, Size = UDim2.new(1, -80, 0, 30), Position = UDim2.new(0, 66, 0, 34),
-        Font = Enum.Font.GothamMedium, TextSize = 11, TextColor3 = Theme.TextDim,
-        TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
-        TextWrapped = true, ZIndex = 11,
-    }, "Soporte, actualizaciones, sorteos y mucho más.", "Support, updates, giveaways and much more.", "TextDim")
-
-    local CopyBtn = mk("TextButton", {
-        Parent = DC, Size = UDim2.new(1, -32, 0, 40), Position =
- UDim2.new(0, 16, 1, -52),
-        BackgroundColor3 = BLURPLE, BorderSizePixel = 0, Text = "", AutoButtonColor = false, ZIndex = 12,
-    })
-    corner(CopyBtn, 12)
-    local CopyScale = mk("UIScale", {Parent = CopyBtn, Scale = 1})
-    local CopyIcon = mk("ImageLabel", {
-        Parent = CopyBtn, Size = UDim2.new(0, 16, 0, 16), Position = UDim2.new(0, 14, 0.5, -8),
-        BackgroundTransparency = 1, Image = "rbxassetid://127734233169485",
-        ImageColor3 = Color3.new(1, 1, 1), ScaleType = Enum.ScaleType.Fit, ZIndex = 13,
-    })
-    local CopyLabel = text({
-        Parent = CopyBtn, Size = UDim2.new(1, -120, 1, 0), Position = UDim2.new(0, 38, 0, 0),
-        Font = Enum.Font.GothamBlack, TextSize = 13, TextColor3 = Color3.new(1, 1, 1),
-        TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 13,
-    }, "Copiar invitación", "Copy invite", nil)
-    text({
-        Parent = CopyBtn, Size = UDim2.new(0, 120, 1, 0), AnchorPoint = Vector2.new(1, 0),
-        Position = UDim2.new(1, -14, 0, 0), Font = Enum.Font.GothamMedium, TextSize = 10,
-        TextColor3 = Color3.fromRGB(220, 224, 255), Text = "discord.gg/NmV4sUQan",
-        TextXAlignment = Enum.TextXAlignment.Right, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 13,
-    })
-    CopyBtn.MouseEnter:Connect(function() TweenService:Create(CopyScale, TweenInfo.new(0.12), {Scale = 1.02}):Play() end)
-    CopyBtn.MouseLeave:Connect(function() TweenService:Create(CopyScale, TweenInfo.new(0.12), {Scale = 1}):Play() end)
-    local copyToken = 0
-    CopyBtn.MouseButton1Click:Connect(function()
-        local ok = pcall(function() setclipboard(DISCORD_LINK) end)
-        copyToken = copyToken + 1
-        local mine = copyToken
-        CopyScale.Scale = 0.96
-        TweenService:Create(CopyScale, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
-        TweenService:Create(CopyBtn, TweenInfo.new(0.2), {BackgroundColor3 = ok and GREEN or Color3.fromRGB(237, 66, 69)}):Play()
-        CopyLabel:SetAttribute("TextSpanish", ok and "✓ ¡Link copiado!" or "No se pudo copiar")
-        CopyLabel:SetAttribute("TextEnglish", ok and "✓ Link copied!" or "Could not copy")
-        CopyLabel.Text = ok and GetText("✓ ¡Link copiado!", "✓ Link copied!") or GetText("No se pudo copiar", "Could not copy")
-        task.delay(2.5, function()
-            if mine ~= copyToken or not CopyBtn.Parent then return end
-            TweenService:Create(CopyBtn, TweenInfo.new(0.25), {BackgroundColor3 = BLURPLE}):Play()
-            CopyLabel:SetAttribute("TextSpanish", "Copiar invitación")
-            CopyLabel:SetAttribute("TextEnglish", "Copy invite")
-            CopyLabel.Text = GetText("Copiar invitación", "Copy invite")
-        end)
-    end)
-
-    local Footer = mk("Frame", {
-        Parent = CredRoot_, Size = UDim2.new(1, 0, 0, 34),
-        BackgroundTransparency = 1, LayoutOrder = 9, ZIndex = 10,
-    })
-    for _, x in ipairs({0, 0.62}) do
-        local line = mk("Frame", {
-            Parent = Footer, Size = UDim2.new(0.38, 0, 0, 1), Position = UDim2.new(x, 0, 0, 9),
-            BackgroundColor3 = Theme.Stroke, BorderSizePixel = 0, ZIndex = 11,
-        })
-        line:SetAttribute("ThemeRole", "Stroke")
-        mk("UIGradient", {
-            Parent = line,
-            Transparency = NumberSequence.new({
-                NumberSequenceKeypoint.new(0, x == 0 and 1 or 0),
-                NumberSequenceKeypoint.new(1, x == 0 and 0 or 1),
-            }),
-        })
-    end
-    local FooterIcon = mk("ImageLabel", {
-        Parent = Footer, Size = UDim2.new(0, 14, 0, 14), Position = UDim2.new(0.5, -7, 0, 2),
-        BackgroundTransparency = 1, Image = "rbxassetid://132202203337109",
-        ImageColor3 = Theme.Stroke, ScaleType = Enum.ScaleType.Fit, ZIndex = 12,
-    })
-    FooterIcon:SetAttribute("ThemeImageRole", "Stroke")
-    text({
-        Parent = Footer, Size = UDim2.new(1, 0, 0, 13), Position = UDim2.new(0, 0, 0, 20),
-        Font = Enum.Font.GothamMedium, TextSize = 9, TextColor3 = Theme.Stroke,
-        TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 11,
-    }, "© 2026 Yin Yang | Script Hub  •  Todos los derechos reservados.",
-       "© 2026 Yin Yang | Script Hub  •  All rights reserved.", "Stroke")
-
-    local additionalCredits = TabCreditos:CreateContentContainer("AdditionalCredits")
-    additionalCredits.LayoutOrder = 100
-    TabCreditos:SetContentContainer(additionalCredits)
-    return TabCreditos
-    end
-
-    function Window:GetCreditsTab()
-        return self:CreateCreditsTab()
-    end
-
-    Window:CreateCreditsTab()
-
-    local function BuildLogoTab()
-    local TabLogo = Window:CreateTab("Logo", "Logo", "rbxassetid://102470093365848")
-    local LogoPage = TabLogo.Page
-
-    LogoPage.AutomaticCanvasSize = Enum.AutomaticSize.Y
-    LogoPage.CanvasSize = UDim2.new(0, 0, 0, 0)
-    LogoPage.ScrollBarThickness = 2
-    LogoPage.ScrollingEnabled = true
-
-    mk("UIPadding", {
-        Parent       = LogoPage,
-        PaddingTop   = UDim.new(0, 10),
-        PaddingLeft  = UDim.new(0, 10),
-        PaddingRight = UDim.new(0, 10),
-        PaddingBottom = UDim.new(0, 10),
-    })
-    mk("UIListLayout", {
-        Parent            = LogoPage,
-        Padding           = UDim.new(0, 8),
-        SortOrder         = Enum.SortOrder.LayoutOrder,
-        FillDirection     = Enum.FillDirection.Vertical,
-        HorizontalAlignment = Enum.HorizontalAlignment.Left,
-    })
-
-    -- Cabecera: el icono en uso, en grande
-    local LP = {cards = {}}
-    LP.hero = mk("Frame", {
-        Parent = LogoPage,
-        Size = UDim2.new(1, 0, 0, 104),
-        BackgroundColor3 = Theme.Secondary,
-        BackgroundTransparency = 0.35,
-        BorderSizePixel = 0,
-        LayoutOrder = 0,
-        ZIndex = 11,
-    })
-    LP.hero:SetAttribute("ThemeRole", "Secondary")
-    corner(LP.hero, 16)
-    stroke(LP.hero, Theme.Stroke, 1, 0.55)
-    mk("UIGradient", {
-        Parent = LP.hero,
-        Rotation = 0,
-        Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 0.5)}),
-    })
-    LP.stage = mk("Frame", {
-        Parent = LP.hero,
-        Size = UDim2.fromOffset(80, 80),
-        Position = UDim2.new(0, 14, 0.5, -40),
-        BackgroundColor3 = Theme.Background,
-        BackgroundTransparency = 0.15,
-        BorderSizePixel = 0,
-        ZIndex = 12,
-    })
-    LP.stage:SetAttribute("ThemeRole", "Background")
-    corner(LP.stage, 999)
-    local heroRing = stroke(LP.stage, Theme.Accent, 2.5, 0)
-    heroRing:SetAttribute("ThemeRole", "Accent")
-    LP.caption = mk("TextLabel", {
-        Parent = LP.hero,
-        Size = UDim2.new(1, -120, 0, 12),
-        Position = UDim2.new(0, 108, 0, 24),
-        BackgroundTransparency = 1,
-        Text = GetText("ÍCONO FLOTANTE EN USO", "FLOATING ICON IN USE"),
-        TextColor3 = Theme.TextDim,
-        Font = Enum.Font.GothamBlack,
-        TextSize = 9,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        ZIndex = 12,
-    })
-    LP.caption:SetAttribute("ThemeTextRole", "TextDim")
-    LP.caption:SetAttribute("TextSpanish", "ÍCONO FLOTANTE EN USO")
-    LP.caption:SetAttribute("TextEnglish", "FLOATING ICON IN USE")
-    LP.name = mk("TextLabel", {
-        Parent = LP.hero,
-        Size = UDim2.new(1, -120, 0, 24),
-        Position = UDim2.new(0, 108, 0, 38),
-        BackgroundTransparency = 1,
-        Text = "",
-        TextColor3 = Theme.Text,
-        Font = Enum.Font.GothamBlack,
-        TextSize = 19,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        TextTruncate = Enum.TextTruncate.AtEnd,
-        ZIndex = 12,
-    })
-    LP.name:SetAttribute("ThemeTextRole", "Text")
-    LP.hint = mk("TextLabel", {
-        Parent = LP.hero,
-        Size = UDim2.new(1, -120, 0, 14),
-        Position = UDim2.new(0, 108, 0, 64),
-        BackgroundTransparency = 1,
-        Text = GetText("Tocá un ícono para usarlo · se guarda solo", "Tap an icon to use it · saved automatically"),
-        TextColor3 = Theme.TextDim,
-        Font = Enum.Font.GothamMedium,
-        TextSize = 10,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        TextTruncate = Enum.TextTruncate.AtEnd,
-        ZIndex = 12,
-    })
-    LP.hint:SetAttribute("ThemeTextRole", "TextDim")
-    LP.hint:SetAttribute("TextSpanish", "Tocá un ícono para usarlo · se guarda solo")
-    LP.hint:SetAttribute("TextEnglish", "Tap an icon to use it · saved automatically")
-
-    local function LP_Preview(parent, iconData, px, z)
-        local layer = iconData and iconData.Layers and iconData.Layers[1]
-        if not layer then return end
-        local size = UDim2.fromOffset(px, px)
-        local pos = UDim2.new(0.5, -px / 2, 0.5, -px / 2)
-        if type(layer.SpriteSheet) == "table" then
-            createSpriteSheetLabels(parent, layer.SpriteSheet, size, pos, z)
-        elseif layer.Image then
-            mk("ImageLabel", {
-                Parent = parent, Size = size, Position = pos, BackgroundTransparency = 1,
-                Image = layer.Image, ScaleType = Enum.ScaleType.Fit, ZIndex = z,
-            })
-        end
-    end
-
-    function LP.setHero(iconName)
-        for _, ch in ipairs(LP.stage:GetChildren()) do
-            if ch:IsA("ImageLabel") or ch.Name == "LogoComposite" then ch:Destroy() end
-        end
-        local data = IconCatalog.Icons[iconName]
-        if data and data.Custom and LP.composite then
-            LP.composite(LP.stage, data, 74, 13)
-        else
-            LP_Preview(LP.stage, data, 60, 13)
-        end
-        LP.name.Text = data and GetText(data.LabelES or iconName, data.LabelEN or data.LabelES or iconName) or tostring(iconName or "")
-    end
-
-    local LP_Grid = mk("Frame", {
-        Parent               = LogoPage,
-        Size                 = UDim2.new(1, 0, 0, 0),
-        AutomaticSize        = Enum.AutomaticSize.Y,
-        BackgroundTransparency = 1,
-        BorderSizePixel      = 0,
-        LayoutOrder          = 10,
-    })
-    mk("UIGridLayout", {
-        Parent             = LP_Grid,
-        CellSize           = UDim2.new(1 / 3, -6, 0, 118),
-        CellPadding        = UDim2.new(0, 8, 0, 8),
-        SortOrder          = Enum.SortOrder.LayoutOrder,
-        HorizontalAlignment = Enum.HorizontalAlignment.Left,
-    })
-
-    function LP.paint(entry, sel, animate)
-        local info = TweenInfo.new(animate and 0.22 or 0, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-        TweenService:Create(entry.stroke, info, {Transparency = sel and 0 or 0.6, Thickness = sel and 2 or 1}):Play()
-        entry.stroke.Color = sel and Theme.Accent or Theme.Stroke
-        entry.stroke:SetAttribute("ThemeRole", sel and "Accent" or "Stroke")
-        entry.ring.Color = sel and Theme.Accent or Theme.Stroke
-        entry.ring.Transparency = sel and 0 or 0.7
-        entry.ring:SetAttribute("ThemeRole", sel and "Accent" or "Stroke")
-        entry.badge.Visible = sel
-        entry.card.BackgroundTransparency = sel and 0.15 or 0.4
-        entry.name.TextColor3 = sel and Theme.Accent or Theme.Text
-        entry.name:SetAttribute("ThemeTextRole", sel and "Accent" or "Text")
-    end
-
-    local function CreateIconCard(iconName, iconData, order)
-        local card = mk("Frame", {
-            Parent               = LP_Grid,
-            BackgroundColor3     = Theme.Secondary,
-            BackgroundTransparency = 0.4,
-            BorderSizePixel      = 0,
-            LayoutOrder          = order or 1,
-            ZIndex               = 12,
-        })
-        corner(card, 14)
-        local cardStroke = stroke(card, Theme.Stroke, 1, 0.6)
-        card:SetAttribute("IconName", iconName)
-        card:SetAttribute("ThemeRole", "Secondary")
-        local cardScale = mk("UIScale", {Parent = card, Scale = 1})
-
-        local stage = mk("Frame", {
-            Parent = card,
-            Size = UDim2.fromOffset(62, 62),
-            AnchorPoint = Vector2.new(0.5, 0),
-            Position = UDim2.new(0.5, 0, 0, 10),
-            BackgroundColor3 = Theme.Background,
-            BackgroundTransparency = 0.25,
-            BorderSizePixel = 0,
-            ZIndex = 13,
-        })
-        stage:SetAttribute("ThemeRole", "Background")
-        corner(stage, 999)
-        local ring = stroke(stage, Theme.Stroke, 2, 0.7)
-        LP_Preview(stage, iconData, 44, 14)
-
-        local nameLbl = mk("TextLabel", {
-            Parent               = card,
-            Size                 = UDim2.new(1, -10, 0, 30),
-            Position             = UDim2.new(0, 5, 0, 78),
-            BackgroundTransparency = 1,
-            Text                 = GetText(iconData.LabelES or iconName, iconData.LabelEN or iconData.LabelES or iconName),
-            TextColor3           = Theme.Text,
-            TextSize             = 11,
-            Font                 = Enum.Font.GothamBold,
-            TextXAlignment       = Enum.TextXAlignment.Center,
-            TextYAlignment       = Enum.TextYAlignment.Center,
-            TextWrapped          = true,
-            TextTruncate         = Enum.TextTruncate.AtEnd,
-            ZIndex               = 14,
-        })
-        nameLbl:SetAttribute("ThemeTextRole", "Text")
-
-        local badge = mk("TextLabel", {
-            Parent = card,
-            Size = UDim2.fromOffset(20, 20),
-            AnchorPoint = Vector2.new(1, 0),
-            Position = UDim2.new(1, -6, 0, 6),
-            BackgroundColor3 = Theme.Accent,
-            Text = "",
-            Visible = false,
-            ZIndex = 15,
-        })
-        badge:SetAttribute("ThemeRole", "Accent")
-        corner(badge, 999)
-        RowKit.Icon(badge, 103456899356871, 12, 16, "AccentText")
-
-        local btn = mk("TextButton", {
-            Parent               = card,
-            Size                 = UDim2.new(1, 0, 1, 0),
-            BackgroundTransparency = 1,
-            Text                 = "",
-            ZIndex               = 16,
-        })
-
-        local entry = {card = card, stroke = cardStroke, ring = ring, badge = badge, name = nameLbl, key = iconName}
-        LP.cards[#LP.cards + 1] = entry
-        LP.paint(entry, SavedConfig.SelectedLogoIcon == iconName, false)
-
-        btn.MouseEnter:Connect(function()
-            TweenService:Create(cardScale, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Scale = 1.04}):Play()
-        end)
-        btn.MouseLeave:Connect(function()
-            TweenService:Create(cardScale, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Scale = 1}):Play()
-        end)
-        btn.MouseButton1Click:Connect(function()
-            playSound(Sounds.Click, 0.5)
-            cardScale.Scale = 0.93
-            TweenService:Create(cardScale, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
-            SavedConfig.SelectedLogoIcon = iconName
-            SaveConfig()
-            ApplyLogoIcon(iconName)
-            for _, other in ipairs(LP.cards) do
-                LP.paint(other, other.key == iconName, true)
-            end
-            LP.setHero(iconName)
-        end)
-
-        return card
-    end
-
-    -- ==================== ESTUDIO DE LOGOS (crear logos flotantes propios) ====================
-    -- Usa IconCatalog.Custom (arriba) para guardar y ApplyLogoIcon para dibujar el botón real.
-    local function BuildLogoStudio()
-    local CL = IconCatalog.Custom
-    if not CL then return end
-
-    local WHITE = Color3.new(1, 1, 1)
-    local Z = 280 -- capa base del editor (por encima del creador de temas: 200-265)
-    local LS = { live = {}, realLive = false, zoom = 1, backdrop = "day" }
-
-    local MOVES = {
-        { "None", "Quieto", "Still" },
-        { "Spin", "Girar", "Spin" },
-        { "Pulse", "Latir", "Pulse" },
-        { "Orbit", "Órbita", "Orbit" },
-        { "Float", "Flotar", "Float" },
-        { "Shake", "Temblar", "Shake" },
-        { "Fade", "Parpadeo", "Fade" },
-    }
-    -- rango de Speed / Amount por movimiento (mismos significados que el catálogo Yin-logos)
-    local MOVE_INFO = {
-        None = {},
-        Spin = { speed = { 10, 600, 5, 60, "°/s", "Velocidad de giro", "Spin speed" }, dir = true, style = true },
-        Pulse = { speed = { 0.3, 4, 0.1, 1.2, "s", "Duración del latido", "Beat duration" }, amount = { 2, 40, 1, 12, "%", "Cuánto crece", "Grow amount" } },
-        Orbit = { speed = { 10, 360, 5, 40, "°/s", "Velocidad de órbita", "Orbit speed" }, amount = { 1, 20, 1, 6, "px", "Radio de la órbita", "Orbit radius" }, dir = true },
-        Float = { speed = { 0.5, 6, 0.1, 2, "s", "Duración sube-baja", "Up-down duration" }, amount = { 1, 14, 1, 4, "px", "Distancia", "Distance" } },
-        Shake = { speed = { 2, 30, 1, 12, "/s", "Vibraciones por segundo", "Shakes per second" }, amount = { 0.5, 8, 0.5, 2, "px", "Intensidad", "Intensity" } },
-        Fade = { speed = { 0.4, 5, 0.1, 1.5, "s", "Duración del parpadeo", "Fade duration" }, amount = { 0.1, 1, 0.05, 0.6, "", "Transparencia máxima", "Max transparency" } },
-    }
-
-    -- ---------- helpers de UI ----------
-    local function L(obj, es, en)
-        obj:SetAttribute("TextSpanish", es)
-        obj:SetAttribute("TextEnglish", en)
-        obj.Text = GetText(es, en)
-        return obj
-    end
-    local function label(parent, es, en, size, font, role, props)
-        local t = mk("TextLabel", {
-            Parent = parent,
-            BackgroundTransparency = 1,
-            TextColor3 = Theme[role or "Text"] or Theme.Text,
-            TextSize = size,
-            Font = font,
-            TextXAlignment = Enum.TextXAlignment.Left,
-            TextTruncate = Enum.TextTruncate.AtEnd,
-            ZIndex = Z + 3,
-        })
-        t:SetAttribute("ThemeTextRole", role or "Text")
-        if role and role ~= "Text" then t:SetAttribute("IgnoreTextEffect", true) end
-        L(t, es, en)
-        for k, v in pairs(props or {}) do t[k] = v end
-        return t
-    end
-    local function button(parent, es, en, role, props)
-        local b = mk("TextButton", {
-            Parent = parent,
-            BackgroundColor3 = Theme[role] or Theme.Secondary,
-            BorderSizePixel = 0,
-            TextColor3 = role == "Accent" and Theme.AccentText or Theme.Text,
-            TextSize = 12,
-            Font = Enum.Font.GothamBold,
-            ZIndex = Z + 4,
-        })
-        b:SetAttribute("ThemeRole", role or "Secondary")
-        b:SetAttribute("ThemeTextRole", role == "Accent" and "AccentText" or "Text")
-        if role == "Accent" then b:SetAttribute("IgnoreTextEffect", true) end
-        L(b, es, en)
-        corner(b, 10)
-        for k, v in pairs(props or {}) do b[k] = v end
-        RowKit.Control(b, role == "Accent")
-        if role == "Accent" then
-            b.TextSize = (props and props.TextSize) or 13
-        elseif role and role ~= "Secondary" then
-            -- RowKit.Control deja todo en Secondary: se vuelve al rol pedido
-            b.BackgroundColor3 = Theme[role] or Theme.Secondary
-            b.BackgroundTransparency = 0.1
-            b:SetAttribute("ThemeRole", role)
-        end
-        return b
-    end
-    local function sectionTitle(parent, es, en, order, subEs, subEn)
-        local h = mk("Frame", { Parent = parent, Size = UDim2.new(1, -4, 0, subEs and 34 or 20), BackgroundTransparency = 1, LayoutOrder = order, ZIndex = Z + 2 })
-        local bar = mk("Frame", { Parent = h, Size = UDim2.fromOffset(3, 14), Position = UDim2.fromOffset(2, 3), BackgroundColor3 = Theme.Accent, BorderSizePixel = 0, ZIndex = Z + 3 })
-        bar:SetAttribute("ThemeRole", "Accent")
-        corner(bar, 2)
-        label(h, es, en, 11, Enum.Font.GothamBlack, "Text", { Size = UDim2.new(1, -14, 0, 20), Position = UDim2.fromOffset(12, 0) })
-        if subEs then
-            label(h, subEs, subEn, 9, Enum.Font.GothamMedium, "TextDim", { Size = UDim2.new(1, -14, 0, 12), Position = UDim2.fromOffset(12, 20) })
-        end
-        return h
-    end
-    local function card(parent, order, height)
-        local c = mk("Frame", {
-            Parent = parent,
-            Size = UDim2.new(1, -4, 0, height or 0),
-            AutomaticSize = height and Enum.AutomaticSize.None or Enum.AutomaticSize.Y,
-            BackgroundColor3 = Theme.Secondary,
-            BackgroundTransparency = 0.35,
-            Bord
+    loc

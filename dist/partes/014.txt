@@ -1,4 +1,418 @@
- "👩🏿‍🦲", "🧑‍🦲", "🧑🏻‍🦲", "🧑🏼‍🦲", "🧑🏽‍🦲", "🧑🏾‍🦲", "🧑🏿‍🦲",
+   if target == MessageBox and #t > CONFIG.MAX_CHAR then
+            t = t:sub(1, CONFIG.MAX_CHAR)
+            UI.ProxyBox.Text = t
+        end
+        if target.Text ~= t then target.Text = t end
+    end)
+    UI.ProxyBox.FocusLost:Connect(function(enterPressed)
+        if enterPressed then
+            Chat.submitProxy()
+            return
+        end
+        local my = Chat.proxy.token
+        task.delay(0.25, function()
+            if Chat.proxy.token == my and not UI.ProxyBox:IsFocused() then Chat.closeProxy() end
+        end)
+    end)
+    UI.ProxySend.MouseButton1Click:Connect(function()
+        Chat.proxy.token = (Chat.proxy.token or 0) + 1
+        Chat.submitProxy()
+    end)
+    Chat.useProxy = function()
+        return false
+    end
+    Chat.bindProxy = function(box, submit)
+        local catcher = mk("TextButton", {
+            Name = "ProxyCatcher", BackgroundTransparency = 1, Text = "",
+            AnchorPoint = box.AnchorPoint, Position = box.Position, Size = box.Size,
+            ZIndex = (box.ZIndex or 1) + 5 - ZB, Visible = Chat.useProxy(),
+        }, box.Parent)
+        box:GetPropertyChangedSignal("Visible"):Connect(function() catcher.Visible = box.Visible and Chat.useProxy() end)
+        box:GetPropertyChangedSignal("Position"):Connect(function() catcher.Position = box.Position end)
+        box:GetPropertyChangedSignal("Size"):Connect(function() catcher.Size = box.Size end)
+        catcher.MouseButton1Click:Connect(function() Chat.openProxy(box, submit) end)
+        return catcher
+    end
+    Chat.bindProxy(MessageBox, function() sendText() end)
+    Chat.bindProxy(UI.SearchBox, nil)
+    Chat.bindProxy(UI.NewChatBox, function() Chat.startChatByName() end)
+    Chat.bindProxy(AddStickerInput, nil)
+    Chat.serverNowMs = function()
+        return os.time() * 1000 + (Chat.clockSkew or 0)
+    end
+    Chat.rerender = function(meta, newText, edited)
+        if not meta or not meta.row then return meta end
+        local reacts = localReactions[meta.key]
+        meta.row:Destroy()
+        renderedKeys[meta.key] = nil
+        messageRows[meta.key] = nil
+        local nm = renderMessage(meta.name, meta.uid, newText, meta.ts, meta.id, meta.reply, {
+            order = meta.order, firstInGroup = meta.firstInGroup, dn = meta.dn, fbKey = meta.fbKey,
+            script = meta.script, scriptImg = meta.scriptImg, t = meta.t, edited = edited, state = meta.state,
+        })
+        if nm and reacts then
+            localReactions[nm.key] = reacts
+            refreshReactionChips(nm)
+        end
+        return nm
+    end
+    Chat.startEdit = function(meta)
+        if not meta or not meta.fbKey then return end
+        cancelReply()
+        Chat.editing = meta
+        UI.ReplyTitle.Text = "<b>Editando mensaje</b>"
+        ReplyLabel.Text = tostring(meta.text or "")
+        ReplyBanner.Visible = true
+        MessageBox.Text = tostring(meta.text or "")
+        Chat.refreshTypingPill()
+        Chat.focusBox(MessageBox, function() sendText() end)
+    end
+    Chat.submitEdit = function(newText)
+        local meta = Chat.editing
+        cancelReply()
+        if not meta or not meta.fbKey or newText == meta.text then return end
+        local room, old, oldEdited = Chat.room, meta.text, meta.edited
+        Chat.rerender(meta, newText, true)
+        task.spawn(function()
+            local ok, _, code = Chat.fbCall("PATCH", "chat/" .. room .. "/messages/" .. meta.fbKey, {text = newText, edited = true})
+            if not ok then
+                Chat.flash("No se pudo editar (código " .. tostring(code) .. ")")
+                local cur = Chat.byFbKey[meta.fbKey]
+                if cur and room == Chat.room then Chat.rerender(cur, old, oldEdited) end
+            end
+        end)
+    end
+    Chat.typingText = function(names)
+        names = names or {}
+        if #names == 0 then return "" end
+        if Chat.kind == "private" then return "escribiendo..." end
+        if #names == 1 then return names[1] .. " está escribiendo..." end
+        if #names == 2 then return names[1] .. " y " .. names[2] .. " están escribiendo..." end
+        return #names .. " personas están escribiendo..."
+    end
+    do
+        UI.TypingPill = mk("Frame", {
+            AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 16, 1, -72),
+            Size = UDim2.fromOffset(0, 30), AutomaticSize = Enum.AutomaticSize.X,
+            BackgroundColor3 = THEME.PANEL2, BackgroundTransparency = 0.05, BorderSizePixel = 0,
+            Visible = false, ZIndex = 70,
+        }, Root)
+        corner(UI.TypingPill, 15)
+        mk("UIPadding", {PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 14)}, UI.TypingPill)
+        mk("UIListLayout", {FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder}, UI.TypingPill)
+        local dots = mk("Frame", {Size = UDim2.fromOffset(26, 10), BackgroundTransparency = 1, LayoutOrder = 1, ZIndex = 71}, UI.TypingPill)
+        UI.TypingDots = {}
+        for i = 1, 3 do
+            local d = mk("Frame", {
+                Size = UDim2.fromOffset(6, 6), Position = UDim2.fromOffset((i - 1) * 9, 2),
+                BackgroundColor3 = THEME.TXT, BorderSizePixel = 0, ZIndex = 72,
+            }, dots)
+            corner(d, 3)
+            UI.TypingDots[i] = d
+        end
+        UI.TypingLabel = mk("TextLabel", {
+            Size = UDim2.fromOffset(0, 30), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1,
+            Text = "", TextColor3 = THEME.DIM, Font = Enum.Font.GothamMedium, TextSize = 14, LayoutOrder = 2, ZIndex = 71,
+        }, UI.TypingPill)
+        task.spawn(function()
+            local t = 0
+            while ScreenGui.Parent do
+                if UI.TypingPill.Visible then
+                    t += 1
+                    for i, d in ipairs(UI.TypingDots) do
+                        local up = ((t + (3 - i)) % 3) == 0
+                        d.Position = UDim2.fromOffset((i - 1) * 9, up and 0 or 3)
+                        d.BackgroundTransparency = up and 0 or 0.55
+                    end
+                end
+                task.wait(0.18)
+            end
+        end)
+    end
+    Chat.refreshTypingPill = function()
+        local names = Chat.typingNames or {}
+        local show = Chat.view == "chat" and #names > 0 and not Chat.editing
+        UI.TypingPill.Visible = show
+        if show then
+            UI.TypingLabel.Text = Chat.kind == "private" and (tostring(Chat.targetUser or Chat.targetName or "") .. " está escribiendo...") or Chat.typingText(names)
+            UI.TypingPill.Position = UDim2.new(0, 16, 1, ReplyBanner.Visible and -136 or -72)
+        end
+    end
+    Chat.isNearBottom = function()
+        local ok, near = pcall(function()
+            local win = MessageScroll.AbsoluteWindowSize or MessageScroll.AbsoluteSize
+            return MessageScroll.CanvasPosition.Y + win.Y >= MessageScroll.AbsoluteCanvasSize.Y - 140
+        end)
+        return (not ok) or near == true
+    end
+    do
+        UI.NewPill = mk("TextButton", {
+            AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -76),
+            Size = UDim2.fromOffset(0, 36), AutomaticSize = Enum.AutomaticSize.X,
+            BackgroundColor3 = UI.C.blue, BorderSizePixel = 0, Text = "", AutoButtonColor = true,
+            Visible = false, ZIndex = 75,
+        }, Root)
+        corner(UI.NewPill, 18)
+        mk("UIPadding", {PaddingLeft = UDim.new(0, 16), PaddingRight = UDim.new(0, 16)}, UI.NewPill)
+        UI.NewPillLabel = mk("TextLabel", {
+            Size = UDim2.fromOffset(0, 36), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1,
+            Text = "", TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 14, ZIndex = 76,
+        }, UI.NewPill)
+    end
+    Chat.refreshNewPill = function()
+        local n = Chat.newBelow or 0
+        UI.NewPill.Visible = Chat.view == "chat" and n > 0
+        if n > 0 then
+            UI.NewPillLabel.Text = "↓  " .. (n == 1 and "1 mensaje nuevo" or (n .. " mensajes nuevos"))
+            UI.NewPill.Position = UDim2.new(0.5, 0, 1, ReplyBanner.Visible and -140 or -76)
+        end
+    end
+    UI.NewPill.MouseButton1Click:Connect(function()
+        Chat.newBelow = 0
+        Chat.refreshNewPill()
+        scrollBottom()
+    end)
+    MessageScroll:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+        if (Chat.newBelow or 0) > 0 and Chat.isNearBottom() then
+            Chat.newBelow = 0
+            Chat.refreshNewPill()
+        end
+    end)
+    Chat.likedByMe = {}
+    Chat.heartPop = function(meta)
+        local host = meta.content or meta.row
+        if not host or not host.Parent then return end
+        local heart = mk("TextLabel", {
+            AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(meta.isMe and 1 or 0, meta.isMe and -60 or 60, 0.5, 0),
+            Size = UDim2.fromOffset(70, 70), BackgroundTransparency = 1, Text = "❤️",
+            TextSize = 54, Font = Enum.Font.GothamBold, ZIndex = 20,
+        }, meta.row)
+        local sc = mk("UIScale", {Scale = 0.2}, heart)
+        pcall(function()
+            TweenService:Create(sc, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1.15}):Play()
+        end)
+        task.delay(0.55, function()
+            pcall(function()
+                TweenService:Create(heart, TweenInfo.new(0.3), {TextTransparency = 1}):Play()
+                TweenService:Create(sc, TweenInfo.new(0.3), {Scale = 0.6}):Play()
+            end)
+            task.delay(0.35, function() if heart.Parent then heart:Destroy() end end)
+        end)
+    end
+    Chat.doubleTapLike = function(meta)
+        if not meta or not meta.row or not meta.row.Parent or localDeletedKeys[meta.key] then return end
+        Chat.heartPop(meta)
+        if Chat.likedByMe[meta.key] then return end
+        Chat.likedByMe[meta.key] = true
+        addLocalReaction(meta, "❤️")
+    end
+    Chat.discordCache = {}
+    Chat.discordWait = {}
+    Chat.discordCode = function(text)
+        text = tostring(text or "")
+        return text:match("discord%.gg/([%w%-]+)") or text:match("discord%.com/invite/([%w%-]+)")
+            or text:match("discordapp%.com/invite/([%w%-]+)")
+    end
+    Chat.fetchDiscord = function(code, cb)
+        local cached = Chat.discordCache[code]
+        if cached == "pending" then table.insert(Chat.discordWait[code], cb) return end
+        if cached ~= nil then cb(cached) return end
+        Chat.discordCache[code] = "pending"
+        Chat.discordWait[code] = {cb}
+        task.spawn(function()
+            local data = false
+            pcall(function()
+                local res = request({Url = "https://discord.com/api/v10/invites/" .. code .. "?with_counts=true", Method = "GET"})
+                local okD, d = pcall(HttpService.JSONDecode, HttpService, res and res.Body or "")
+                if okD and type(d) == "table" and type(d.guild) == "table" then
+                    data = {
+                        name = tostring(d.guild.name or "Servidor de Discord"), id = tostring(d.guild.id or ""),
+                        icon = d.guild.icon, members = tonumber(d.approximate_member_count),
+                        online = tonumber(d.approximate_presence_count),
+                    }
+                    local gca = getcustomasset or getsynasset
+                    if type(d.guild.icon) == "string" and writefile and gca then
+                        pcall(function()
+                            local r = request({Url = ("https://cdn.discordapp.com/icons/%s/%s.png?size=128"):format(data.id, d.guild.icon), Method = "GET"})
+                            if r and type(r.Body) == "string" and #r.Body > 100 then
+                                local fname = "YYChat_dc_" .. data.id .. ".png"
+                                writefile(fname, r.Body)
+                                data.iconAsset = gca(fname)
+                            end
+                        end)
+                    end
+                end
+            end)
+            Chat.discordCache[code] = data
+            for _, f in ipairs(Chat.discordWait[code] or {}) do pcall(f, data) end
+            Chat.discordWait[code] = nil
+        end)
+    end
+    Chat.discordCard = function(parent, code, isMe)
+        local BLURPLE = Color3.fromRGB(88, 101, 242)
+        local card = mk("Frame", {
+            Size = UDim2.fromOffset(310, 142), BackgroundColor3 = Color3.fromRGB(43, 45, 49),
+            BorderSizePixel = 0, LayoutOrder = 3,
+        }, parent)
+        corner(card, 16)
+        stroke(card, BLURPLE, 1.2, 0.35)
+        mk("TextLabel", {
+            Size = UDim2.new(1, -24, 0, 16), Position = UDim2.fromOffset(14, 10), BackgroundTransparency = 1,
+            Text = isMe and "INVITASTE A UN SERVIDOR DE DISCORD" or "TE INVITARON A UN SERVIDOR DE DISCORD",
+            TextColor3 = Color3.fromRGB(181, 186, 193), Font = Enum.Font.GothamBlack, TextSize = 11,
+            TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+        }, card)
+        local iconBox = mk("Frame", {
+            Size = UDim2.fromOffset(54, 54), Position = UDim2.fromOffset(14, 34),
+            BackgroundColor3 = BLURPLE, BorderSizePixel = 0,
+        }, card)
+        corner(iconBox, 16)
+        local initials = mk("TextLabel", {
+            Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "",
+            TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBlack, TextSize = 18,
+        }, iconBox)
+        UI.noTr(initials)
+        local iconImg = mk("ImageLabel", {
+            Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Image = "", ScaleType = Enum.ScaleType.Crop, ZIndex = 2,
+        }, iconBox)
+        corner(iconImg, 16)
+        local nameLbl = mk("TextLabel", {
+            Size = UDim2.new(1, -96, 0, 22), Position = UDim2.fromOffset(80, 36), BackgroundTransparency = 1,
+            Text = "Cargando...", TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 17,
+            TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+        }, card)
+        local statsLbl = mk("TextLabel", {
+            Size = UDim2.new(1, -96, 0, 18), Position = UDim2.fromOffset(80, 62), BackgroundTransparency = 1,
+            Text = "discord.gg/" .. code, RichText = true, TextColor3 = Color3.fromRGB(181, 186, 193),
+            Font = Enum.Font.GothamMedium, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+        }, card)
+        UI.noTr(statsLbl)
+        local join = mk("TextButton", {
+            Size = UDim2.new(1, -28, 0, 36), Position = UDim2.fromOffset(14, 96),
+            BackgroundColor3 = Color3.fromRGB(36, 128, 70), BorderSizePixel = 0, Text = "Unirse (copiar link)",
+            TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 14, AutoButtonColor = true,
+        }, card)
+        corner(join, 8)
+        join.MouseButton1Click:Connect(function()
+            local link = "https://discord.gg/" .. code
+            local copied = pcall(function()
+                if setclipboard then setclipboard(link) elseif toclipboard then toclipboard(link) else error("sin portapapeles") end
+            end)
+            Chat.flash(copied and "Link de Discord copiado · pegalo en Discord o en tu navegador" or link)
+        end)
+        Chat.fetchDiscord(code, function(d)
+            if not card.Parent then return end
+            if not d then
+                nameLbl.Text = "Invitación no válida o expirada"
+                nameLbl.TextColor3 = Color3.fromRGB(181, 186, 193)
+                initials.Text = "?"
+                join.BackgroundColor3 = THEME.PANEL2
+                return
+            end
+            nameLbl:SetAttribute("NoTr", true)
+            nameLbl.Text = d.name
+            local ini = ""
+            for w in d.name:gmatch("%S+") do
+                if #ini < 2 then ini = ini .. w:sub(1, 1):upper() end
+            end
+            initials.Text = ini
+            if d.iconAsset then iconImg.Image = d.iconAsset end
+            local parts = {}
+            if d.online then parts[#parts + 1] = '<font color="#23A55A">●</font> ' .. d.online .. " en línea" end
+            if d.members then parts[#parts + 1] = '<font color="#80848E">●</font> ' .. d.members .. " miembros" end
+            if #parts > 0 then
+                statsLbl:SetAttribute("NoTr", nil)
+                statsLbl.Text = table.concat(parts, "   ")
+            end
+        end)
+        return card
+    end
+    -- (v14 en librería: sin escaneo de superposición; era para la ventana 3D)
+    UI.EmojiButton.MouseButton1Click:Connect(function()
+        reactionPickerTargetKey = nil
+        StickerPanel.Visible = not (StickerPanel.Visible and EmojiGrid.Visible)
+        if StickerPanel.Visible then showStickerTab(false, true) end
+    end)
+    UI.MoreBtn.MouseButton1Click:Connect(function()
+        UI.MoreMenu.Visible = not UI.MoreMenu.Visible
+    end)
+    UI.MoreOnline.MouseButton1Click:Connect(function()
+        UI.MoreMenu.Visible = false
+        Chat.showOnline()
+    end)
+    UI.MoreMute.MouseButton1Click:Connect(function()
+        UI.MoreMenu.Visible = false
+        Chat.toggleMute()
+    end)
+    UI.MoreDelete.MouseButton1Click:Connect(function()
+        UI.MoreMenu.Visible = false
+        if Chat.kind == "private" and Chat.target then
+            Chat.askDeleteChat(Chat.target, tostring(Chat.targetName or Chat.target))
+        end
+    end)
+    UI.MoreHome.MouseButton1Click:Connect(function()
+        UI.MoreMenu.Visible = false
+        Chat.goHome()
+    end)
+    UI.PencilBtn.MouseButton1Click:Connect(function()
+        Chat.focusBox(UI.NewChatBox, function() Chat.startChatByName() end)
+    end)
+    UI.NewChatBox:GetPropertyChangedSignal("Text"):Connect(function()
+        local t = tostring(UI.NewChatBox.Text or ""):match("^%s*@?(.-)%s*$") or ""
+        Chat.homeFilter = t
+        UI.NewChatGo.Visible = t ~= ""
+        Chat.refreshHome()
+    end)
+    MessageBox:GetPropertyChangedSignal("Text"):Connect(function()
+        CharLabel.Visible = #MessageBox.Text > CONFIG.MAX_CHAR - 100
+    end)
+    local EMOJI_LIST = {
+        "😀", "😃", "😄", "😁", "😆", "😅", "🤣", "😂", "🙂", "🙃", "😉", "😊",
+        "😇", "🥰", "😍", "🤩", "😘", "😗", "☺️", "😚", "😙", "🥲", "😋", "😛",
+        "😜", "🤪", "😝", "🤑", "🤗", "🤭", "🤫", "🤔", "🤐", "🤨", "😐", "😑",
+        "😶", "😶‍🌫️", "😏", "😒", "🙄", "😬", "😮‍💨", "🤥", "😌", "😔", "😪", "🤤",
+        "😴", "😷", "🤒", "🤕", "🤢", "🤮", "🤧", "🥵", "🥶", "🥴", "😵", "😵‍💫",
+        "🤯", "🤠", "🥳", "🥸", "😎", "🤓", "🧐", "😕", "😟", "🙁", "☹️", "😮",
+        "😯", "😲", "😳", "🥺", "😦", "😧", "😨", "😰", "😥", "😢", "😭", "😱",
+        "😖", "😣", "😞", "😓", "😩", "😫", "🥱", "😤", "😡", "😠", "🤬", "😈",
+        "👿", "💀", "☠️", "💩", "🤡", "👹", "👺", "👻", "👽", "👾", "🤖", "😺",
+        "😸", "😹", "😻", "😼", "😽", "🙀", "😿", "😾", "🙈", "🙉", "🙊", "💋",
+        "💌", "💘", "💝", "💖", "💗", "💓", "💞", "💕", "💟", "❣️", "💔", "❤️‍🔥",
+        "❤️‍🩹", "❤️", "🧡", "💛", "💚", "💙", "💜", "🤎", "🖤", "🤍", "💯", "💢",
+        "💥", "💫", "💦", "💨", "🕳️", "💣", "💬", "👁️‍🗨️", "🗨️", "🗯️", "💭", "💤",
+        "👋", "👋🏻", "👋🏼", "👋🏽", "👋🏾", "👋🏿", "🤚", "🤚🏻", "🤚🏼", "🤚🏽", "🤚🏾", "🤚🏿",
+        "🖐️", "🖐🏻", "🖐🏼", "🖐🏽", "🖐🏾", "🖐🏿", "✋", "✋🏻", "✋🏼", "✋🏽", "✋🏾", "✋🏿",
+        "🖖", "🖖🏻", "🖖🏼", "🖖🏽", "🖖🏾", "🖖🏿", "👌", "👌🏻", "👌🏼", "👌🏽", "👌🏾", "👌🏿",
+        "🤌", "🤌🏻", "🤌🏼", "🤌🏽", "🤌🏾", "🤌🏿", "🤏", "🤏🏻", "🤏🏼", "🤏🏽", "🤏🏾", "🤏🏿",
+        "✌️", "✌🏻", "✌🏼", "✌🏽", "✌🏾", "✌🏿", "🤞", "🤞🏻", "🤞🏼", "🤞🏽", "🤞🏾", "🤞🏿",
+        "🤟", "🤟🏻", "🤟🏼", "🤟🏽", "🤟🏾", "🤟🏿", "🤘", "🤘🏻", "🤘🏼", "🤘🏽", "🤘🏾", "🤘🏿",
+        "🤙", "🤙🏻", "🤙🏼", "🤙🏽", "🤙🏾", "🤙🏿", "👈", "👈🏻", "👈🏼", "👈🏽", "👈🏾", "👈🏿",
+        "👉", "👉🏻", "👉🏼", "👉🏽", "👉🏾", "👉🏿", "👆", "👆🏻", "👆🏼", "👆🏽", "👆🏾", "👆🏿",
+        "🖕", "🖕🏻", "🖕🏼", "🖕🏽", "🖕🏾", "🖕🏿", "👇", "👇🏻", "👇🏼", "👇🏽", "👇🏾", "👇🏿",
+        "☝️", "☝🏻", "☝🏼", "☝🏽", "☝🏾", "☝🏿", "👍", "👍🏻", "👍🏼", "👍🏽", "👍🏾", "👍🏿",
+        "👎", "👎🏻", "👎🏼", "👎🏽", "👎🏾", "👎🏿", "✊", "✊🏻", "✊🏼", "✊🏽", "✊🏾", "✊🏿",
+        "👊", "👊🏻", "👊🏼", "👊🏽", "👊🏾", "👊🏿", "🤛", "🤛🏻", "🤛🏼", "🤛🏽", "🤛🏾", "🤛🏿",
+        "🤜", "🤜🏻", "🤜🏼", "🤜🏽", "🤜🏾", "🤜🏿", "👏", "👏🏻", "👏🏼", "👏🏽", "👏🏾", "👏🏿",
+        "🙌", "🙌🏻", "🙌🏼", "🙌🏽", "🙌🏾", "🙌🏿", "👐", "👐🏻", "👐🏼", "👐🏽", "👐🏾", "👐🏿",
+        "🤲", "🤲🏻", "🤲🏼", "🤲🏽", "🤲🏾", "🤲🏿", "🤝", "🙏", "🙏🏻", "🙏🏼", "🙏🏽", "🙏🏾",
+        "🙏🏿", "✍️", "✍🏻", "✍🏼", "✍🏽", "✍🏾", "✍🏿", "💅", "💅🏻", "💅🏼", "💅🏽", "💅🏾",
+        "💅🏿", "🤳", "🤳🏻", "🤳🏼", "🤳🏽", "🤳🏾", "🤳🏿", "💪", "💪🏻", "💪🏼", "💪🏽", "💪🏾",
+        "💪🏿", "🦾", "🦿", "🦵", "🦵🏻", "🦵🏼", "🦵🏽", "🦵🏾", "🦵🏿", "🦶", "🦶🏻", "🦶🏼",
+        "🦶🏽", "🦶🏾", "🦶🏿", "👂", "👂🏻", "👂🏼", "👂🏽", "👂🏾", "👂🏿", "🦻", "🦻🏻", "🦻🏼",
+        "🦻🏽", "🦻🏾", "🦻🏿", "👃", "👃🏻", "👃🏼", "👃🏽", "👃🏾", "👃🏿", "🧠", "🫀", "🫁",
+        "🦷", "🦴", "👀", "👁️", "👅", "👄", "👶", "👶🏻", "👶🏼", "👶🏽", "👶🏾", "👶🏿",
+        "🧒", "🧒🏻", "🧒🏼", "🧒🏽", "🧒🏾", "🧒🏿", "👦", "👦🏻", "👦🏼", "👦🏽", "👦🏾", "👦🏿",
+        "👧", "👧🏻", "👧🏼", "👧🏽", "👧🏾", "👧🏿", "🧑", "🧑🏻", "🧑🏼", "🧑🏽", "🧑🏾", "🧑🏿",
+        "👱", "👱🏻", "👱🏼", "👱🏽", "👱🏾", "👱🏿", "👨", "👨🏻", "👨🏼", "👨🏽", "👨🏾", "👨🏿",
+        "🧔", "🧔🏻", "🧔🏼", "🧔🏽", "🧔🏾", "🧔🏿", "🧔‍♂️", "🧔🏻‍♂️", "🧔🏼‍♂️", "🧔🏽‍♂️", "🧔🏾‍♂️", "🧔🏿‍♂️",
+        "🧔‍♀️", "🧔🏻‍♀️", "🧔🏼‍♀️", "🧔🏽‍♀️", "🧔🏾‍♀️", "🧔🏿‍♀️", "👨‍🦰", "👨🏻‍🦰", "👨🏼‍🦰", "👨🏽‍🦰", "👨🏾‍🦰", "👨🏿‍🦰",
+        "👨‍🦱", "👨🏻‍🦱", "👨🏼‍🦱", "👨🏽‍🦱", "👨🏾‍🦱", "👨🏿‍🦱", "👨‍🦳", "👨🏻‍🦳", "👨🏼‍🦳", "👨🏽‍🦳", "👨🏾‍🦳", "👨🏿‍🦳",
+        "👨‍🦲", "👨🏻‍🦲", "👨🏼‍🦲", "👨🏽‍🦲", "👨🏾‍🦲", "👨🏿‍🦲", "👩", "👩🏻", "👩🏼", "👩🏽", "👩🏾", "👩🏿",
+        "👩‍🦰", "👩🏻‍🦰", "👩🏼‍🦰", "👩🏽‍🦰", "👩🏾‍🦰", "👩🏿‍🦰", "🧑‍🦰", "🧑🏻‍🦰", "🧑🏼‍🦰", "🧑🏽‍🦰", "🧑🏾‍🦰", "🧑🏿‍🦰",
+        "👩‍🦱", "👩🏻‍🦱", "👩🏼‍🦱", "👩🏽‍🦱", "👩🏾‍🦱", "👩🏿‍🦱", "🧑‍🦱", "🧑🏻‍🦱", "🧑🏼‍🦱", "🧑🏽‍🦱", "🧑🏾‍🦱", "🧑🏿‍🦱",
+        "👩‍🦳", "👩🏻‍🦳", "👩🏼‍🦳", "👩🏽‍🦳", "👩🏾‍🦳", "👩🏿‍🦳", "🧑‍🦳", "🧑🏻‍🦳", "🧑🏼‍🦳", "🧑🏽‍🦳", "🧑🏾‍🦳", "🧑🏿‍🦳",
+        "👩‍🦲", "👩🏻‍🦲", "👩🏼‍🦲", "👩🏽‍🦲", "👩🏾‍🦲", "👩🏿‍🦲", "🧑‍🦲", "🧑🏻‍🦲", "🧑🏼‍🦲", "🧑🏽‍🦲", "🧑🏾‍🦲", "🧑🏿‍🦲",
         "👱‍♀️", "👱🏻‍♀️", "👱🏼‍♀️", "👱🏽‍♀️", "👱🏾‍♀️", "👱🏿‍♀️", "👱‍♂️", "👱🏻‍♂️", "👱🏼‍♂️", "👱🏽‍♂️", "👱🏾‍♂️", "👱🏿‍♂️",
         "🧓", "🧓🏻", "🧓🏼", "🧓🏽", "🧓🏾", "🧓🏿", "👴", "👴🏻", "👴🏼", "👴🏽", "👴🏾", "👴🏿",
         "👵", "👵🏻", "👵🏼", "👵🏽", "👵🏾", "👵🏿", "🙍", "🙍🏻", "🙍🏼", "🙍🏽", "🙍🏾", "🙍🏿",
@@ -248,448 +662,4 @@
         "🇹🇹", "🇹🇻", "🇹🇼", "🇹🇿", "🇺🇦", "🇺🇬", "🇺🇲", "🇺🇳", "🇺🇸", "🇺🇾", "🇺🇿", "🇻🇦",
         "🇻🇨", "🇻🇪", "🇻🇬", "🇻🇮", "🇻🇳", "🇻🇺", "🇼🇫", "🇼🇸", "🇽🇰", "🇾🇪", "🇾🇹", "🇿🇦",
         "🇿🇲", "🇿🇼", "🏴󠁧󠁢󠁥󠁮󠁧󠁿", "🏴󠁧󠁢󠁳󠁣󠁴󠁿", "🏴󠁧󠁢󠁷󠁬󠁳󠁿", "🛜", "🛝", "🛞", "🛟", "🟰", "🥹", "🧌",
-        "🩵", "🩶", "🩷", "🩻", "🩼", "🪇", "🪈", "🪉", "🪏", "🪩", "🪪", "🪫",
-        "🪬", "🪭", "🪮", "🪯", "🪷", "🪸", "🪹", "🪺", "🪻", "🪼", "🪽", "🪾",
-        "🪿", "🫃", "🫄", "🫅", "🫆", "🫎", "🫏", "🫗", "🫘", "🫙", "🫚", "🫛",
-        "🫜", "🫟", "🫠", "🫡", "🫢", "🫣", "🫤", "🫥", "🫦", "🫧", "🫨", "🫩",
-        "🫰", "🫱", "🫲", "🫳", "🫴", "🫵", "🫶", "🫷", "🫸", "🇦🇦", "🇦🇧", "🇦🇭",
-        "🇦🇯", "🇦🇰", "🇦🇳", "🇦🇵", "🇦🇻", "🇦🇾", "🇧🇨", "🇧🇰", "🇧🇵", "🇧🇺", "🇧🇽", "🇨🇧",
-        "🇨🇪", "🇨🇯", "🇨🇶", "🇨🇸", "🇨🇹", "🇩🇦", "🇩🇧", "🇩🇨", "🇩🇩", "🇩🇫", "🇩🇭", "🇩🇮",
-        "🇩🇱", "🇩🇳", "🇩🇵", "🇩🇶", "🇩🇷", "🇩🇸", "🇩🇹", "🇩🇺", "🇩🇻", "🇩🇼", "🇩🇽", "🇩🇾",
-        "🇪🇧", "🇪🇩", "🇪🇫", "🇪🇮", "🇪🇯", "🇪🇰", "🇪🇱", "🇪🇲", "🇪🇳", "🇪🇴", "🇪🇵", "🇪🇶",
-        "🇪🇻", "🇪🇼", "🇪🇽", "🇪🇾", "🇪🇿", "🇫🇦", "🇫🇧", "🇫🇨", "🇫🇩", "🇫🇪", "🇫🇫", "🇫🇬",
-        "🇫🇭", "🇫🇱", "🇫🇳", "🇫🇵", "🇫🇶", "🇫🇸", "🇫🇹", "🇫🇺", "🇫🇻", "🇫🇼", "🇫🇽", "🇫🇾",
-        "🇫🇿", "🇬🇨", "🇬🇯", "🇬🇰", "🇬🇴", "🇬🇻", "🇬🇽", "🇬🇿", "🇭🇦", "🇭🇧", "🇭🇨", "🇭🇩",
-        "🇭🇪", "🇭🇫", "🇭🇬", "🇭🇭", "🇭🇮", "🇭🇯", "🇭🇱", "🇭🇴", "🇭🇵", "🇭🇶", "🇭🇸", "🇭🇻",
-        "🇭🇼", "🇭🇽", "🇭🇾", "🇭🇿", "🇮🇦", "🇮🇧", "🇮🇫", "🇮🇬", "🇮🇭", "🇮🇮", "🇮🇯", "🇮🇰",
-        "🇮🇵", "🇮🇺", "🇮🇻", "🇮🇼", "🇮🇽", "🇮🇾", "🇮🇿", "🇯🇦", "🇯🇧", "🇯🇨", "🇯🇩", "🇯🇫",
-        "🇯🇬", "🇯🇭", "🇯🇮", "🇯🇯", "🇯🇰", "🇯🇱", "🇯🇳", "🇯🇶", "🇯🇷", "🇯🇸", "🇯🇹", "🇯🇺",
-        "🇯🇻", "🇯🇼", "🇯🇽", "🇯🇾", "🇯🇿", "🇰🇦", "🇰🇧", "🇰🇨", "🇰🇩", "🇰🇫", "🇰🇯", "🇰🇰",
-        "🇰🇱", "🇰🇴", "🇰🇶", "🇰🇸", "🇰🇹", "🇰🇺", "🇰🇻", "🇰🇽", "🇱🇩", "🇱🇪", "🇱🇫", "🇱🇬",
-        "🇱🇭", "🇱🇯", "🇱🇱", "🇱🇲", "🇱🇳", "🇱🇴", "🇱🇵", "🇱🇶", "🇱🇼", "🇱🇽", "🇱🇿", "🇲🇧",
-        "🇲🇮", "🇲🇯", "🇳🇧", "🇳🇩", "🇳🇭", "🇳🇯", "🇳🇰", "🇳🇲", "🇳🇳", "🇳🇶", "🇳🇸", "🇳🇹",
-        "🇳🇻", "🇳🇼", "🇳🇽", "🇳🇾", "🇴🇦", "🇴🇧", "🇴🇨", "🇴🇩", "🇴🇪", "🇴🇫", "🇴🇬", "🇴🇭",
-        "🇴🇮", "🇴🇯", "🇴🇰", "🇴🇱", "🇴🇳", "🇴🇴", "🇴🇵", "🇴🇶", "🇴🇷", "🇴🇸", "🇴🇹", "🇴🇺",
-        "🇴🇻", "🇴🇼", "🇴🇽", "🇴🇾", "🇴🇿", "🇵🇧", "🇵🇨", "🇵🇩", "🇵🇮", "🇵🇯", "🇵🇴", "🇵🇵",
-        "🇵🇶", "🇵🇺", "🇵🇻", "🇵🇽", "🇵🇿", "🇶🇧", "🇶🇨", "🇶🇩", "🇶🇪", "🇶🇫", "🇶🇬", "🇶🇭",
-        "🇶🇮", "🇶🇯", "🇶🇰", "🇶🇱", "🇶🇲", "🇶🇳", "🇶🇴", "🇶🇵", "🇶🇶", "🇶🇷", "🇶🇸", "🇶🇹",
-        "🇶🇺", "🇶🇻", "🇶🇼", "🇶🇽", "🇶🇾", "🇶🇿", "🇷🇦", "🇷🇧", "🇷🇨", "🇷🇩", "🇷🇫", "🇷🇬",
-        "🇷🇭", "🇷🇮", "🇷🇯", "🇷🇰", "🇷🇱", "🇷🇲", "🇷🇳", "🇷🇵", "🇷🇶", "🇷🇷", "🇷🇹", "🇷🇻",
-        "🇷🇽", "🇷🇾", "🇷🇿", "🇸🇫", "🇸🇵", "🇸🇶", "🇸🇺", "🇸🇼", "🇹🇧", "🇹🇪", "🇹🇮", "🇹🇵",
-        "🇹🇶", "🇹🇸", "🇹🇺", "🇹🇽", "🇹🇾", "🇺🇧", "🇺🇨", "🇺🇩", "🇺🇪", "🇺🇫", "🇺🇭", "🇺🇮",
-        "🇺🇯", "🇺🇰", "🇺🇱", "🇺🇴", "🇺🇵", "🇺🇶", "🇺🇷", "🇺🇹", "🇺🇺", "🇺🇻", "🇺🇼", "🇺🇽",
-        "🇻🇧", "🇻🇩", "🇻🇫", "🇻🇭", "🇻🇯", "🇻🇰", "🇻🇱", "🇻🇲", "🇻🇴", "🇻🇵", "🇻🇶", "🇻🇷",
-        "🇻🇸", "🇻🇹", "🇻🇻", "🇻🇼", "🇻🇽", "🇻🇾", "🇻🇿", "🇼🇦", "🇼🇧", "🇼🇨", "🇼🇩", "🇼🇪",
-        "🇼🇬", "🇼🇭", "🇼🇮", "🇼🇯", "🇼🇰", "🇼🇱", "🇼🇲", "🇼🇳", "🇼🇴", "🇼🇵", "🇼🇶", "🇼🇷",
-        "🇼🇹", "🇼🇺", "🇼🇻", "🇼🇼", "🇼🇽", "🇼🇾", "🇼🇿", "🇽🇦", "🇽🇧", "🇽🇨", "🇽🇩", "🇽🇪",
-        "🇽🇫", "🇽🇬", "🇽🇭", "🇽🇮", "🇽🇯", "🇽🇱", "🇽🇲", "🇽🇳", "🇽🇴", "🇽🇵", "🇽🇶", "🇽🇷",
-        "🇽🇸", "🇽🇹", "🇽🇺", "🇽🇻", "🇽🇼", "🇽🇽", "🇽🇾", "🇽🇿", "🇾🇦", "🇾🇧", "🇾🇨", "🇾🇩",
-        "🇾🇫", "🇾🇬", "🇾🇭", "🇾🇮", "🇾🇯", "🇾🇰", "🇾🇱", "🇾🇲", "🇾🇳", "🇾🇴", "🇾🇵", "🇾🇶",
-        "🇾🇷", "🇾🇸", "🇾🇺", "🇾🇻", "🇾🇼", "🇾🇽", "🇾🇾", "🇾🇿", "🇿🇧", "🇿🇨", "🇿🇩", "🇿🇪",
-        "🇿🇫", "🇿🇬", "🇿🇭", "🇿🇮", "🇿🇯", "🇿🇰", "🇿🇱", "🇿🇳", "🇿🇴", "🇿🇵", "🇿🇶", "🇿🇷",
-        "🇿🇸", "🇿🇹", "🇿🇺", "🇿🇻", "🇿🇽", "🇿🇾", "🇿🇿", "👪🏻", "👪🏼", "👪🏽", "👪🏾", "👪🏿",
-        "👯🏻", "👯🏼", "👯🏽", "👯🏾", "👯🏿", "🤝🏻", "🤝🏼", "🤝🏽", "🤝🏾", "🤝🏿", "🤼🏻", "🤼🏼",
-        "🤼🏽", "🤼🏾", "🤼🏿", "🫃🏻", "🫃🏼", "🫃🏽", "🫃🏾", "🫃🏿", "🫄🏻", "🫄🏼", "🫄🏽", "🫄🏾",
-        "🫄🏿", "🫅🏻", "🫅🏼", "🫅🏽", "🫅🏾", "🫅🏿", "🫰🏻", "🫰🏼", "🫰🏽", "🫰🏾", "🫰🏿", "🫱🏻",
-        "🫱🏼", "🫱🏽", "🫱🏾", "🫱🏿", "🫲🏻", "🫲🏼", "🫲🏽", "🫲🏾", "🫲🏿", "🫳🏻", "🫳🏼", "🫳🏽",
-        "🫳🏾", "🫳🏿", "🫴🏻", "🫴🏼", "🫴🏽", "🫴🏾", "🫴🏿", "🫵🏻", "🫵🏼", "🫵🏽", "🫵🏾", "🫵🏿",
-        "🫶🏻", "🫶🏼", "🫶🏽", "🫶🏾", "🫶🏿", "🫷🏻", "🫷🏼", "🫷🏽", "🫷🏾", "🫷🏿", "🫸🏻", "🫸🏼",
-        "🫸🏽", "🫸🏾", "🫸🏿",
-    }
-    local customStickers = {}
-    local function readCustomStickers()
-        if not (readfile and isfile) then return end
-        pcall(function()
-            if isfile("YinYang_CustomStickers.json") then
-                local data = HttpService:JSONDecode(readfile("YinYang_CustomStickers.json"))
-                if type(data) == "table" then customStickers = data end
-            end
-        end)
-    end
-    local function saveCustomStickers()
-        if not writefile then return end
-        pcall(function() writefile("YinYang_CustomStickers.json", HttpService:JSONEncode(customStickers)) end)
-    end
-    readCustomStickers()
-    Chat.pushFav = function(assetId, frames, interval)
-        if type(assetId) ~= "string" or assetId == "" then return end
-        local out = {{id = assetId, frames = normalizeFrames(frames), interval = interval}}
-        for _, f in ipairs(Chat.settings.StickerFavs) do
-            if type(f) == "table" and f.id ~= assetId then out[#out + 1] = f end
-            if #out >= 8 then break end
-        end
-        Chat.settings.StickerFavs = out
-        Chat.saveSettings()
-    end
-    local function sendSticker(assetId, frames, interval)
-        local msg = stickerBuild(assetId, frames, interval)
-        sendPayload(msg)
-        Chat.pushFav(assetId, frames, interval)
-        StickerPanel.Visible = false
-    end
-    local function sendEmoji(emoji)
-        local msg = tostring(emoji or "")
-        if msg == "" then return end
-        if reactionPickerTargetKey then
-            local meta = messageRows[reactionPickerTargetKey]
-            reactionPickerTargetKey = nil
-            if meta then addLocalReaction(meta, msg) end
-            StickerPanel.Visible = false
-            return
-        end
-        sendPayload(msg)
-    end
-    local function refreshGrid(grid, layout)
-        pcall(function() grid.CanvasSize = UDim2.new() end)
-    end
-    local function createStickerButton(parent, assetId, isCustom, frames, interval)
-        local btn = mk("ImageButton", {
-            Size=UDim2.fromOffset(62,62),
-            BackgroundColor3=THEME.PANEL,
-            BackgroundTransparency=0.2,
-            BorderSizePixel=0,
-            Image=assetId,
-            ScaleType=Enum.ScaleType.Fit,
-            ZIndex=53,
-        }, parent)
-        corner(btn, 8)
-        stroke(btn, THEME.ACC2, 1, 0.65)
-        if frames then animateSticker(btn, frames, interval) end
-        btn.MouseButton1Click:Connect(function() sendSticker(assetId, frames, interval) end)
-        if isCustom then
-            local del = mk("TextButton", {
-                Size=UDim2.fromOffset(17,17), Position=UDim2.new(1,-19,0,2),
-                BackgroundColor3=THEME.DANGER, BorderSizePixel=0, Text="×",
-                TextColor3=Color3.fromRGB(255,255,255), Font=Enum.Font.GothamBold, TextSize=11, ZIndex=54,
-            }, btn)
-            corner(del, 4)
-            del.MouseButton1Click:Connect(function()
-                for i,s in ipairs(customStickers) do
-                    if s.id == assetId then table.remove(customStickers,i) break end
-                end
-                saveCustomStickers()
-                btn:Destroy()
-            end)
-        end
-        return btn
-    end
-    local function populateStickers()
-        for _, child in ipairs(StickerGrid:GetChildren()) do
-            if child:IsA("ImageButton") then child:Destroy() end
-        end
-        local order = StickerOrder or {"Sonrisa","Llorar","Amor","Corazon","Emoji","Risa","Sorpresa","Triste","Enojado","Wink","Cool"}
-        for _, name in ipairs(order) do
-            local s = StickerPalettes[name]
-            if s and s.Image then createStickerButton(StickerGrid, s.Image, false, normalizeFrames(s.Frames), s.Interval) end
-        end
-        refreshGrid(StickerGrid, StickerLayout)
-    end
-    Chat.populateFavs = function()
-        for _, child in ipairs(UI.FavGrid:GetChildren()) do
-            if child:IsA("GuiObject") then child:Destroy() end
-        end
-        local any = false
-        for i, f in ipairs(Chat.settings.StickerFavs) do
-            if type(f) == "table" and type(f.id) == "string" then
-                any = true
-                local btn = createStickerButton(UI.FavGrid, f.id, false, normalizeFrames(f.frames), f.interval)
-                btn.LayoutOrder = i
-            end
-        end
-        if not any then
-            mk("TextLabel", {
-                Size = UDim2.fromOffset(240, 40), BackgroundTransparency = 1,
-                Text = "Aún no enviaste stickers", TextColor3 = THEME.DIM,
-                Font = Enum.Font.GothamMedium, TextSize = 12, TextWrapped = true, ZIndex = 53,
-            }, UI.FavGrid)
-        end
-        refreshGrid(UI.FavGrid, UI.FavLayout)
-    end
-    local function createEmojiButton(parent, emoji)
-        local btn = mk("TextButton", {
-            Size=UDim2.fromOffset(44,44),
-            BackgroundColor3=THEME.PANEL,
-            BackgroundTransparency=0.35,
-            BorderSizePixel=0,
-            Text=emoji,
-            TextColor3=Color3.fromRGB(255,255,255),
-            Font=Enum.Font.Gotham,
-            TextSize=28,
-            AutoButtonColor=true,
-            ZIndex=53,
-        }, parent)
-        corner(btn, 8)
-        btn.MouseButton1Click:Connect(function() sendEmoji(emoji) end)
-        return btn
-    end
-    local EMOJI_BATCH_SIZE = 120
-    local emojiNextIndex = 1
-    local emojiLoading = false
-    local function loadNextEmojiBatch()
-        if emojiLoading or emojiNextIndex > #EMOJI_LIST then return end
-        emojiLoading = true
-        local lastIndex = math.min(emojiNextIndex + EMOJI_BATCH_SIZE - 1, #EMOJI_LIST)
-        for i = emojiNextIndex, lastIndex do
-            createEmojiButton(EmojiGrid, EMOJI_LIST[i])
-        end
-        emojiNextIndex = lastIndex + 1
-        refreshGrid(EmojiGrid, EmojiLayout)
-        emojiLoading = false
-    end
-    local function populateEmojis()
-        for _, child in ipairs(EmojiGrid:GetChildren()) do
-            if child:IsA("TextButton") then child:Destroy() end
-        end
-        emojiNextIndex = 1
-        loadNextEmojiBatch()
-    end
-    EmojiGrid:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
-        local bottom = EmojiGrid.CanvasPosition.Y + EmojiGrid.AbsoluteSize.Y
-        if bottom >= EmojiGrid.AbsoluteCanvasSize.Y - 180 then
-            loadNextEmojiBatch()
-        end
-    end)
-    for _, s in ipairs(customStickers) do
-        if type(s) == "table" and type(s.id) == "string" then
-            createStickerButton(MineGrid, s.id, true)
-        end
-    end
-    local AddStickerBtn = mk("TextButton", {
-        Size=UDim2.fromOffset(62,62), BackgroundColor3=THEME.PANEL, BackgroundTransparency=0.2,
-        BorderSizePixel=0, Text="+", TextColor3=THEME.DIM, Font=Enum.Font.GothamBold, TextSize=26, ZIndex=53,
-        LayoutOrder=9999,
-    }, MineGrid)
-    corner(AddStickerBtn, 8)
-    stroke(AddStickerBtn, THEME.ACC2, 1, 0.45)
-    showStickerTab = function(mine, emoji, favs)
-        favs = favs == true
-        StickerGrid.Visible = not mine and not emoji and not favs
-        MineGrid.Visible = mine
-        EmojiGrid.Visible = emoji == true
-        UI.FavGrid.Visible = favs
-        AddStickerInput.Visible = mine and AddStickerInput.Visible or false
-        ConfirmAdd.Visible = mine and ConfirmAdd.Visible or false
-        TabStickers.BackgroundColor3 = (not mine and not emoji and not favs) and THEME.ACC or THEME.PANEL2
-        TabMine.BackgroundColor3 = mine and THEME.ACC or THEME.PANEL2
-        TabEmoji.BackgroundColor3 = (emoji == true) and THEME.ACC or THEME.PANEL2
-        UI.TabFavs.BackgroundColor3 = favs and THEME.ACC or THEME.PANEL2
-        for _, tab in ipairs({TabStickers, TabMine, TabEmoji, UI.TabFavs}) do
-            tab.TextColor3 = tab.BackgroundColor3 == THEME.ACC and Color3.fromRGB(10, 10, 10) or THEME.TXT
-        end
-        if favs then Chat.populateFavs() end
-    end
-    TabStickers.MouseButton1Click:Connect(function() showStickerTab(false) end)
-    TabMine.MouseButton1Click:Connect(function() showStickerTab(true) end)
-    TabEmoji.MouseButton1Click:Connect(function() showStickerTab(false, true) end)
-    UI.TabFavs.MouseButton1Click:Connect(function() showStickerTab(false, false, true) end)
-    PanelClose.MouseButton1Click:Connect(function() StickerPanel.Visible=false reactionPickerTargetKey=nil end)
-    AddStickerBtn.MouseButton1Click:Connect(function()
-        AddStickerInput.Visible = not AddStickerInput.Visible
-        ConfirmAdd.Visible = AddStickerInput.Visible
-    end)
-    ConfirmAdd.MouseButton1Click:Connect(function()
-        local id = tostring(AddStickerInput.Text or ""):match("^%s*(.-)%s*$") or ""
-        if id == "" then return end
-        if not id:match("^rbxassetid://%d+$") then
-            local digits = id:match("(%d+)")
-            if not digits then return end
-            id = "rbxassetid://" .. digits
-        end
-        customStickers[#customStickers+1] = {id=id, name="Custom"}
-        saveCustomStickers()
-        createStickerButton(MineGrid, id, true)
-        refreshGrid(MineGrid, MineLayout)
-        AddStickerInput.Text=""
-        AddStickerInput.Visible=false
-        ConfirmAdd.Visible=false
-    end)
-    StickerButton.MouseButton1Click:Connect(function()
-        reactionPickerTargetKey = nil
-        StickerPanel.Visible = not StickerPanel.Visible
-        if StickerPanel.Visible then showStickerTab(false) end
-    end)
-    task.spawn(function()
-        local myGen = generation
-        local tick, lastRgen = 0, -1
-        while generation == myGen and ScreenGui.Parent do
-            Chat.pollNow = false
-            if Chat.view == "chat" then
-                local room, rgen = Chat.room, Chat.roomGen
-                if rgen ~= lastRgen then tick, lastRgen = 0, rgen end
-                tick += 1
-                local ok, data = Chat.fbCall("GET", "chat/" .. room .. "/messages", nil, "orderBy=%22$key%22&limitToLast=40")
-                if ok and rgen == Chat.roomGen then
-                    Chat.handleRoomData(type(data) == "table" and data or {}, room)
-                    if firebaseInitialLoad then
-                        firebaseInitialLoad = false
-                        if next(messageRows) == nil then
-                            EmptyLabel.Text = "Aún no hay mensajes. ¡Escribe el primero!"
-                            EmptyLabel.Visible = true
-                        end
-                    end
-                end
-                if tick % 2 == 1 and rgen == Chat.roomGen then
-                    local pok, pd = Chat.fbCall("GET", "chat/" .. room .. "/pin")
-                    if pok and rgen == Chat.roomGen then
-                        Chat.pin = (type(pd) == "table" and pd.key) and pd or nil
-                        Chat.refreshPin()
-                    end
-                end
-                if rgen == Chat.roomGen then
-                    local tok, td = Chat.fbCall("GET", "typing/" .. room)
-                    if tok and rgen == Chat.roomGen then
-                        local names = {}
-                        if type(td) == "table" then
-                            local now = Chat.serverNowMs()
-                            for tuid, v in pairs(td) do
-                                if tostring(tuid) ~= tostring(LocalPlayer.UserId) and type(v) == "table"
-                                    and tonumber(v.t) and math.abs(now - v.t) < 5000 then
-                                    names[#names + 1] = tostring(v.n or (Chat.kind == "private" and Chat.targetUser) or "Alguien")
-                                end
-                            end
-                        end
-                        table.sort(names)
-                        local typing = #names > 0
-                        local key = table.concat(names, ",")
-                        if typing ~= Chat.typing or key ~= Chat.typingKey then
-                            Chat.typing = typing
-                            Chat.typingKey = key
-                            Chat.typingNames = names
-                            Chat.updateHeader()
-                            Chat.refreshTypingPill()
-                        end
-                    end
-                end
-            end
-            local waited = 0
-            while waited < CONFIG.FB_POLL_RATE and not Chat.pollNow do
-                task.wait(0.25)
-                waited += 0.25
-            end
-        end
-    end)
-    task.spawn(function()
-        local myGen = generation
-        local rr = 0
-        task.wait(1)
-        while generation == myGen and ScreenGui.Parent do
-            local okTick, err = pcall(Chat.watchTick, rr)
-            if not okTick then warn("[YY Chat] watchTick: " .. tostring(err)) end
-            rr += 1
-            if Chat.dirty then
-                Chat.dirty = false
-                Chat.saveSettings()
-            end
-            task.wait(CONFIG.WATCH_RATE)
-        end
-    end)
-    task.spawn(function()
-        local myGen = generation
-        while generation == myGen and ScreenGui.Parent do
-            pcall(function()
-                local res = request({
-                    Url=FIREBASE .. "presence/" .. tostring(LocalPlayer.UserId) .. ".json",
-                    Method="PUT",
-                    Headers={["Content-Type"]="application/json"},
-                    Body=HttpService:JSONEncode({n=LocalPlayer.Name,t={ [".sv"]="timestamp" }}),
-                })
-                local okD, d = pcall(HttpService.JSONDecode, HttpService, res and res.Body or "")
-                if okD and type(d) == "table" and tonumber(d.t) then
-                    Chat.clockSkew = tonumber(d.t) - os.time() * 1000
-                end
-            end)
-            pcall(Chat.refreshPresence)
-            task.spawn(function() pcall(Chat.refreshRailwayOnline) end)
-            task.spawn(function()
-                pcall(function()
-                    request({
-                        Url = Chat.RAILWAY_URL .. "/api/heartbeat", Method = "POST",
-                        Headers = {["Content-Type"] = "application/json"},
-                        Body = HttpService:JSONEncode({playerId = tostring(LocalPlayer.UserId)}),
-                    })
-                end)
-            end)
-            task.wait(20)
-        end
-    end)
-    MessageBox:GetPropertyChangedSignal("Text"):Connect(function()
-        if #MessageBox.Text > CONFIG.MAX_CHAR then MessageBox.Text=MessageBox.Text:sub(1,CONFIG.MAX_CHAR) end
-        CharLabel.Text=tostring(#MessageBox.Text) .. "/" .. tostring(CONFIG.MAX_CHAR)
-    end)
-    SendButton.MouseButton1Click:Connect(sendText)
-    MessageBox.FocusLost:Connect(function(enterPressed) if enterPressed then sendText() end end)
-    local Reopen = mk("TextButton", {
-        Size=UDim2.fromOffset(62,62), AnchorPoint=Vector2.new(1,0), Position=UDim2.new(1,-16,0.1,0),
-        BackgroundColor3=THEME.BG, BorderSizePixel=0, Text="",
-        AutoButtonColor=true, Visible=false, ZIndex=100,
-    }, ScreenGui)
-    corner(Reopen,30)
-    UI.storyRing(Reopen, 3)
-    UI.ReopenImg = mk("ImageLabel", {
-        Size=UDim2.new(1,-8,1,-8), Position=UDim2.fromOffset(4,4), BackgroundTransparency=1,
-        Image=UI.ICON.group, ScaleType=Enum.ScaleType.Crop, ZIndex=101,
-    }, Reopen)
-    corner(UI.ReopenImg,26)
-    UI.Reopen = Reopen
-    UI.ReopenBadge = mk("TextLabel", {
-        AnchorPoint=Vector2.new(0.5,0.5), Position=UDim2.new(1,-6,0,6),
-        Size=UDim2.fromOffset(0,24), AutomaticSize=Enum.AutomaticSize.X,
-        BackgroundColor3=Color3.fromRGB(37,211,102), BorderSizePixel=0, Text="0",
-        TextColor3=Color3.fromRGB(255,255,255), Font=Enum.Font.GothamBlack, TextSize=13,
-        Visible=false, ZIndex=103,
-    }, Reopen)
-    corner(UI.ReopenBadge,12)
-    stroke(UI.ReopenBadge, THEME.BG, 2, 0)
-    mk("UIPadding", {PaddingLeft=UDim.new(0,7), PaddingRight=UDim.new(0,7)}, UI.ReopenBadge)
-    mk("UISizeConstraint", {MinSize=Vector2.new(24,24)}, UI.ReopenBadge)
-    UI.ReopenBadgeScale = mk("UIScale", {Scale=1}, UI.ReopenBadge)
-    -- v14 en la librería: "abierto" = la pestaña Chat se ve (ventana visible y pestaña elegida)
-    Chat.hostVisible = function()
-        local o = ctx.Host
-        while o and o:IsA("GuiObject") do
-            if not o.Visible then return false end
-            o = o.Parent
-        end
-        if o and o:IsA("LayerCollector") then return o.Enabled end
-        return o ~= nil
-    end
-    Chat.setOpen = function(v)
-        if v == open then return end
-        open = v
-        if v then
-            scrollBottom()
-            if Chat.view == "chat" then Chat.unread[Chat.room] = 0 end
-            if Chat.view == "home" then Chat.refreshHome(true) end
-        else
-            StickerPanel.Visible = false
-            Chat.hideOverlays()
-            hideMessageActions()
-        end
-        Chat.updateBadge()
-    end
-    -- tamaño: el diseño de v14 está pensado para un lienzo grande; se escala para que entre en la pestaña sin que
-    -- el texto quede demasiado chico
-    Chat.layoutHost = function()
-        local abs = ctx.Host.AbsoluteSize
-        if abs.X < 20 or abs.Y < 20 then return end
-        -- v15: se quita la escala de la ventana (animación de abrir/cerrar): así el chat no se re-arma en cada frame
-        -- de la animación ni se achica dos veces
-        local k, o = 1, ctx.Host.Parent
-        while o and not o:IsA("LayerCollector") do
-            local us = o:FindFirstChildOfClass("UIScale")
-            if us then k = k * us.Scale end
-            o = o.Parent
-        end
-        if k > 0.01 then abs = abs / k end
-        -- v15: lienzo de referencia más chico (antes 520x560) = textos más grandes dentro de la pestaña
-        local sc = math.clamp(math.min(abs.X / 470, abs.Y / 480), 0.55, 1)
-        if Chat.lastHostScale and math.abs(Chat.lastHostScale - sc) < 0.002 then return end
-        Chat.lastHostScale = sc
-        UI.RootScale.Scale = sc
-        Root.Size = UDim2.fromScale(1 / sc, 1 / sc)
-    end
-    ctx.Host:GetPropertyChangedSignal("AbsoluteSize"):Connect(Chat.layoutHost)
-    task.spawn(function()
-        while ScreenGui.Parent do
-            pcall(function() Chat.setOpen(Chat.hostVisible()) end)
-            task.wait
+  

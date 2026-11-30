@@ -1,4 +1,428 @@
-    local s = table.concat(sig, "\n")
+ ipairs(data.messages) do
+                    if type(msg) == "table" and msg.playerId and not ids[tostring(msg.playerId)] then
+                        ids[tostring(msg.playerId)] = true
+                        count += 1
+                    end
+                end
+                Chat.rwOnline = count
+            end
+        else
+            Chat.rwOnline = 0
+        end
+        Chat.updateOnline()
+    end
+    Chat.sideNotif = function(msg, room)
+        local isDM = string.sub(room, 1, 3) == "dm_"
+        local card = mk("TextButton", {
+            Size = UDim2.fromOffset(280, 64),
+            BackgroundColor3 = THEME.PANEL2, BackgroundTransparency = 0.04,
+            BorderSizePixel = 0, Text = "", AutoButtonColor = true, ZIndex = 201, LayoutOrder = Chat.nextOrder(),
+        }, UI.SideHolder)
+        corner(card, 18)
+        stroke(card, UI.C.line, 1, 0)
+        local pic = mk("ImageLabel", {
+            Size = UDim2.fromOffset(42, 42), Position = UDim2.fromOffset(11, 11), BackgroundColor3 = THEME.PANEL,
+            BorderSizePixel = 0, Image = isDM and Chat.avatarFor(msg.uid, msg.user) or UI.ICON.group,
+            ScaleType = Enum.ScaleType.Crop, ZIndex = 202,
+        }, card)
+        corner(pic, 21)
+        mk("TextLabel", {
+            Size = UDim2.new(1, -70, 0, 18), Position = UDim2.fromOffset(62, 12), BackgroundTransparency = 1,
+            Text = isDM and tostring(msg.dn or msg.user or "Alguien") or ("Chat Global · " .. tostring(msg.dn or msg.user or "Alguien")),
+            TextColor3 = THEME.TXT, Font = Enum.Font.GothamBold, TextSize = 14,
+            TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 202,
+        }, card)
+        mk("TextLabel", {
+            Size = UDim2.new(1, -70, 0, 18), Position = UDim2.fromOffset(62, 32), BackgroundTransparency = 1,
+            Text = Chat.previewText(msg), TextColor3 = THEME.DIM, Font = Enum.Font.GothamMedium, TextSize = 13,
+            TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 202,
+        }, card)
+        card.MouseButton1Click:Connect(function()
+            card:Destroy()
+            Chat.openFromNotif(room, msg)
+        end)
+        task.delay(4, function()
+            if card.Parent then card:Destroy() end
+        end)
+    end
+    Chat.updateBadge = function()
+        local total = 0
+        for room, n in pairs(Chat.unread) do
+            if not Chat.isViewing(room) then total += n end
+        end
+        if UI.ReopenBadge then
+            UI.ReopenBadge.Visible = total > 0
+            UI.ReopenBadge.Text = total > 99 and "99+" or tostring(total)
+            if total > (Chat.lastBadgeTotal or 0) and UI.ReopenBadgeScale then
+                UI.ReopenBadgeScale.Scale = 1.35
+                pcall(function()
+                    TweenService:Create(UI.ReopenBadgeScale, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
+                end)
+            end
+        end
+        Chat.lastBadgeTotal = total
+        if ctx.SetBadge then pcall(ctx.SetBadge, open and 0 or total) end
+        if Chat.view == "chat" then Chat.updateHeader() end
+    end
+    Chat.onNewMessage = function(room, msg, viewingNow, quiet)
+        if type(msg) ~= "table" or tonumber(msg.uid) == LocalPlayer.UserId then return end
+        if viewingNow then return end
+        if Chat.settings.MutedRooms[room] then return end
+        Chat.unread[room] = (Chat.unread[room] or 0) + 1
+        local isDM = string.sub(room, 1, 3) == "dm_"
+        if not quiet and Chat.settings.SideNotifs and (isDM or Chat.mentionsMe(msg.text) or Chat.isReplyToMe(msg.reply)) then
+            Chat.sideNotif(msg, room)
+        end
+        Chat.updateBadge()
+        if Chat.view == "home" then Chat.refreshHome() end
+    end
+    Chat.relayout = function()
+        local inChat = Chat.view == "chat"
+        local y = 68
+        if not inChat then UI.PinBar.Visible = false end
+        if UI.PinBar.Visible then
+            UI.PinBar.Position = UDim2.fromOffset(14, y)
+            y += 46
+        end
+        UI.SearchBar.Visible = inChat and Chat.searchOpen
+        if UI.SearchBar.Visible then
+            UI.SearchBar.Position = UDim2.fromOffset(14, y)
+            y += 42
+        end
+        MessageScroll.Position = UDim2.fromOffset(14, y)
+        MessageScroll.Size = UDim2.new(1, -28, 1, -(y + 72))
+    end
+    Chat.refreshPin = function()
+        local pin = Chat.pin
+        if Chat.view == "chat" and type(pin) == "table" and pin.text then
+            local t = tostring(pin.text)
+            if t:match("^%[%[STICKER:") then t = "Sticker" end
+            UI.PinText.Text = "<b>" .. Chat.esc(tostring(pin.dn or pin.user or "")) .. "</b>  " .. Chat.esc(t)
+            UI.PinBar.Visible = true
+        else
+            UI.PinBar.Visible = false
+        end
+        Chat.relayout()
+    end
+    Chat.updateHeader = function()
+        local inChat = Chat.view == "chat"
+        UI.BackButton.Visible = inChat
+        UI.HeaderAvatar.Visible = inChat
+        UI.SearchBtn.Visible = inChat
+        UI.MuteBtn.Visible = inChat
+        UI.MoreBtn.Visible = inChat
+        UI.PencilBtn.Visible = not inChat
+        UI.ChatBg.Visible = inChat and Chat.kind == "global"
+        UI.Title.TextTruncate = Enum.TextTruncate.AtEnd
+        UI.Subtitle.TextTruncate = Enum.TextTruncate.AtEnd
+        if not inChat then
+            UI.Title.Position = UDim2.fromOffset(20, 7)
+            UI.Title.Size = UDim2.new(1, -100, 0, 26)
+            UI.Title.TextSize = 22
+            UI.Subtitle.Position = UDim2.fromOffset(20, 33)
+            UI.Subtitle.Size = UDim2.new(1, -100, 0, 16)
+            UI.Title:SetAttribute("NoTr", nil)
+            UI.Title.Text = "Chats"
+            UI.Subtitle.Text = "Yin Yang"
+            return
+        end
+        UI.Title.TextSize = 19
+        UI.Title.Position = UDim2.fromOffset(102, 8)
+        UI.Title.Size = UDim2.new(1, -232, 0, 22)
+        UI.Subtitle.Position = UDim2.fromOffset(102, 31)
+        UI.Subtitle.Size = UDim2.new(1, -232, 0, 16)
+        local muted = Chat.settings.MutedRooms[Chat.room] == true
+        UI.MuteIcon.Image = muted and UI.ICON.bellOff or UI.ICON.bell
+        UI.MoreMute.Text = muted and "Activar notificaciones" or "Silenciar"
+        UI.MoreMute.Icon.Image = muted and UI.ICON.bell or UI.ICON.bellOff
+        UI.MoreDelete.Visible = Chat.kind == "private"
+        if Chat.kind == "global" then
+            UI.HeaderAvatar.Image = UI.ICON.group
+            UI.HeaderRing.Enabled = true
+            UI.HeaderDot.Visible = false
+            UI.Title:SetAttribute("NoTr", nil)
+            UI.Title.Text = "Chat Global"
+            UI.Subtitle.Text = (Chat.typing and Chat.typingNames and #Chat.typingNames > 0) and Chat.typingText(Chat.typingNames)
+                or "Comunidad Yin Yang"
+        else
+            UI.HeaderAvatar.Image = Chat.avatarFor(Chat.target, Chat.targetUser)
+            UI.HeaderRing.Enabled = false
+            local online = Chat.onlineMap[tostring(Chat.target)] ~= nil
+            UI.HeaderDot.Visible = online
+            UI.Title:SetAttribute("NoTr", true)
+            UI.Title.Text = tostring(Chat.targetName or "Jugador")
+            if Chat.typing then
+                UI.Subtitle.Text = "escribiendo..."
+            elseif online then
+                UI.Subtitle.Text = "En línea"
+            else
+                UI.Subtitle.Text = Chat.targetUser and ("@" .. Chat.targetUser) or "Privado"
+            end
+        end
+        local others = 0
+        for room, n in pairs(Chat.unread) do
+            if room ~= Chat.room then others += n end
+        end
+        UI.BackCount.Visible = others > 0
+        UI.BackCount.Text = others > 99 and "99+" or tostring(others)
+    end
+    Chat.applyView = function()
+        local inChat = Chat.view == "chat"
+        UI.HomeList.Visible = not inChat
+        UI.NewChatBar.Visible = not inChat
+        MessageScroll.Visible = inChat
+        Composer.Visible = inChat
+        UI.MoreMenu.Visible = false
+        if not inChat then
+            EmptyLabel.Visible = false
+            ReplyBanner.Visible = false
+            StickerPanel.Visible = false
+        end
+        Chat.refreshPin()
+        Chat.updateHeader()
+    end
+    Chat.homeSection = function(order, text)
+        local l = mk("TextLabel", {
+            Size = UDim2.new(1, 0, 0, 34), BackgroundTransparency = 1, Text = text,
+            TextColor3 = THEME.TXT, Font = Enum.Font.GothamBold, TextSize = 16,
+            TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Bottom, LayoutOrder = order,
+        }, UI.HomeList)
+        mk("UIPadding", {PaddingLeft = UDim.new(0, 8), PaddingBottom = UDim.new(0, 4)}, l)
+    end
+    Chat.homeAvatar = function(parent, image, size, x, y, online, ring)
+        local pic = mk("ImageLabel", {
+            Size = UDim2.fromOffset(size, size), Position = UDim2.fromOffset(x, y),
+            BackgroundColor3 = THEME.PANEL2, BorderSizePixel = 0,
+            Image = image or "", ScaleType = Enum.ScaleType.Crop, ZIndex = 2,
+        }, parent)
+        corner(pic, math.floor(size / 2))
+        if ring then UI.storyRing(pic, 2.5) end
+        if online then
+            local d = math.floor(size * 0.26)
+            local dot = mk("Frame", {
+                Size = UDim2.fromOffset(d, d), Position = UDim2.fromOffset(size - d + 1, size - d + 1),
+                BackgroundColor3 = UI.C.online, BorderSizePixel = 0, ZIndex = 3,
+            }, pic)
+            corner(dot, math.floor(d / 2))
+            stroke(dot, THEME.BG, 3, 0)
+        end
+        return pic
+    end
+    Chat.homeRow = function(order, e)
+        local unread = tonumber(e.unread) or 0
+        if e.pinned then
+            local card = mk("TextButton", {
+                Size = UDim2.new(1, 0, 0, 86), BackgroundColor3 = THEME.PANEL, BackgroundTransparency = 0.24, BorderSizePixel = 0,
+                Text = "", AutoButtonColor = true, LayoutOrder = order,
+            }, UI.HomeList)
+            corner(card, 20)
+            if ctx.Glass then ctx.Glass(card) end
+            stroke(card, UI.C.line, 1, 0.65)
+            mk("UIGradient", {
+                Rotation = 0,
+                Color = ColorSequence.new(Color3.fromRGB(40, 28, 64), Color3.fromRGB(18, 18, 18)),
+            }, card)
+            Chat.homeAvatar(card, e.image, 60, 13, 13, false, true)
+            local titleRow = mk("Frame", {
+                Size = UDim2.new(1, -170, 0, 22), Position = UDim2.fromOffset(88, 16), BackgroundTransparency = 1, ZIndex = 2,
+            }, card)
+            mk("UIListLayout", {
+                FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center,
+                Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder,
+            }, titleRow)
+            mk("TextLabel", {
+                Size = UDim2.fromOffset(0, 22), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1,
+                Text = e.title, TextColor3 = THEME.TXT, Font = Enum.Font.GothamBold, TextSize = 17, LayoutOrder = 1, ZIndex = 2,
+            }, titleRow)
+            UI.icon(titleRow, UI.ICON.pin, 14, UI.C.gold, {LayoutOrder = 2, ZIndex = 2})
+            if e.muted then UI.icon(titleRow, UI.ICON.bellOff, 14, THEME.DIM, {LayoutOrder = 3, ZIndex = 2}) end
+            mk("TextLabel", {
+                Size = UDim2.new(1, -110, 0, 18), Position = UDim2.fromOffset(88, 40), BackgroundTransparency = 1,
+                Text = e.sub or "", TextColor3 = unread > 0 and THEME.TXT or THEME.DIM,
+                Font = unread > 0 and Enum.Font.GothamBold or Enum.Font.GothamMedium, TextSize = 14,
+                TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 2,
+            }, card)
+            mk("TextLabel", {
+                Size = UDim2.new(1, -110, 0, 16), Position = UDim2.fromOffset(88, 59), BackgroundTransparency = 1,
+                Text = e.extra or "", TextColor3 = UI.C.online, Font = Enum.Font.GothamMedium, TextSize = 12,
+                TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 2,
+            }, card)
+            if unread > 0 then
+                local b = mk("TextLabel", {
+                    AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -16, 0.5, 0),
+                    Size = UDim2.fromOffset(0, 24), AutomaticSize = Enum.AutomaticSize.X,
+                    BackgroundColor3 = UI.C.blue, BorderSizePixel = 0,
+                    Text = unread > 99 and "99+" or tostring(unread), TextColor3 = Color3.new(1, 1, 1),
+                    Font = Enum.Font.GothamBold, TextSize = 13, ZIndex = 3,
+                }, card)
+                corner(b, 12)
+                mk("UIPadding", {PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8)}, b)
+                mk("UISizeConstraint", {MinSize = Vector2.new(24, 24)}, b)
+            end
+            if e.onClick then card.MouseButton1Click:Connect(e.onClick) end
+            return
+        end
+        local btn = mk("TextButton", {
+            Size = UDim2.new(1, 0, 0, 80), BackgroundColor3 = THEME.PANEL, BackgroundTransparency = 1,
+            BorderSizePixel = 0, Text = "", AutoButtonColor = false, LayoutOrder = order,
+        }, UI.HomeList)
+        corner(btn, 14)
+        btn.MouseEnter:Connect(function() btn.BackgroundTransparency = 0.4 end)
+        btn.MouseLeave:Connect(function() btn.BackgroundTransparency = 1 end)
+        Chat.homeAvatar(btn, e.image, 64, 8, 8, e.online, false)
+        UI.noTr(mk("TextLabel", {
+            Size = UDim2.new(1, -150, 0, 22), Position = UDim2.fromOffset(86, 17),
+            BackgroundTransparency = 1, Text = e.title or "", TextColor3 = THEME.TXT,
+            Font = unread > 0 and Enum.Font.GothamBold or Enum.Font.GothamMedium, TextSize = 19,
+            TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 2,
+        }, btn))
+        local sub = e.sub or ""
+        if e.time and e.time ~= "" then sub = sub .. " · " .. e.time end
+        mk("TextLabel", {
+            Size = UDim2.new(1, -150, 0, 20), Position = UDim2.fromOffset(86, 42),
+            BackgroundTransparency = 1, Text = sub, TextColor3 = unread > 0 and THEME.TXT or THEME.DIM,
+            Font = unread > 0 and Enum.Font.GothamBold or Enum.Font.GothamMedium, TextSize = 16,
+            TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 2,
+        }, btn)
+        if e.muted then
+            UI.icon(btn, UI.ICON.bellOff, 16, THEME.DIM, {AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, unread > 0 and -48 or -16, 0.5, 0), ZIndex = 2})
+        end
+        if unread > 0 then
+            local b = mk("TextLabel", {
+                AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -14, 0.5, 0),
+                Size = UDim2.fromOffset(0, 22), AutomaticSize = Enum.AutomaticSize.X,
+                BackgroundColor3 = UI.C.blue, BorderSizePixel = 0,
+                Text = unread > 99 and "99+" or tostring(unread), TextColor3 = Color3.new(1, 1, 1),
+                Font = Enum.Font.GothamBold, TextSize = 12, ZIndex = 3,
+            }, btn)
+            corner(b, 11)
+            mk("UIPadding", {PaddingLeft = UDim.new(0, 7), PaddingRight = UDim.new(0, 7)}, b)
+            mk("UISizeConstraint", {MinSize = Vector2.new(22, 22)}, b)
+        elseif e.action then
+            local a = mk("TextLabel", {
+                AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -14, 0.5, 0),
+                Size = UDim2.fromOffset(0, 30), AutomaticSize = Enum.AutomaticSize.X,
+                BackgroundColor3 = THEME.PANEL2, BorderSizePixel = 0, Text = e.action,
+                TextColor3 = THEME.TXT, Font = Enum.Font.GothamBold, TextSize = 13, ZIndex = 3,
+            }, btn)
+            corner(a, 10)
+            mk("UIPadding", {PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14)}, a)
+        end
+        if e.onDelete then
+            local opt = UI.iconButton(btn, UI.ICON.more, 30, 18, {
+                AnchorPoint = Vector2.new(1, 0.5),
+                Position = UDim2.new(1, unread > 0 and -50 or -10, 0.5, 0), ZIndex = 4,
+            })
+            opt.MouseButton1Click:Connect(e.onDelete)
+            local holdToken = 0
+            btn.InputBegan:Connect(function(input)
+                if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
+                holdToken += 1
+                local my = holdToken
+                task.delay(0.7, function()
+                    if holdToken == my and btn.Parent then
+                        btn:SetAttribute("SkipClick", true)
+                        e.onDelete()
+                    end
+                end)
+            end)
+            btn.InputEnded:Connect(function() holdToken += 1 end)
+        end
+        if e.onClick then
+            btn.MouseButton1Click:Connect(function()
+                if btn:GetAttribute("SkipClick") then btn:SetAttribute("SkipClick", nil) return end
+                e.onClick()
+            end)
+        end
+    end
+    Chat.previewLine = function(p, isGroup)
+        if not p then return nil end
+        local mine = tonumber(p.uid) == LocalPlayer.UserId
+        if p.kind == "sticker" then return mine and "Enviaste un sticker" or ((isGroup and (p.name .. " envió") or "Envió") .. " un sticker") end
+        if p.kind == "invite" then return mine and "Enviaste una invitación" or ((isGroup and (p.name .. " envió") or "Envió") .. " una invitación") end
+        if mine then return "Tú: " .. p.text end
+        return isGroup and (p.name .. ": " .. p.text) or p.text
+    end
+    Chat.refreshHome = function(force)
+        if Chat.view ~= "home" then return end
+        local filter = string.lower(Chat.homeFilter or "")
+        local items, sig = {}, {}
+        local function matches(e)
+            if filter == "" or e.section then return true end
+            return string.find(string.lower(tostring(e.title) .. " " .. tostring(e.search or "")), filter, 1, true) ~= nil
+        end
+        local function add(e)
+            if not matches(e) then return end
+            items[#items + 1] = e
+            sig[#sig + 1] = table.concat({tostring(e.section), tostring(e.title), tostring(e.sub), tostring(e.time), tostring(e.unread), tostring(e.online), tostring(e.muted), tostring(e.extra)}, "|")
+        end
+        local muted = Chat.settings.MutedRooms
+        local g = FIREBASE_ROOM
+        local gp = Chat.previews[g]
+        add({
+            pinned = true, title = "Chat Global", search = "global grupo yin yang",
+            sub = Chat.previewLine(gp, true) or "Comunidad Yin Yang · todos los scripts",
+            extra = gp and UI.relTime(gp.ts) or "",
+            unread = Chat.unread[g] or 0, image = UI.ICON.group, muted = muted[g] == true,
+            onClick = function() Chat.openChat("global") end,
+        })
+        local dms = {}
+        for _, e in ipairs(Chat.settings.RecentDMs) do
+            local uid = type(e) == "table" and tonumber(e.uid)
+            if uid then
+                local room = Chat.dmRoom(uid)
+                local p = Chat.previews[room]
+                dms[#dms + 1] = {e = e, uid = uid, room = room, p = p, sortTs = (p and p.ts) or tonumber(e.ts) or 0}
+            end
+        end
+        table.sort(dms, function(a, b) return a.sortTs > b.sortTs end)
+        local shown = {}
+        local dmItems = {}
+        for _, d in ipairs(dms) do
+            shown[d.uid] = true
+            dmItems[#dmItems + 1] = {
+                title = tostring(d.e.name or d.e.user or d.uid), search = tostring(d.e.user or ""),
+                sub = Chat.previewLine(d.p, false) or (d.e.user and ("@" .. d.e.user) or "Toca para chatear"),
+                time = d.p and UI.relTime(d.p.ts) or nil, unread = Chat.unread[d.room] or 0,
+                image = Chat.avatarFor(d.uid, d.e.user), muted = muted[d.room] == true,
+                online = Chat.onlineMap[tostring(d.uid)] ~= nil,
+                onClick = function() Chat.openChat("private", d.uid, d.e.name, d.e.user) end,
+                onDelete = function() Chat.askDeleteChat(d.uid, tostring(d.e.name or d.e.user or d.uid)) end,
+            }
+        end
+        if #dmItems > 0 then add({section = "Mensajes"}) end
+        for _, e in ipairs(dmItems) do add(e) end
+        local others = {}
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= LocalPlayer and not shown[plr.UserId] then others[#others + 1] = plr end
+        end
+        if #others > 0 then add({section = "En este servidor"}) end
+        for _, plr in ipairs(others) do
+            local online = Chat.onlineMap[tostring(plr.UserId)] ~= nil
+            add({
+                title = plr.DisplayName, search = plr.Name,
+                sub = "@" .. plr.Name .. (online and " · usa el chat" or ""),
+                image = Chat.avatarFor(plr.UserId, plr.Name), online = online, action = "Escribir",
+                onClick = function() Chat.openChat("private", plr.UserId, plr.DisplayName, plr.Name) end,
+            })
+        end
+        if filter ~= "" then
+            add({
+                title = "Escribir a @" .. (Chat.homeFilter or ""), search = filter,
+                sub = "Abrir un chat privado nuevo", image = UI.ICON.pencil, action = "Abrir",
+                onClick = function() Chat.startChatByName() end,
+            })
+        end
+        local clean = {}
+        for i, e in ipairs(items) do
+            if e.section then
+                local nxt = items[i + 1]
+                if nxt and not nxt.section and not nxt.pinned then clean[#clean + 1] = e end
+            else
+                clean[#clean + 1] = e
+            end
+        end
+        local s = table.concat(sig, "\n")
         if not force and s == Chat.homeSig then return end
         Chat.homeSig = s
         for _, c in ipairs(UI.HomeList:GetChildren()) do
@@ -495,418 +919,4 @@
         local target = Chat.proxy.target
         if not target then return end
         local t = UI.ProxyBox.Text
-        if target == MessageBox and #t > CONFIG.MAX_CHAR then
-            t = t:sub(1, CONFIG.MAX_CHAR)
-            UI.ProxyBox.Text = t
-        end
-        if target.Text ~= t then target.Text = t end
-    end)
-    UI.ProxyBox.FocusLost:Connect(function(enterPressed)
-        if enterPressed then
-            Chat.submitProxy()
-            return
-        end
-        local my = Chat.proxy.token
-        task.delay(0.25, function()
-            if Chat.proxy.token == my and not UI.ProxyBox:IsFocused() then Chat.closeProxy() end
-        end)
-    end)
-    UI.ProxySend.MouseButton1Click:Connect(function()
-        Chat.proxy.token = (Chat.proxy.token or 0) + 1
-        Chat.submitProxy()
-    end)
-    Chat.useProxy = function()
-        return false
-    end
-    Chat.bindProxy = function(box, submit)
-        local catcher = mk("TextButton", {
-            Name = "ProxyCatcher", BackgroundTransparency = 1, Text = "",
-            AnchorPoint = box.AnchorPoint, Position = box.Position, Size = box.Size,
-            ZIndex = (box.ZIndex or 1) + 5 - ZB, Visible = Chat.useProxy(),
-        }, box.Parent)
-        box:GetPropertyChangedSignal("Visible"):Connect(function() catcher.Visible = box.Visible and Chat.useProxy() end)
-        box:GetPropertyChangedSignal("Position"):Connect(function() catcher.Position = box.Position end)
-        box:GetPropertyChangedSignal("Size"):Connect(function() catcher.Size = box.Size end)
-        catcher.MouseButton1Click:Connect(function() Chat.openProxy(box, submit) end)
-        return catcher
-    end
-    Chat.bindProxy(MessageBox, function() sendText() end)
-    Chat.bindProxy(UI.SearchBox, nil)
-    Chat.bindProxy(UI.NewChatBox, function() Chat.startChatByName() end)
-    Chat.bindProxy(AddStickerInput, nil)
-    Chat.serverNowMs = function()
-        return os.time() * 1000 + (Chat.clockSkew or 0)
-    end
-    Chat.rerender = function(meta, newText, edited)
-        if not meta or not meta.row then return meta end
-        local reacts = localReactions[meta.key]
-        meta.row:Destroy()
-        renderedKeys[meta.key] = nil
-        messageRows[meta.key] = nil
-        local nm = renderMessage(meta.name, meta.uid, newText, meta.ts, meta.id, meta.reply, {
-            order = meta.order, firstInGroup = meta.firstInGroup, dn = meta.dn, fbKey = meta.fbKey,
-            script = meta.script, scriptImg = meta.scriptImg, t = meta.t, edited = edited, state = meta.state,
-        })
-        if nm and reacts then
-            localReactions[nm.key] = reacts
-            refreshReactionChips(nm)
-        end
-        return nm
-    end
-    Chat.startEdit = function(meta)
-        if not meta or not meta.fbKey then return end
-        cancelReply()
-        Chat.editing = meta
-        UI.ReplyTitle.Text = "<b>Editando mensaje</b>"
-        ReplyLabel.Text = tostring(meta.text or "")
-        ReplyBanner.Visible = true
-        MessageBox.Text = tostring(meta.text or "")
-        Chat.refreshTypingPill()
-        Chat.focusBox(MessageBox, function() sendText() end)
-    end
-    Chat.submitEdit = function(newText)
-        local meta = Chat.editing
-        cancelReply()
-        if not meta or not meta.fbKey or newText == meta.text then return end
-        local room, old, oldEdited = Chat.room, meta.text, meta.edited
-        Chat.rerender(meta, newText, true)
-        task.spawn(function()
-            local ok, _, code = Chat.fbCall("PATCH", "chat/" .. room .. "/messages/" .. meta.fbKey, {text = newText, edited = true})
-            if not ok then
-                Chat.flash("No se pudo editar (código " .. tostring(code) .. ")")
-                local cur = Chat.byFbKey[meta.fbKey]
-                if cur and room == Chat.room then Chat.rerender(cur, old, oldEdited) end
-            end
-        end)
-    end
-    Chat.typingText = function(names)
-        names = names or {}
-        if #names == 0 then return "" end
-        if Chat.kind == "private" then return "escribiendo..." end
-        if #names == 1 then return names[1] .. " está escribiendo..." end
-        if #names == 2 then return names[1] .. " y " .. names[2] .. " están escribiendo..." end
-        return #names .. " personas están escribiendo..."
-    end
-    do
-        UI.TypingPill = mk("Frame", {
-            AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 16, 1, -72),
-            Size = UDim2.fromOffset(0, 30), AutomaticSize = Enum.AutomaticSize.X,
-            BackgroundColor3 = THEME.PANEL2, BackgroundTransparency = 0.05, BorderSizePixel = 0,
-            Visible = false, ZIndex = 70,
-        }, Root)
-        corner(UI.TypingPill, 15)
-        mk("UIPadding", {PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 14)}, UI.TypingPill)
-        mk("UIListLayout", {FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder}, UI.TypingPill)
-        local dots = mk("Frame", {Size = UDim2.fromOffset(26, 10), BackgroundTransparency = 1, LayoutOrder = 1, ZIndex = 71}, UI.TypingPill)
-        UI.TypingDots = {}
-        for i = 1, 3 do
-            local d = mk("Frame", {
-                Size = UDim2.fromOffset(6, 6), Position = UDim2.fromOffset((i - 1) * 9, 2),
-                BackgroundColor3 = THEME.TXT, BorderSizePixel = 0, ZIndex = 72,
-            }, dots)
-            corner(d, 3)
-            UI.TypingDots[i] = d
-        end
-        UI.TypingLabel = mk("TextLabel", {
-            Size = UDim2.fromOffset(0, 30), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1,
-            Text = "", TextColor3 = THEME.DIM, Font = Enum.Font.GothamMedium, TextSize = 14, LayoutOrder = 2, ZIndex = 71,
-        }, UI.TypingPill)
-        task.spawn(function()
-            local t = 0
-            while ScreenGui.Parent do
-                if UI.TypingPill.Visible then
-                    t += 1
-                    for i, d in ipairs(UI.TypingDots) do
-                        local up = ((t + (3 - i)) % 3) == 0
-                        d.Position = UDim2.fromOffset((i - 1) * 9, up and 0 or 3)
-                        d.BackgroundTransparency = up and 0 or 0.55
-                    end
-                end
-                task.wait(0.18)
-            end
-        end)
-    end
-    Chat.refreshTypingPill = function()
-        local names = Chat.typingNames or {}
-        local show = Chat.view == "chat" and #names > 0 and not Chat.editing
-        UI.TypingPill.Visible = show
-        if show then
-            UI.TypingLabel.Text = Chat.kind == "private" and (tostring(Chat.targetUser or Chat.targetName or "") .. " está escribiendo...") or Chat.typingText(names)
-            UI.TypingPill.Position = UDim2.new(0, 16, 1, ReplyBanner.Visible and -136 or -72)
-        end
-    end
-    Chat.isNearBottom = function()
-        local ok, near = pcall(function()
-            local win = MessageScroll.AbsoluteWindowSize or MessageScroll.AbsoluteSize
-            return MessageScroll.CanvasPosition.Y + win.Y >= MessageScroll.AbsoluteCanvasSize.Y - 140
-        end)
-        return (not ok) or near == true
-    end
-    do
-        UI.NewPill = mk("TextButton", {
-            AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -76),
-            Size = UDim2.fromOffset(0, 36), AutomaticSize = Enum.AutomaticSize.X,
-            BackgroundColor3 = UI.C.blue, BorderSizePixel = 0, Text = "", AutoButtonColor = true,
-            Visible = false, ZIndex = 75,
-        }, Root)
-        corner(UI.NewPill, 18)
-        mk("UIPadding", {PaddingLeft = UDim.new(0, 16), PaddingRight = UDim.new(0, 16)}, UI.NewPill)
-        UI.NewPillLabel = mk("TextLabel", {
-            Size = UDim2.fromOffset(0, 36), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1,
-            Text = "", TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 14, ZIndex = 76,
-        }, UI.NewPill)
-    end
-    Chat.refreshNewPill = function()
-        local n = Chat.newBelow or 0
-        UI.NewPill.Visible = Chat.view == "chat" and n > 0
-        if n > 0 then
-            UI.NewPillLabel.Text = "↓  " .. (n == 1 and "1 mensaje nuevo" or (n .. " mensajes nuevos"))
-            UI.NewPill.Position = UDim2.new(0.5, 0, 1, ReplyBanner.Visible and -140 or -76)
-        end
-    end
-    UI.NewPill.MouseButton1Click:Connect(function()
-        Chat.newBelow = 0
-        Chat.refreshNewPill()
-        scrollBottom()
-    end)
-    MessageScroll:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
-        if (Chat.newBelow or 0) > 0 and Chat.isNearBottom() then
-            Chat.newBelow = 0
-            Chat.refreshNewPill()
-        end
-    end)
-    Chat.likedByMe = {}
-    Chat.heartPop = function(meta)
-        local host = meta.content or meta.row
-        if not host or not host.Parent then return end
-        local heart = mk("TextLabel", {
-            AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(meta.isMe and 1 or 0, meta.isMe and -60 or 60, 0.5, 0),
-            Size = UDim2.fromOffset(70, 70), BackgroundTransparency = 1, Text = "❤️",
-            TextSize = 54, Font = Enum.Font.GothamBold, ZIndex = 20,
-        }, meta.row)
-        local sc = mk("UIScale", {Scale = 0.2}, heart)
-        pcall(function()
-            TweenService:Create(sc, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1.15}):Play()
-        end)
-        task.delay(0.55, function()
-            pcall(function()
-                TweenService:Create(heart, TweenInfo.new(0.3), {TextTransparency = 1}):Play()
-                TweenService:Create(sc, TweenInfo.new(0.3), {Scale = 0.6}):Play()
-            end)
-            task.delay(0.35, function() if heart.Parent then heart:Destroy() end end)
-        end)
-    end
-    Chat.doubleTapLike = function(meta)
-        if not meta or not meta.row or not meta.row.Parent or localDeletedKeys[meta.key] then return end
-        Chat.heartPop(meta)
-        if Chat.likedByMe[meta.key] then return end
-        Chat.likedByMe[meta.key] = true
-        addLocalReaction(meta, "❤️")
-    end
-    Chat.discordCache = {}
-    Chat.discordWait = {}
-    Chat.discordCode = function(text)
-        text = tostring(text or "")
-        return text:match("discord%.gg/([%w%-]+)") or text:match("discord%.com/invite/([%w%-]+)")
-            or text:match("discordapp%.com/invite/([%w%-]+)")
-    end
-    Chat.fetchDiscord = function(code, cb)
-        local cached = Chat.discordCache[code]
-        if cached == "pending" then table.insert(Chat.discordWait[code], cb) return end
-        if cached ~= nil then cb(cached) return end
-        Chat.discordCache[code] = "pending"
-        Chat.discordWait[code] = {cb}
-        task.spawn(function()
-            local data = false
-            pcall(function()
-                local res = request({Url = "https://discord.com/api/v10/invites/" .. code .. "?with_counts=true", Method = "GET"})
-                local okD, d = pcall(HttpService.JSONDecode, HttpService, res and res.Body or "")
-                if okD and type(d) == "table" and type(d.guild) == "table" then
-                    data = {
-                        name = tostring(d.guild.name or "Servidor de Discord"), id = tostring(d.guild.id or ""),
-                        icon = d.guild.icon, members = tonumber(d.approximate_member_count),
-                        online = tonumber(d.approximate_presence_count),
-                    }
-                    local gca = getcustomasset or getsynasset
-                    if type(d.guild.icon) == "string" and writefile and gca then
-                        pcall(function()
-                            local r = request({Url = ("https://cdn.discordapp.com/icons/%s/%s.png?size=128"):format(data.id, d.guild.icon), Method = "GET"})
-                            if r and type(r.Body) == "string" and #r.Body > 100 then
-                                local fname = "YYChat_dc_" .. data.id .. ".png"
-                                writefile(fname, r.Body)
-                                data.iconAsset = gca(fname)
-                            end
-                        end)
-                    end
-                end
-            end)
-            Chat.discordCache[code] = data
-            for _, f in ipairs(Chat.discordWait[code] or {}) do pcall(f, data) end
-            Chat.discordWait[code] = nil
-        end)
-    end
-    Chat.discordCard = function(parent, code, isMe)
-        local BLURPLE = Color3.fromRGB(88, 101, 242)
-        local card = mk("Frame", {
-            Size = UDim2.fromOffset(310, 142), BackgroundColor3 = Color3.fromRGB(43, 45, 49),
-            BorderSizePixel = 0, LayoutOrder = 3,
-        }, parent)
-        corner(card, 16)
-        stroke(card, BLURPLE, 1.2, 0.35)
-        mk("TextLabel", {
-            Size = UDim2.new(1, -24, 0, 16), Position = UDim2.fromOffset(14, 10), BackgroundTransparency = 1,
-            Text = isMe and "INVITASTE A UN SERVIDOR DE DISCORD" or "TE INVITARON A UN SERVIDOR DE DISCORD",
-            TextColor3 = Color3.fromRGB(181, 186, 193), Font = Enum.Font.GothamBlack, TextSize = 11,
-            TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
-        }, card)
-        local iconBox = mk("Frame", {
-            Size = UDim2.fromOffset(54, 54), Position = UDim2.fromOffset(14, 34),
-            BackgroundColor3 = BLURPLE, BorderSizePixel = 0,
-        }, card)
-        corner(iconBox, 16)
-        local initials = mk("TextLabel", {
-            Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "",
-            TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBlack, TextSize = 18,
-        }, iconBox)
-        UI.noTr(initials)
-        local iconImg = mk("ImageLabel", {
-            Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Image = "", ScaleType = Enum.ScaleType.Crop, ZIndex = 2,
-        }, iconBox)
-        corner(iconImg, 16)
-        local nameLbl = mk("TextLabel", {
-            Size = UDim2.new(1, -96, 0, 22), Position = UDim2.fromOffset(80, 36), BackgroundTransparency = 1,
-            Text = "Cargando...", TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 17,
-            TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
-        }, card)
-        local statsLbl = mk("TextLabel", {
-            Size = UDim2.new(1, -96, 0, 18), Position = UDim2.fromOffset(80, 62), BackgroundTransparency = 1,
-            Text = "discord.gg/" .. code, RichText = true, TextColor3 = Color3.fromRGB(181, 186, 193),
-            Font = Enum.Font.GothamMedium, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left,
-            TextTruncate = Enum.TextTruncate.AtEnd,
-        }, card)
-        UI.noTr(statsLbl)
-        local join = mk("TextButton", {
-            Size = UDim2.new(1, -28, 0, 36), Position = UDim2.fromOffset(14, 96),
-            BackgroundColor3 = Color3.fromRGB(36, 128, 70), BorderSizePixel = 0, Text = "Unirse (copiar link)",
-            TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 14, AutoButtonColor = true,
-        }, card)
-        corner(join, 8)
-        join.MouseButton1Click:Connect(function()
-            local link = "https://discord.gg/" .. code
-            local copied = pcall(function()
-                if setclipboard then setclipboard(link) elseif toclipboard then toclipboard(link) else error("sin portapapeles") end
-            end)
-            Chat.flash(copied and "Link de Discord copiado · pegalo en Discord o en tu navegador" or link)
-        end)
-        Chat.fetchDiscord(code, function(d)
-            if not card.Parent then return end
-            if not d then
-                nameLbl.Text = "Invitación no válida o expirada"
-                nameLbl.TextColor3 = Color3.fromRGB(181, 186, 193)
-                initials.Text = "?"
-                join.BackgroundColor3 = THEME.PANEL2
-                return
-            end
-            nameLbl:SetAttribute("NoTr", true)
-            nameLbl.Text = d.name
-            local ini = ""
-            for w in d.name:gmatch("%S+") do
-                if #ini < 2 then ini = ini .. w:sub(1, 1):upper() end
-            end
-            initials.Text = ini
-            if d.iconAsset then iconImg.Image = d.iconAsset end
-            local parts = {}
-            if d.online then parts[#parts + 1] = '<font color="#23A55A">●</font> ' .. d.online .. " en línea" end
-            if d.members then parts[#parts + 1] = '<font color="#80848E">●</font> ' .. d.members .. " miembros" end
-            if #parts > 0 then
-                statsLbl:SetAttribute("NoTr", nil)
-                statsLbl.Text = table.concat(parts, "   ")
-            end
-        end)
-        return card
-    end
-    -- (v14 en librería: sin escaneo de superposición; era para la ventana 3D)
-    UI.EmojiButton.MouseButton1Click:Connect(function()
-        reactionPickerTargetKey = nil
-        StickerPanel.Visible = not (StickerPanel.Visible and EmojiGrid.Visible)
-        if StickerPanel.Visible then showStickerTab(false, true) end
-    end)
-    UI.MoreBtn.MouseButton1Click:Connect(function()
-        UI.MoreMenu.Visible = not UI.MoreMenu.Visible
-    end)
-    UI.MoreOnline.MouseButton1Click:Connect(function()
-        UI.MoreMenu.Visible = false
-        Chat.showOnline()
-    end)
-    UI.MoreMute.MouseButton1Click:Connect(function()
-        UI.MoreMenu.Visible = false
-        Chat.toggleMute()
-    end)
-    UI.MoreDelete.MouseButton1Click:Connect(function()
-        UI.MoreMenu.Visible = false
-        if Chat.kind == "private" and Chat.target then
-            Chat.askDeleteChat(Chat.target, tostring(Chat.targetName or Chat.target))
-        end
-    end)
-    UI.MoreHome.MouseButton1Click:Connect(function()
-        UI.MoreMenu.Visible = false
-        Chat.goHome()
-    end)
-    UI.PencilBtn.MouseButton1Click:Connect(function()
-        Chat.focusBox(UI.NewChatBox, function() Chat.startChatByName() end)
-    end)
-    UI.NewChatBox:GetPropertyChangedSignal("Text"):Connect(function()
-        local t = tostring(UI.NewChatBox.Text or ""):match("^%s*@?(.-)%s*$") or ""
-        Chat.homeFilter = t
-        UI.NewChatGo.Visible = t ~= ""
-        Chat.refreshHome()
-    end)
-    MessageBox:GetPropertyChangedSignal("Text"):Connect(function()
-        CharLabel.Visible = #MessageBox.Text > CONFIG.MAX_CHAR - 100
-    end)
-    local EMOJI_LIST = {
-        "😀", "😃", "😄", "😁", "😆", "😅", "🤣", "😂", "🙂", "🙃", "😉", "😊",
-        "😇", "🥰", "😍", "🤩", "😘", "😗", "☺️", "😚", "😙", "🥲", "😋", "😛",
-        "😜", "🤪", "😝", "🤑", "🤗", "🤭", "🤫", "🤔", "🤐", "🤨", "😐", "😑",
-        "😶", "😶‍🌫️", "😏", "😒", "🙄", "😬", "😮‍💨", "🤥", "😌", "😔", "😪", "🤤",
-        "😴", "😷", "🤒", "🤕", "🤢", "🤮", "🤧", "🥵", "🥶", "🥴", "😵", "😵‍💫",
-        "🤯", "🤠", "🥳", "🥸", "😎", "🤓", "🧐", "😕", "😟", "🙁", "☹️", "😮",
-        "😯", "😲", "😳", "🥺", "😦", "😧", "😨", "😰", "😥", "😢", "😭", "😱",
-        "😖", "😣", "😞", "😓", "😩", "😫", "🥱", "😤", "😡", "😠", "🤬", "😈",
-        "👿", "💀", "☠️", "💩", "🤡", "👹", "👺", "👻", "👽", "👾", "🤖", "😺",
-        "😸", "😹", "😻", "😼", "😽", "🙀", "😿", "😾", "🙈", "🙉", "🙊", "💋",
-        "💌", "💘", "💝", "💖", "💗", "💓", "💞", "💕", "💟", "❣️", "💔", "❤️‍🔥",
-        "❤️‍🩹", "❤️", "🧡", "💛", "💚", "💙", "💜", "🤎", "🖤", "🤍", "💯", "💢",
-        "💥", "💫", "💦", "💨", "🕳️", "💣", "💬", "👁️‍🗨️", "🗨️", "🗯️", "💭", "💤",
-        "👋", "👋🏻", "👋🏼", "👋🏽", "👋🏾", "👋🏿", "🤚", "🤚🏻", "🤚🏼", "🤚🏽", "🤚🏾", "🤚🏿",
-        "🖐️", "🖐🏻", "🖐🏼", "🖐🏽", "🖐🏾", "🖐🏿", "✋", "✋🏻", "✋🏼", "✋🏽", "✋🏾", "✋🏿",
-        "🖖", "🖖🏻", "🖖🏼", "🖖🏽", "🖖🏾", "🖖🏿", "👌", "👌🏻", "👌🏼", "👌🏽", "👌🏾", "👌🏿",
-        "🤌", "🤌🏻", "🤌🏼", "🤌🏽", "🤌🏾", "🤌🏿", "🤏", "🤏🏻", "🤏🏼", "🤏🏽", "🤏🏾", "🤏🏿",
-        "✌️", "✌🏻", "✌🏼", "✌🏽", "✌🏾", "✌🏿", "🤞", "🤞🏻", "🤞🏼", "🤞🏽", "🤞🏾", "🤞🏿",
-        "🤟", "🤟🏻", "🤟🏼", "🤟🏽", "🤟🏾", "🤟🏿", "🤘", "🤘🏻", "🤘🏼", "🤘🏽", "🤘🏾", "🤘🏿",
-        "🤙", "🤙🏻", "🤙🏼", "🤙🏽", "🤙🏾", "🤙🏿", "👈", "👈🏻", "👈🏼", "👈🏽", "👈🏾", "👈🏿",
-        "👉", "👉🏻", "👉🏼", "👉🏽", "👉🏾", "👉🏿", "👆", "👆🏻", "👆🏼", "👆🏽", "👆🏾", "👆🏿",
-        "🖕", "🖕🏻", "🖕🏼", "🖕🏽", "🖕🏾", "🖕🏿", "👇", "👇🏻", "👇🏼", "👇🏽", "👇🏾", "👇🏿",
-        "☝️", "☝🏻", "☝🏼", "☝🏽", "☝🏾", "☝🏿", "👍", "👍🏻", "👍🏼", "👍🏽", "👍🏾", "👍🏿",
-        "👎", "👎🏻", "👎🏼", "👎🏽", "👎🏾", "👎🏿", "✊", "✊🏻", "✊🏼", "✊🏽", "✊🏾", "✊🏿",
-        "👊", "👊🏻", "👊🏼", "👊🏽", "👊🏾", "👊🏿", "🤛", "🤛🏻", "🤛🏼", "🤛🏽", "🤛🏾", "🤛🏿",
-        "🤜", "🤜🏻", "🤜🏼", "🤜🏽", "🤜🏾", "🤜🏿", "👏", "👏🏻", "👏🏼", "👏🏽", "👏🏾", "👏🏿",
-        "🙌", "🙌🏻", "🙌🏼", "🙌🏽", "🙌🏾", "🙌🏿", "👐", "👐🏻", "👐🏼", "👐🏽", "👐🏾", "👐🏿",
-        "🤲", "🤲🏻", "🤲🏼", "🤲🏽", "🤲🏾", "🤲🏿", "🤝", "🙏", "🙏🏻", "🙏🏼", "🙏🏽", "🙏🏾",
-        "🙏🏿", "✍️", "✍🏻", "✍🏼", "✍🏽", "✍🏾", "✍🏿", "💅", "💅🏻", "💅🏼", "💅🏽", "💅🏾",
-        "💅🏿", "🤳", "🤳🏻", "🤳🏼", "🤳🏽", "🤳🏾", "🤳🏿", "💪", "💪🏻", "💪🏼", "💪🏽", "💪🏾",
-        "💪🏿", "🦾", "🦿", "🦵", "🦵🏻", "🦵🏼", "🦵🏽", "🦵🏾", "🦵🏿", "🦶", "🦶🏻", "🦶🏼",
-        "🦶🏽", "🦶🏾", "🦶🏿", "👂", "👂🏻", "👂🏼", "👂🏽", "👂🏾", "👂🏿", "🦻", "🦻🏻", "🦻🏼",
-        "🦻🏽", "🦻🏾", "🦻🏿", "👃", "👃🏻", "👃🏼", "👃🏽", "👃🏾", "👃🏿", "🧠", "🫀", "🫁",
-        "🦷", "🦴", "👀", "👁️", "👅", "👄", "👶", "👶🏻", "👶🏼", "👶🏽", "👶🏾", "👶🏿",
-        "🧒", "🧒🏻", "🧒🏼", "🧒🏽", "🧒🏾", "🧒🏿", "👦", "👦🏻", "👦🏼", "👦🏽", "👦🏾", "👦🏿",
-        "👧", "👧🏻", "👧🏼", "👧🏽", "👧🏾", "👧🏿", "🧑", "🧑🏻", "🧑🏼", "🧑🏽", "🧑🏾", "🧑🏿",
-        "👱", "👱🏻", "👱🏼", "👱🏽", "👱🏾", "👱🏿", "👨", "👨🏻", "👨🏼", "👨🏽", "👨🏾", "👨🏿",
-        "🧔", "🧔🏻", "🧔🏼", "🧔🏽", "🧔🏾", "🧔🏿", "🧔‍♂️", "🧔🏻‍♂️", "🧔🏼‍♂️", "🧔🏽‍♂️", "🧔🏾‍♂️", "🧔🏿‍♂️",
-        "🧔‍♀️", "🧔🏻‍♀️", "🧔🏼‍♀️", "🧔🏽‍♀️", "🧔🏾‍♀️", "🧔🏿‍♀️", "👨‍🦰", "👨🏻‍🦰", "👨🏼‍🦰", "👨🏽‍🦰", "👨🏾‍🦰", "👨🏿‍🦰",
-        "👨‍🦱", "👨🏻‍🦱", "👨🏼‍🦱", "👨🏽‍🦱", "👨🏾‍🦱", "👨🏿‍🦱", "👨‍🦳", "👨🏻‍🦳", "👨🏼‍🦳", "👨🏽‍🦳", "👨🏾‍🦳", "👨🏿‍🦳",
-        "👨‍🦲", "👨🏻‍🦲", "👨🏼‍🦲", "👨🏽‍🦲", "👨🏾‍🦲", "👨🏿‍🦲", "👩", "👩🏻", "👩🏼", "👩🏽", "👩🏾", "👩🏿",
-        "👩‍🦰", "👩🏻‍🦰", "👩🏼‍🦰", "👩🏽‍🦰", "👩🏾‍🦰", "👩🏿‍🦰", "🧑‍🦰", "🧑🏻‍🦰", "🧑🏼‍🦰", "🧑🏽‍🦰", "🧑🏾‍🦰", "🧑🏿‍🦰",
-        "👩‍🦱", "👩🏻‍🦱", "👩🏼‍🦱", "👩🏽‍🦱", "👩🏾‍🦱", "👩🏿‍🦱", "🧑‍🦱", "🧑🏻‍🦱", "🧑🏼‍🦱", "🧑🏽‍🦱", "🧑🏾‍🦱", "🧑🏿‍🦱",
-        "👩‍🦳", "👩🏻‍🦳", "👩🏼‍🦳", "👩🏽‍🦳", "👩🏾‍🦳", "👩🏿‍🦳", "🧑‍🦳", "🧑🏻‍🦳", "🧑🏼‍🦳", "🧑🏽‍🦳", "🧑🏾‍🦳", "🧑🏿‍🦳",
-        "👩‍🦲", "👩🏻‍🦲", "👩🏼‍🦲", "👩🏽‍🦲", "👩🏾‍🦲",
+     

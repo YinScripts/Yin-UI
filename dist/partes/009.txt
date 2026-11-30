@@ -394,7 +394,17 @@ do
         local pal = Kit.Palette
         local T = o.T or GetText
         local GUIDE, TAGS, TAG_COLORS = o.Data or {}, o.Tags or {}, o.TagColors or {}
+        local TS = RealTweenService
         local painted = {}
+        -- animaciones quietas con "Sin animaciones" / "Título, banner y vistas previas quietos" (Ajustes > Rendimiento)
+        local function still()
+            return PerfOpt and PerfOpt.Flags and (PerfOpt.Flags.NoAnimations or PerfOpt.Flags.NoDecorAnim) or false
+        end
+        local function tw(inst, t, props, style, dir)
+            local x = TS:Create(inst, TweenInfo.new(t, style or Enum.EasingStyle.Quint, dir or Enum.EasingDirection.Out), props)
+            x:Play()
+            return x
+        end
         local function paintText(l)
             local role, bgRole = l:GetAttribute("YYGuideRole"), l:GetAttribute("YYGuideBg")
             local p = pal()
@@ -430,41 +440,70 @@ do
             end
             painted = keep
         end
+        local function plain(parent, text, size, font, color, props)
+            local l = new("TextLabel", {BackgroundTransparency = 1, Text = text, TextSize = size, Font = font, TextColor3 = color, ZIndex = 13}, parent)
+            l:SetAttribute("IgnoreTextEffect", true)
+            for k, v in pairs(props or {}) do l[k] = v end
+            return l
+        end
+
+        -- totales para la cabecera
+        local totalOptions = 0
+        for _, g in ipairs(GUIDE) do
+            for _, sec in ipairs(g.Sections or {}) do totalOptions = totalOptions + #(sec[3] or {}) end
+        end
 
         -- ---------- estructura ----------
         local p0 = pal()
         local root = new("Frame", {Name = "GuideRoot", Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = -100, ZIndex = 10}, page)
         new("UIListLayout", {Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder}, root)
 
-        -- tarjeta de inicio
-        local hero = new("Frame", {Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = p0.Secondary, BackgroundTransparency = 0.3, BorderSizePixel = 0, LayoutOrder = 1, ZIndex = 10}, root)
+        -- tarjeta de inicio: insignia que gira, brillo que la cruza y contador de opciones
+        local hero = new("Frame", {Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = p0.Secondary, BackgroundTransparency = 0.25, BorderSizePixel = 0, ClipsDescendants = true, LayoutOrder = 1, ZIndex = 10}, root)
         hero:SetAttribute("ThemeRole", "Secondary")
-        round(hero, 14)
-        Page.Stroke(hero, 0.5)
+        round(hero, 16)
+        local heroStroke = new("UIStroke", {Color = Color3.new(1, 1, 1), Thickness = 1.5, Transparency = 0.2}, hero)
+        local heroStrokeGrad = new("UIGradient", {Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, p0.Accent), ColorSequenceKeypoint.new(0.5, p0.Text), ColorSequenceKeypoint.new(1, p0.Accent)})}, heroStroke)
+        local heroShine = new("Frame", {Size = UDim2.new(0.35, 0, 3, 0), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(-0.4, 0, 0.5, 0), Rotation = 20,
+            BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.9, BorderSizePixel = 0, ZIndex = 10}, hero)
+        new("UIGradient", {Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0), NumberSequenceKeypoint.new(1, 1)})}, heroShine)
         new("UIPadding", {PaddingTop = UDim.new(0, 14), PaddingBottom = UDim.new(0, 14), PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14)}, hero)
-        new("UIListLayout", {Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder}, hero)
-        local heroTop = new("Frame", {Size = UDim2.new(1, 0, 0, 46), BackgroundTransparency = 1, LayoutOrder = 1, ZIndex = 11}, hero)
-        local badge = new("Frame", {Size = UDim2.fromOffset(46, 46), BackgroundColor3 = p0.Accent, BorderSizePixel = 0, ZIndex = 11}, heroTop)
+        new("UIListLayout", {Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder}, hero)
+        local heroTop = new("Frame", {Size = UDim2.new(1, 0, 0, 52), BackgroundTransparency = 1, LayoutOrder = 1, ZIndex = 11}, hero)
+        local badge = new("Frame", {Size = UDim2.fromOffset(52, 52), BackgroundColor3 = p0.Accent, BorderSizePixel = 0, ZIndex = 11}, heroTop)
         badge:SetAttribute("ThemeRole", "Accent")
-        round(badge, 14)
+        round(badge, 16)
         local badgeGrad = new("UIGradient", {Rotation = 45, Transparency = NumberSequence.new(0, 0.35)}, badge)
-        local badgeText = new("TextLabel", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = o.Badge or "?", TextSize = 26, Font = Enum.Font.GothamBlack, TextColor3 = getContrastColor(p0.Accent), ZIndex = 12}, badge)
+        local badgeScale = new("UIScale", {Scale = 1}, badge)
+        local badgeText = new("TextLabel", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = o.Badge or "?", TextSize = 28, Font = Enum.Font.GothamBlack, TextColor3 = getContrastColor(p0.Accent), ZIndex = 12}, badge)
         badgeText:SetAttribute("IgnoreTextEffect", true)
-        RealTweenService:Create(badgeGrad, TweenInfo.new(4, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1), {Rotation = 405}):Play()
+        TS:Create(badgeGrad, TweenInfo.new(4, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1), {Rotation = 405}):Play()
         local title, sub = o.Title or {"GUÍA", "GUIDE"}, o.Subtitle or {"", ""}
-        txt(heroTop, title[1], title[2], 17, Enum.Font.GothamBlack, "Text", {Position = UDim2.fromOffset(58, 3), Size = UDim2.new(1, -58, 0, 20), AutomaticSize = Enum.AutomaticSize.None, TextWrapped = false})
-        txt(heroTop, sub[1], sub[2], 11, Enum.Font.GothamMedium, "TextDim", {Position = UDim2.fromOffset(58, 25), Size = UDim2.new(1, -58, 0, 16), AutomaticSize = Enum.AutomaticSize.None})
+        txt(heroTop, title[1], title[2], 18, Enum.Font.GothamBlack, "Text", {Position = UDim2.fromOffset(66, 2), Size = UDim2.new(1, -66, 0, 22), AutomaticSize = Enum.AutomaticSize.None, TextWrapped = false})
+        txt(heroTop, sub[1], sub[2], 11, Enum.Font.GothamMedium, "TextDim", {Position = UDim2.fromOffset(66, 25), Size = UDim2.new(1, -66, 0, 14), AutomaticSize = Enum.AutomaticSize.None})
+        -- contador: "N opciones · M pestañas"
+        local stat = new("Frame", {Position = UDim2.fromOffset(66, 40), Size = UDim2.fromOffset(0, 16), AutomaticSize = Enum.AutomaticSize.X, BackgroundColor3 = p0.Accent, BackgroundTransparency = 0.8, BorderSizePixel = 0, ZIndex = 12}, heroTop)
+        stat:SetAttribute("ThemeRole", "Accent")
+        round(stat, 999)
+        new("UIPadding", {PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8)}, stat)
+        local statText = plain(stat, "", 9, Enum.Font.GothamBold, p0.Text, {Size = UDim2.fromOffset(0, 16), AutomaticSize = Enum.AutomaticSize.X})
+        statText:SetAttribute("ThemeTextRole", "Text")
+        local function setStat()
+            statText.Text = T(totalOptions .. " opciones · " .. #GUIDE .. " pestañas", totalOptions .. " options · " .. #GUIDE .. " tabs")
+        end
+        setStat()
 
         -- buscador
         local ph = o.Placeholder or {"Buscar…", "Search…"}
-        local searchBox = new("Frame", {Size = UDim2.new(1, 0, 0, 38), BackgroundColor3 = p0.Background, BackgroundTransparency = 0.25, BorderSizePixel = 0, LayoutOrder = 2, ZIndex = 11}, hero)
+        local searchBox = new("Frame", {Size = UDim2.new(1, 0, 0, 40), BackgroundColor3 = p0.Background, BackgroundTransparency = 0.25, BorderSizePixel = 0, LayoutOrder = 2, ZIndex = 11}, hero)
         searchBox:SetAttribute("ThemeRole", "Background")
-        round(searchBox, 10)
+        round(searchBox, 12)
         local searchStroke = Page.Stroke(searchBox, 0.55)
-        local searchIcon = new("TextLabel", {Size = UDim2.fromOffset(34, 38), BackgroundTransparency = 1, Text = "🔍", TextSize = 15, Font = Enum.Font.GothamBold, TextColor3 = p0.TextDim, ZIndex = 12}, searchBox)
+        local searchIcon = new("TextLabel", {Size = UDim2.fromOffset(36, 40), BackgroundTransparency = 1, Text = "🔍", TextSize = 15, Font = Enum.Font.GothamBold, TextColor3 = p0.TextDim, ZIndex = 12}, searchBox)
         searchIcon:SetAttribute("ThemeTextRole", "TextDim")
         searchIcon:SetAttribute("IgnoreTextEffect", true)
-        local search = new("TextBox", {Size = UDim2.new(1, -44, 1, 0), Position = UDim2.fromOffset(34, 0), BackgroundTransparency = 1, Text = "", ClearTextOnFocus = false,
+        local search = new("TextBox", {Size = UDim2.new(1, -46, 1, 0), Position = UDim2.fromOffset(36, 0), BackgroundTransparency = 1, Text = "", ClearTextOnFocus = false,
             PlaceholderText = T(ph[1], ph[2]), PlaceholderColor3 = p0.TextDim,
             TextColor3 = p0.Text, TextSize = 13, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 12}, searchBox)
         search:SetAttribute("ThemeTextRole", "Text")
@@ -473,13 +512,164 @@ do
         search.Focused:Connect(function() searchStroke.Color = pal().Accent searchStroke.Transparency = 0.05 end)
         search.FocusLost:Connect(function() searchStroke.Color = pal().Stroke searchStroke.Transparency = 0.55 end)
 
-        -- chips de pestañas (desliza de costado)
-        local chipScroll = new("ScrollingFrame", {Size = UDim2.new(1, 0, 0, 34), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 0, ScrollingDirection = Enum.ScrollingDirection.X,
+        -- chips de pestañas (con ícono y cantidad de opciones; desliza de costado)
+        local chipScroll = new("ScrollingFrame", {Size = UDim2.new(1, 0, 0, 38), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 0, ScrollingDirection = Enum.ScrollingDirection.X,
             AutomaticCanvasSize = Enum.AutomaticSize.X, CanvasSize = UDim2.new(), LayoutOrder = 2, ZIndex = 10}, root)
         new("UIListLayout", {FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, VerticalAlignment = Enum.VerticalAlignment.Center}, chipScroll)
 
         local content = new("Frame", {Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = 3, ZIndex = 10}, root)
         new("UIListLayout", {Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder}, content)
+
+        -- animación continua del inicio (brillo + borde + insignia); quieta si está el modo sin animaciones
+        task.spawn(function()
+            local t = 0
+            while root.Parent do
+                if page.Visible and not still() then
+                    t = t + 1
+                    heroStrokeGrad.Rotation = (heroStrokeGrad.Rotation + 3) % 360
+                    if t % 90 == 1 then
+                        heroShine.Position = UDim2.new(-0.4, 0, 0.5, 0)
+                        tw(heroShine, 1.4, {Position = UDim2.new(1.4, 0, 0.5, 0)}, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+                        badgeScale.Scale = 0.9
+                        tw(badgeScale, 0.6, {Scale = 1}, Enum.EasingStyle.Back)
+                    end
+                end
+                task.wait(1 / 30)
+            end
+        end)
+
+        -- ---------- demos animadas ----------
+        -- item.demo = "toggle" | "slider" | "float" | "fav" | "segments" | "search": un dibujito que se mueve solo y muestra
+        -- cómo se usa. Corre solo mientras la tarjeta está abierta y la guía visible.
+        local function demo(parent, kind, order, isOpen)
+            local p = pal()
+            local box = new("Frame", {Size = UDim2.new(1, 0, 0, 64), BackgroundColor3 = p.Background, BackgroundTransparency = 0.35, BorderSizePixel = 0, ClipsDescendants = true, LayoutOrder = order, ZIndex = 13}, parent)
+            round(box, 10)
+            new("UIStroke", {Color = p.Accent, Transparency = 0.6, Thickness = 1}, box)
+            local caption = plain(box, "", 10, Enum.Font.GothamBold, p.TextDim, {AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -4), Size = UDim2.new(1, -12, 0, 12)})
+            local step
+            if kind == "toggle" then
+                local track = new("Frame", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.42, 0), Size = UDim2.fromOffset(52, 26), BackgroundColor3 = p.AccentOff or p.Secondary, BorderSizePixel = 0, ZIndex = 14}, box)
+                round(track, 999)
+                local knob = new("Frame", {AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 3, 0.5, 0), Size = UDim2.fromOffset(20, 20), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 15}, track)
+                round(knob, 999)
+                local on = false
+                step = function()
+                    on = not on
+                    tw(knob, 0.3, {Position = on and UDim2.new(1, -23, 0.5, 0) or UDim2.new(0, 3, 0.5, 0)}, Enum.EasingStyle.Back)
+                    tw(track, 0.3, {BackgroundColor3 = on and pal().Accent or (pal().AccentOff or pal().Secondary)})
+                    caption.Text = on and T("Encendido: la opción funciona", "On: the option works") or T("Apagado: todo vuelve a la normalidad", "Off: back to normal")
+                    return 1.4
+                end
+            elseif kind == "slider" then
+                local bar = new("Frame", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.38, 0), Size = UDim2.new(0.7, 0, 0, 6), BackgroundColor3 = p.Secondary, BorderSizePixel = 0, ZIndex = 14}, box)
+                round(bar, 999)
+                local fill = new("Frame", {Size = UDim2.fromScale(0.2, 1), BackgroundColor3 = p.Accent, BorderSizePixel = 0, ZIndex = 15}, bar)
+                round(fill, 999)
+                local thumb = new("Frame", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.2, 0.5), Size = UDim2.fromOffset(16, 16), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 16}, bar)
+                round(thumb, 999)
+                local val = plain(box, "1.0", 12, Enum.Font.GothamBlack, p.Text, {AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(0.85, 34, 0.38, 0), Size = UDim2.fromOffset(32, 16)})
+                local up = false
+                step = function()
+                    up = not up
+                    local x = up and 0.85 or 0.2
+                    tw(fill, 0.9, {Size = UDim2.fromScale(x, 1)}, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+                    tw(thumb, 0.9, {Position = UDim2.fromScale(x, 0.5)}, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+                    val.Text = up and "3.5" or "1.0"
+                    caption.Text = up and T("Más a la derecha = más", "Further right = more") or T("Más a la izquierda = menos", "Further left = less")
+                    return 1.5
+                end
+            elseif kind == "float" then
+                local card = new("Frame", {Position = UDim2.fromOffset(10, 10), Size = UDim2.new(0.5, -14, 0, 30), BackgroundColor3 = p.Secondary, BorderSizePixel = 0, ZIndex = 14}, box)
+                round(card, 8)
+                plain(card, T("Opción", "Option"), 11, Enum.Font.GothamBold, p.Text, {Position = UDim2.fromOffset(8, 0), Size = UDim2.new(1, -40, 1, 0), TextXAlignment = Enum.TextXAlignment.Left})
+                local arrow = new("Frame", {AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -5, 0.5, 0), Size = UDim2.fromOffset(22, 22), BackgroundColor3 = p.Accent, BorderSizePixel = 0, ZIndex = 15}, card)
+                round(arrow, 6)
+                plain(arrow, "↗", 12, Enum.Font.GothamBold, getContrastColor(p.Accent), {Size = UDim2.fromScale(1, 1), ZIndex = 16})
+                local pill = new("Frame", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.3, 0, 0, 25), Size = UDim2.fromOffset(84, 24), BackgroundColor3 = p.Accent, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 17}, box)
+                round(pill, 999)
+                local pillText = plain(pill, T("Opción", "Option"), 11, Enum.Font.GothamBlack, getContrastColor(p.Accent), {Size = UDim2.fromScale(1, 1), TextTransparency = 1, ZIndex = 18})
+                local out = false
+                step = function()
+                    out = not out
+                    if out then
+                        tw(arrow, 0.15, {Size = UDim2.fromOffset(18, 18)})
+                        task.delay(0.15, function() tw(arrow, 0.2, {Size = UDim2.fromOffset(22, 22)}, Enum.EasingStyle.Back) end)
+                        pill.Position = UDim2.new(0.3, 0, 0, 25)
+                        tw(pill, 0.7, {Position = UDim2.new(0.78, 0, 0, 25), BackgroundTransparency = 0}, Enum.EasingStyle.Back)
+                        tw(pillText, 0.5, {TextTransparency = 0})
+                        caption.Text = T("↗ la saca como botón flotante", "↗ turns it into a floating button")
+                    else
+                        tw(pill, 0.4, {BackgroundTransparency = 1})
+                        tw(pillText, 0.3, {TextTransparency = 1})
+                        caption.Text = T("Movela a donde quieras y fijala con el candado", "Move it anywhere and lock it")
+                    end
+                    return 1.6
+                end
+            elseif kind == "fav" then
+                local star = plain(box, "☆", 26, Enum.Font.GothamBlack, p.Text, {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.25, 0, 0.4, 0), Size = UDim2.fromOffset(30, 30)})
+                local starScale = new("UIScale", {Scale = 1}, star)
+                local row = new("Frame", {AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(1.1, 0, 0.4, 0), Size = UDim2.new(0.42, 0, 0, 24), BackgroundColor3 = p.Secondary, BorderSizePixel = 0, ZIndex = 14}, box)
+                round(row, 8)
+                plain(row, "★ Favo", 11, Enum.Font.GothamBlack, p.Accent, {Size = UDim2.fromScale(1, 1)})
+                local on = false
+                step = function()
+                    on = not on
+                    star.Text = on and "★" or "☆"
+                    star.TextColor3 = on and Color3.fromRGB(255, 210, 70) or pal().Text
+                    starScale.Scale = 0.6
+                    tw(starScale, 0.45, {Scale = 1}, Enum.EasingStyle.Back)
+                    tw(row, 0.55, {Position = on and UDim2.new(0.5, 0, 0.4, 0) or UDim2.new(1.1, 0, 0.4, 0)}, on and Enum.EasingStyle.Back or Enum.EasingStyle.Quint)
+                    caption.Text = on and T("Aparece en Favo, con sus sliders", "It shows up in Favs, with its sliders") or T("Tocá ★ otra vez para sacarla", "Tap ★ again to remove it")
+                    return 1.6
+                end
+            elseif kind == "segments" then
+                local bar = new("Frame", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.4, 0), Size = UDim2.new(0.86, 0, 0, 26), BackgroundColor3 = p.Secondary, BackgroundTransparency = 0.3, BorderSizePixel = 0, ZIndex = 14}, box)
+                round(bar, 999)
+                local hl = new("Frame", {Position = UDim2.fromScale(0, 0), Size = UDim2.fromScale(1 / 3, 1), BackgroundColor3 = p.Accent, BorderSizePixel = 0, ZIndex = 15}, bar)
+                round(hl, 999)
+                local names = {{"Velocidad", "Speed"}, {"Salto", "Jump"}, {"Aire", "Air"}}
+                for i, n in ipairs(names) do
+                    plain(bar, T(n[1], n[2]), 10, Enum.Font.GothamBold, p.Text, {Position = UDim2.fromScale((i - 1) / 3, 0), Size = UDim2.fromScale(1 / 3, 1), ZIndex = 16})
+                end
+                local i = 0
+                step = function()
+                    i = i % 3 + 1
+                    tw(hl, 0.45, {Position = UDim2.fromScale((i - 1) / 3, 0)}, Enum.EasingStyle.Back)
+                    caption.Text = T("Cada sección muestra solo sus opciones", "Each section shows only its options")
+                    return 1.2
+                end
+            else -- "search"
+                local field = new("Frame", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.4, 0), Size = UDim2.new(0.8, 0, 0, 26), BackgroundColor3 = p.Secondary, BorderSizePixel = 0, ZIndex = 14}, box)
+                round(field, 8)
+                local typed = plain(field, "", 11, Enum.Font.GothamBold, p.Text, {Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -20, 1, 0), TextXAlignment = Enum.TextXAlignment.Left})
+                local word = T("salto", "jump")
+                step = function()
+                    for k = 1, #word do
+                        if not box.Parent then return 0 end
+                        typed.Text = string.sub(word, 1, k) .. "|"
+                        task.wait(0.12)
+                    end
+                    typed.Text = word
+                    caption.Text = T("Escribí y aparecen las opciones que coinciden", "Type and matching options show up")
+                    task.wait(1)
+                    typed.Text = ""
+                    caption.Text = ""
+                    return 0.4
+                end
+            end
+            task.spawn(function()
+                while box.Parent do
+                    if isOpen() and page.Visible and not still() then
+                        local ok, w = pcall(step)
+                        task.wait(ok and tonumber(w) or 1)
+                    else
+                        task.wait(0.3)
+                    end
+                end
+            end)
+            return box
+        end
 
         -- ---------- piezas ----------
         local function tagPill(parent, key, order)
@@ -497,255 +687,13 @@ do
             new("UIStroke", {Color = c, Transparency = 0.5, Thickness = 1}, pill)
         end
 
-        local function optionCard(parent, item, order, tabName)
-            local p = pal()
-            -- outer: fondo + toque; cardF (adentro): el contenido en lista (el botón no puede estar dentro de la lista)
-            local outer = new("Frame", {Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = p.Secondary, BackgroundTransparency = 0.35, BorderSizePixel = 0, LayoutOrder = order, ZIndex = 11}, parent)
-            outer:SetAttribute("ThemeRole", "Secondary")
-            round(outer, 12)
-            local stroke = Page.Stroke(outer, 0.6)
-            local cardF = new("Frame", {Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, ZIndex = 11}, outer)
-            new("UIPadding", {PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10), PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12)}, cardF)
-            new("UIListLayout", {Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder}, cardF)
-
-            local head = new("Frame", {Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = 1, ZIndex = 12}, cardF)
-            txt(head, item.n[1], item.n[2], 14, Enum.Font.GothamBlack, "Text", {Size = UDim2.new(1, -30, 0, 0)})
-            local chev = new("TextLabel", {AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, -2), Size = UDim2.fromOffset(22, 22), BackgroundTransparency = 1, Text = "›", TextSize = 22, Font = Enum.Font.GothamBold, TextColor3 = p.TextDim, ZIndex = 12}, head)
-            chev:SetAttribute("ThemeTextRole", "TextDim")
-            chev:SetAttribute("IgnoreTextEffect", true)
-
-            local tags = item.t or {}
-            if tabName or #tags > 0 then
-                local row = new("Frame", {Size = UDim2.new(1, 0, 0, 18), BackgroundTransparency = 1, LayoutOrder = 2, ZIndex = 12}, cardF)
-                new("UIListLayout", {FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder}, row)
-                if tabName then
-                    local tp = new("TextLabel", {Size = UDim2.fromOffset(0, 18), AutomaticSize = Enum.AutomaticSize.X, BackgroundColor3 = p.Text, BackgroundTransparency = 0.88, Text = tabName, TextSize = 9, Font = Enum.Font.GothamBlack, TextColor3 = p.Text, LayoutOrder = 0, ZIndex = 13}, row)
-                    tp:SetAttribute("IgnoreTextEffect", true)
-                    round(tp, 999)
-                    new("UIPadding", {PaddingLeft = UDim.new(0, 7), PaddingRight = UDim.new(0, 7)}, tp)
-                end
-                for i, key in ipairs(tags) do tagPill(row, key, i) end
-            end
-            txt(cardF, item.s[1], item.s[2], 13, Enum.Font.GothamMedium, "TextDim", {LayoutOrder = 3})
-
-            -- detalle (se abre al tocar)
-            local detail = new("Frame", {Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Visible = false, LayoutOrder = 4, ZIndex = 12}, cardF)
-            new("UIListLayout", {Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder}, detail)
-            local hasDetail = false
-            new("Frame", {Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = p.Stroke, BackgroundTransparency = 0.6, BorderSizePixel = 0, LayoutOrder = 0, ZIndex = 12}, detail)
-            if item.h then
-                hasDetail = true
-                txt(detail, item.h[1], item.h[2], 13, Enum.Font.GothamMedium, "Text", {LayoutOrder = 1})
-            end
-            for i, s in ipairs(item.sl or {}) do
-                hasDetail = true
-                local line = new("Frame", {Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = 1 + i, ZIndex = 12}, detail)
-                local key = new("TextLabel", {Size = UDim2.fromOffset(0, 20), AutomaticSize = Enum.AutomaticSize.X, BackgroundColor3 = p.Accent, BackgroundTransparency = 0, Text = s[1], TextSize = 11, Font = Enum.Font.GothamBold, TextColor3 = getContrastColor(p.Accent), ZIndex = 13}, line)
-                key:SetAttribute("IgnoreTextEffect", true)
-                round(key, 6)
-                new("UIPadding", {PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6)}, key)
-                local desc = txt(line, s[2], s[3], 12, Enum.Font.GothamMedium, "TextDim", {Position = UDim2.fromOffset(0, 23)})
-                desc.Size = UDim2.new(1, 0, 0, 0)
-            end
-
-            local open = false
-            local hit = new("TextButton", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", ZIndex = 20}, outer)
-            hit.Activated:Connect(function()
-                if not hasDetail then return end
-                open = not open
-                detail.Visible = open
-                RealTweenService:Create(chev, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Rotation = open and 90 or 0}):Play()
-                stroke.Color = open and pal().Accent or pal().Stroke
-                stroke.Transparency = open and 0.2 or 0.6
-                outer.BackgroundTransparency = open and 0.2 or 0.35
-            end)
-            if not hasDetail then chev.Visible = false end
-            return outer
-        end
-
-        local function sectionTitle(parent, es, en, order)
-            local f = new("Frame", {Size = UDim2.new(1, 0, 0, 22), BackgroundTransparency = 1, LayoutOrder = order, ZIndex = 11}, parent)
-            local bar = new("Frame", {Size = UDim2.fromOffset(3, 14), Position = UDim2.fromOffset(2, 5), BackgroundColor3 = pal().Accent, BorderSizePixel = 0, ZIndex = 12}, f)
-            bar:SetAttribute("ThemeRole", "Accent")
-            round(bar, 999)
-            txt(f, es, en, 12, Enum.Font.GothamBlack, "Text", {Position = UDim2.fromOffset(12, 3), Size = UDim2.new(1, -12, 0, 18), AutomaticSize = Enum.AutomaticSize.None, TextWrapped = false})
-        end
-
-        local function tabHeader(parent, g, order)
-            local p = pal()
-            local f = new("Frame", {Size = UDim2.new(1, 0, 0, 58), BackgroundColor3 = p.Secondary, BackgroundTransparency = 0.3, BorderSizePixel = 0, LayoutOrder = order, ZIndex = 11}, parent)
-            f:SetAttribute("ThemeRole", "Secondary")
-            round(f, 12)
-            new("UIStroke", {Color = p.Accent, Transparency = 0.35, Thickness = 1.5}, f)
-            local ic = new("ImageLabel", {Size = UDim2.fromOffset(30, 30), Position = UDim2.fromOffset(14, 14), BackgroundTransparency = 1, Image = g.Icon, ImageColor3 = p.Text, ScaleType = Enum.ScaleType.Fit, ZIndex = 12}, f)
-            ic:SetAttribute("ThemeImageRole", "Text")
-            txt(f, string.upper(g.Es), string.upper(g.En), 15, Enum.Font.GothamBlack, "Text", {Position = UDim2.fromOffset(54, 9), Size = UDim2.new(1, -64, 0, 18), AutomaticSize = Enum.AutomaticSize.None, TextWrapped = false})
-            txt(f, g.Sum[1], g.Sum[2], 11, Enum.Font.GothamMedium, "TextDim", {Position = UDim2.fromOffset(54, 29), Size = UDim2.new(1, -64, 0, 22), AutomaticSize = Enum.AutomaticSize.None})
-        end
-
-        -- ---------- render ----------
-        local Current = o.Start or (GUIDE[1] and GUIDE[1].Key)
-        local chips = {}
-        local function clear()
-            for _, c in ipairs(content:GetChildren()) do
-                if c:IsA("GuiObject") then c:Destroy() end
-            end
-        end
-        local function renderTab(key)
-            clear()
-            local order = 0
-            local function nextOrder() order = order + 1 return order end
-            for _, g in ipairs(GUIDE) do
-                if g.Key == key then
-                    tabHeader(content, g, nextOrder())
-                    for _, sec in ipairs(g.Sections) do
-                        sectionTitle(content, sec[1], sec[2], nextOrder())
-                        for _, item in ipairs(sec[3]) do
-                            optionCard(content, item, nextOrder())
-                        end
-                    end
-                end
-            end
-        end
-        local function norm(s)
-            s = string.lower(s or "")
-            return (s:gsub("á", "a"):gsub("é", "e"):gsub("í", "i"):gsub("ó", "o"):gsub("ú", "u"):gsub("ñ", "n"))
-        end
-        local function renderSearch(q)
-            clear()
-            local nq = norm(q)
-            local order, found = 0, 0
-            for _, g in ipairs(GUIDE) do
-                for _, sec in ipairs(g.Sections) do
-                    for _, item in ipairs(sec[3]) do
-                        local hay = norm(item.n[1] .. " " .. item.n[2] .. " " .. item.s[1] .. " " .. item.s[2])
-                        if string.find(hay, nq, 1, true) then
-                            order = order + 1
-                            found = found + 1
-                            optionCard(content, item, order, T(g.Es, g.En))
-                        end
-                    end
-                end
-            end
-            if found == 0 then
-                local es, en = "Sin resultados para \"" .. q .. "\".", "No results for \"" .. q .. "\"."
-                if o.NotFound then es, en = o.NotFound(q) end
-                txt(content, es, en, 12, Enum.Font.GothamMedium, "TextDim", {LayoutOrder = 1, TextXAlignment = Enum.TextXAlignment.Center})
-            end
-        end
-
-        local function paintChips()
-            local p = pal()
-            for key, c in pairs(chips) do
-                local on = key == Current and search.Text == ""
-                c.BackgroundColor3 = on and p.Accent or p.Secondary
-                c.BackgroundTransparency = on and 0 or 0.55
-                c.TextColor3 = on and getContrastColor(p.Accent) or p.Text
-            end
-        end
-        for i, g in ipairs(GUIDE) do
-            local c = new("TextButton", {Size = UDim2.fromOffset(0, 28), AutomaticSize = Enum.AutomaticSize.X, BackgroundColor3 = p0.Secondary, Text = T(g.Es, g.En), TextSize = 12, Font = Enum.Font.GothamBold,
-                TextColor3 = p0.Text, AutoButtonColor = false, LayoutOrder = i, ZIndex = 11}, chipScroll)
-            c:SetAttribute("TextSpanish", g.Es)
-            c:SetAttribute("TextEnglish", g.En)
-            c:SetAttribute("IgnoreTextEffect", true)
-            round(c, 999)
-            new("UIPadding", {PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14)}, c)
-            chips[g.Key] = c
-            c.Activated:Connect(function()
-                Current = g.Key
-                if search.Text ~= "" then search.Text = "" end
-                renderTab(Current)
-                paintChips()
-                page.CanvasPosition = Vector2.new(0, 0)
+        local function popIn(inst, index)
+            if still() or index > 14 then return end
+            local sc = new("UIScale", {Scale = 0.94}, inst)
+            task.delay(index * 0.035, function()
+                local x = tw(sc, 0.35, {Scale = 1}, Enum.EasingStyle.Back)
+                x.Completed:Connect(function() if sc.Parent then sc:Destroy() end end)
             end)
         end
 
-        local searchToken = 0
-        search:GetPropertyChangedSignal("Text"):Connect(function()
-            searchToken = searchToken + 1
-            local token = searchToken
-            task.delay(0.25, function()
-                if token ~= searchToken then return end
-                local q = search.Text:match("^%s*(.-)%s*$")
-                if #q >= 2 then renderSearch(q) else renderTab(Current) end
-                paintChips()
-            end)
-        end)
-
-        renderTab(Current)
-        paintChips()
-        -- si cambia el tema, al volver a la guía se repintan chips y tarjetas
-        page:GetPropertyChangedSignal("Visible"):Connect(function()
-            if page.Visible then
-                if search.Text == "" then renderTab(Current) end
-                paintChips()
-                repaintAll()
-            end
-        end)
-        return {Root = root, Search = search}
-    end
-end
-
--- ===== CHAT GLOBAL (YY_ChatGlobal_v14 integrado) =====
--- Todo el chat v14 (inicio con grupo y privados, mensajes, respuestas, reacciones, stickers, emojis, fijados,
--- editar/borrar, perfil, en línea, escribiendo..., traducción, avisos al costado) dentro de la pestaña Chat.
--- Cambios respecto del v14 suelto: sin ventana 3D (vive en ctx.Host), sin botón cerrar/reabrir, sin el texto
--- "proxy" (en ScreenGui los TextBox funcionan), ZIndex desplazado para quedar dentro de la ventana, contador online
--- y globo de no leídos conectados a la librería, Railway nuevo (yin-chatt) con latido para el contador.
-function YinYang._BuildChatGlobal(ctx)
-    local Players = game:GetService("Players")
-    local RunService = game:GetService("RunService")
-    local UserInputService = game:GetService("UserInputService")
-    local HttpService = game:GetService("HttpService")
-    local TweenService = game:GetService("TweenService")
-    local ContentProvider = game:GetService("ContentProvider")
-    local TextService = game:GetService("TextService")
-    local LocalPlayer = Players.LocalPlayer
-    local CONFIG = {
-        NAME = "YY_ChatGlobal_Lib",
-        TILT_DEG = 10,
-        DISTANCE_PC = 9.15,
-        DISTANCE_MOBILE = 7.55,
-        CANVAS_PC = Vector2.new(860, 593),
-        CANVAS_MOBILE = Vector2.new(600, 711),
-        MAX_MESSAGES = 100,
-        MAX_CHAR = 500,
-        POLL_RATE = 10,
-        FB_POLL_RATE = 3,
-        WATCH_RATE = 4,
-    }
-    local THEME = {
-        BG = Color3.fromRGB(0, 0, 0),
-        PANEL = Color3.fromRGB(18, 18, 18),
-        PANEL2 = Color3.fromRGB(38, 38, 38),
-        ACC = Color3.fromRGB(245, 245, 245),
-        ACC2 = Color3.fromRGB(54, 54, 54),
-        TXT = Color3.fromRGB(245, 245, 245),
-        DIM = Color3.fromRGB(200, 200, 200), -- v15: más legible (antes 168)
-        GOOD = Color3.fromRGB(88, 200, 110),
-        DANGER = Color3.fromRGB(237, 73, 86),
-    }
-    local ZB = 9 -- desplazamiento de ZIndex: el chat va dentro de la ventana (ZIndex 5 a 8) y por debajo de sus popups (1000+)
-    local function mk(className, props, parent)
-        local obj = Instance.new(className)
-        for k, v in pairs(props or {}) do obj[k] = v end
-        if obj:IsA("GuiObject") then obj.ZIndex = obj.ZIndex + ZB end
-        obj.Parent = parent
-        return obj
-    end
-    local function corner(obj, radius)
-        mk("UICorner", {CornerRadius = UDim.new(0, radius or 10)}, obj)
-    end
-    local function stroke(obj, color, thickness, transparency)
-        mk("UIStroke", {
-            Color = color or THEME.ACC,
-            Thickness = thickness or 1,
-            Transparency = transparency or 0,
-        }, obj)
-    end
-    local UI = {}
-    local Chat = {}
-    UI.ICON = {
-        back = "rbxassetid://74796775741491", search = "rbxassetid://83258052038009",
-        bell = "rbxasseti
+       

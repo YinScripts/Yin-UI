@@ -1,4 +1,595 @@
- and repo and branch and path then
+.start
+        local horizontal = math.abs(delta.X)
+        local vertical = math.abs(delta.Y)
+        if not isSeeking and not SpotifyState.BlockSwipe and (spotifySwipe.moved or (horizontal >= spotifySwipe.threshold and horizontal > vertical * 1.15)) then
+            if delta.X < 0 then
+                SpotifyPages:Next()
+            else
+                SpotifyPages:Previous()
+            end
+        end
+
+        spotifySwipe.input = nil
+        spotifySwipe.start = nil
+        spotifySwipe.moved = false
+    end))
+
+    local function getSeekPercent(inputX)
+        local trackPos = ProgressTrack.AbsolutePosition.X
+        local trackWidth = ProgressTrack.AbsoluteSize.X
+        if trackWidth <= 0 then return 0 end
+        return math.clamp((inputX - trackPos) / trackWidth, 0, 1)
+    end
+
+    local function applySeekVisuals(pct)
+        SeekThumb.Position = UDim2.new(pct, 0, 0.5, 0)
+        SeekTooltip.Position = UDim2.new(pct, 0, 0, -8)
+        local total = 0
+        if SpotifyState.CurrentSound and SpotifyState.CurrentSound.TimeLength > 0 then
+            total = SpotifyState.CurrentSound.TimeLength
+        elseif SpotifyState.CurrentTrack then
+            total = durationToSeconds(SpotifyState.CurrentTrack.Duration)
+        end
+        local seekSec = math.floor(pct * math.max(total, 1))
+        SeekTooltipLabel.Text = secondsToClock(seekSec)
+    end
+
+    SeekHitbox.InputBegan:Connect(function(input)
+        if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
+        isSeeking = true
+        seekInput = input
+        SeekThumb.Visible = true
+        SeekTooltip.Visible = true
+        local pct = getSeekPercent(input.Position.X)
+        applySeekVisuals(pct)
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if not isSeeking then return end
+        if input.UserInputType ~= Enum.UserInputType.MouseMovement and input.UserInputType ~= Enum.UserInputType.Touch then return end
+        local pct = getSeekPercent(input.Position.X)
+        applySeekVisuals(pct)
+        ProgressFill.Size = UDim2.new(pct, 0, 1, 0)
+    end)
+
+    UserInputService.InputEnded:Connect(function(input)
+        if not isSeeking then return end
+        if input ~= seekInput then return end
+        isSeeking = false
+        seekInput = nil
+        SeekThumb.Visible = false
+        SeekTooltip.Visible = false
+        local pct = getSeekPercent(input.Position.X)
+        if SpotifyState.CurrentSound then
+            pcall(function()
+                local total = SpotifyState.CurrentSound.TimeLength
+                if total > 0 then
+                    local newPos = pct * total
+                    SpotifyState.CurrentSound.TimePosition = newPos
+                    SpotifyState.CurrentPausedPosition = newPos
+                    if SpotifyState.IsPlaying then
+                        SpotifyState.CurrentSound:Play()
+                    end
+                end
+            end)
+        end
+    end)
+
+    local ProgressTimeLeft = mk("TextLabel", {
+        Parent = NowPlayingCard,
+        Size = UDim2.new(0, 72, 0, 16),
+        Position = UDim2.new(0, 14, 0, 319),
+        BackgroundTransparency = 1,
+        Text = "0:00",
+        Font = Enum.Font.GothamMedium,
+        TextSize = 12,
+        TextColor3 = spotifyDim,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        ZIndex = 20,
+    })
+
+    local ProgressTimeRight = mk("TextLabel", {
+        Parent = NowPlayingCard,
+        Size = UDim2.new(0, 72, 0, 16),
+        Position = UDim2.new(1, -86, 0, 319),
+        BackgroundTransparency = 1,
+        Text = "0:00",
+        Font = Enum.Font.GothamMedium,
+        TextSize = 12,
+        TextColor3 = spotifyDim,
+        TextXAlignment = Enum.TextXAlignment.Right,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        ZIndex = 12,
+    })
+
+    local Controls = mk("Frame", {
+        Parent = NowPlayingCard,
+        Size = UDim2.new(1, -28, 0, 48),
+        Position = UDim2.new(0, 14, 0, 351),
+        BackgroundColor3 = Color3.fromRGB(14, 14, 16),
+        BackgroundTransparency = 0.48,
+        BorderSizePixel = 0,
+        ZIndex = 12,
+    })
+    corner(Controls, 16)
+    stroke(Controls, Color3.fromRGB(105, 105, 110), 1, 0.75)
+    spotifyGlass(Controls, 12)
+
+    local function createIconButton(parent, size, imageId, imageColor, bgColor, rounded)
+        local btn = mk("ImageButton", {
+            Parent = parent,
+            Size = UDim2.new(0, size, 0, size),
+            BackgroundColor3 = bgColor or Color3.fromRGB(0, 0, 0),
+            BackgroundTransparency = bgColor and 0 or 1,
+            Image = asset(imageId),
+            ImageColor3 = imageColor or Color3.new(1, 1, 1),
+            AutoButtonColor = false,
+            ZIndex = 13,
+        })
+        if rounded then
+            corner(btn, rounded)
+        end
+        return btn
+    end
+
+    local RepeatBtn = createIconButton(Controls, 22, 85927537182704, spotifyText)
+    RepeatBtn.AnchorPoint = Vector2.new(0.5, 0.5)
+    RepeatBtn.Position = UDim2.new(0.06, 0, 0.5, 0)
+
+    local LikeBtn = createIconButton(Controls, 24, 116559368303288, spotifyText)
+    LikeBtn.AnchorPoint = Vector2.new(0.5, 0.5)
+    LikeBtn.Position = UDim2.new(0.22, 0, 0.5, 0)
+
+    local PlayPauseBtnOuter = mk("Frame", {
+        Parent = Controls,
+        Size = UDim2.new(0, 44, 0, 44),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.new(0.50, 0, 0.5, 0),
+        BackgroundColor3 = spotifyGreen,
+        BorderSizePixel = 0,
+        ZIndex = 13,
+    })
+    corner(PlayPauseBtnOuter, 999)
+
+    local PlayPauseBtn = mk("ImageButton", {
+        Parent = PlayPauseBtnOuter,
+        Size = UDim2.new(0, 22, 0, 22),
+        Position = UDim2.new(0.5, -11, 0.5, -11),
+        BackgroundTransparency = 1,
+        Image = asset(135609604299893),
+        ImageColor3 = Color3.fromRGB(0, 0, 0),
+        ScaleType = Enum.ScaleType.Fit,
+        AutoButtonColor = false,
+        ZIndex = 14,
+    })
+    PlayPauseBtn.AnchorPoint = Vector2.new(0, 0)
+
+    local PrevBtn = createIconButton(Controls, 24, 124844823753990, spotifyText)
+    PrevBtn.Name = "PreviousTrack"
+    PrevBtn.AnchorPoint = Vector2.new(0.5, 0.5)
+    PrevBtn.Position = UDim2.new(0.37, 0, 0.5, 0)
+    PrevBtn.Rotation = 180
+    PrevBtn:SetAttribute("Tooltip", GetText("Canción anterior", "Previous song"))
+
+    local NextBtn = createIconButton(Controls, 24, 124844823753990, spotifyText)
+    NextBtn.AnchorPoint = Vector2.new(0.5, 0.5)
+    NextBtn.Position = UDim2.new(0.63, 0, 0.5, 0)
+
+    local MoreBtn = createIconButton(Controls, 22, 117978708573781, spotifyText)
+    MoreBtn.AnchorPoint = Vector2.new(0.5, 0.5)
+    MoreBtn.Position = UDim2.new(0.94, 0, 0.5, 0)
+
+    local SongsCard = mk("Frame", {
+        Parent = CatalogPage,
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ZIndex = 11,
+    })
+    corner(SongsCard, 0)
+
+    mk("UIPadding", {
+        Parent = SongsCard,
+        PaddingTop = UDim.new(0, 10),
+        PaddingLeft = UDim.new(0, 12),
+        PaddingRight = UDim.new(0, 12),
+        PaddingBottom = UDim.new(0, 10),
+    })
+
+    local FavoritesHeader = mk("Frame", {
+        Parent = SongsCard,
+        Size = UDim2.new(1, -24, 0, 34),
+        Position = UDim2.new(0, 12, 0, 8),
+        BackgroundTransparency = 1,
+        Visible = false,
+        ZIndex = 20,
+    })
+
+    local FavoritesBackButton = mk("TextButton", {
+        Parent = FavoritesHeader,
+        Size = UDim2.fromOffset(30, 30),
+        Position = UDim2.new(0, 0, 0.5, -15),
+        BackgroundColor3 = Color3.fromRGB(30, 30, 30),
+        BackgroundTransparency = 0,
+        BorderSizePixel = 0,
+        Text = "‹",
+        TextColor3 = Color3.fromRGB(245, 245, 245),
+        Font = Enum.Font.GothamBlack,
+        TextSize = 24,
+        AutoButtonColor = false,
+        ZIndex = 21,
+    })
+    corner(FavoritesBackButton, 999)
+
+    local FavoritesHeaderTitle = mk("TextLabel", {
+        Parent = FavoritesHeader,
+        Size = UDim2.new(1, -104, 1, 0),
+        Position = UDim2.new(0, 42, 0, 0),
+        BackgroundTransparency = 1,
+        Text = "Favoritos",
+        Font = Enum.Font.GothamBold,
+        TextSize = 19,
+        TextColor3 = spotifyText,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextYAlignment = Enum.TextYAlignment.Center,
+        ZIndex = 21,
+    })
+
+    local AddUserSongButton = mk("TextButton", {
+        Parent = FavoritesHeader,
+        Size = UDim2.fromOffset(32, 30),
+        AnchorPoint = Vector2.new(1, 0.5),
+        Position = UDim2.new(1, 0, 0.5, 0),
+        BackgroundColor3 = spotifyGreen,
+        BorderSizePixel = 0,
+        Text = "",
+        TextColor3 = Color3.fromRGB(0, 0, 0),
+        Font = Enum.Font.GothamBlack,
+        TextSize = 22,
+        AutoButtonColor = false,
+        Visible = false,
+        ZIndex = 22,
+    })
+    corner(AddUserSongButton, 9)
+    mk("ImageLabel", {
+        Parent = AddUserSongButton,
+        Size = UDim2.fromOffset(19, 19),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromScale(0.5, 0.5),
+        BackgroundTransparency = 1,
+        Image = asset(113157136350384),
+        ImageColor3 = Color3.fromRGB(0, 0, 0),
+        ScaleType = Enum.ScaleType.Fit,
+        ZIndex = 23,
+    })
+
+    local SongSearchHolder = mk("Frame", {
+        Parent = SongsCard,
+        Size = UDim2.new(1, -24, 0, 30),
+        Position = UDim2.new(0, 12, 0, 50),
+        BackgroundColor3 = Color3.fromRGB(36, 36, 36),
+        BackgroundTransparency = 0.10,
+        BorderSizePixel = 0,
+        ZIndex = 20,
+    })
+    corner(SongSearchHolder, 12)
+    stroke(SongSearchHolder, Color3.fromRGB(75, 75, 82), 1, 0.55)
+
+    spotifyGlass(SongSearchHolder, 20)
+    local SongSearchIcon = mk("ImageButton", {
+        Parent = SongSearchHolder,
+        Size = UDim2.new(0, 18, 0, 18),
+        Position = UDim2.new(0, 10, 0.5, -9),
+        BackgroundTransparency = 1,
+        Image = asset(121018724060431),
+        ImageColor3 = spotifyDim,
+        AutoButtonColor = false,
+        ZIndex = 21,
+    })
+
+    local SongSearchBox = mk("TextBox", {
+        Parent = SongSearchHolder,
+        Size = UDim2.new(1, -40, 1, 0),
+        Position = UDim2.new(0, 32, 0, 0),
+        BackgroundTransparency = 1,
+        Text = "",
+        ClearTextOnFocus = false,
+        PlaceholderText = GetText("Buscar por nombre o artista...", "Search by song or artist..."),
+        PlaceholderColor3 = spotifyDim,
+        TextColor3 = spotifyText,
+        TextSize = 13,
+        Font = Enum.Font.GothamMedium,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 21,
+    })
+
+    SongSearchIcon.Activated:Connect(function()
+        pcall(function()
+            SongSearchBox:CaptureFocus()
+        end)
+    end)
+
+    SongList = mk("ScrollingFrame", {
+        Parent = SongsCard,
+        Size = UDim2.new(1, -24, 1, -92),
+        Position = UDim2.new(0, 12, 0, 86),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        CanvasSize = UDim2.new(0, 0, 0, 0),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        ScrollingDirection = Enum.ScrollingDirection.Y,
+        ScrollingEnabled = true,
+        ScrollBarThickness = 2,
+        ClipsDescendants = true,
+        ZIndex = 19,
+    })
+
+    SongListLayout = mk("UIGridLayout", {
+        Parent = SongList,
+        CellSize = UDim2.fromOffset(180, 210),
+        CellPadding = UDim2.fromOffset(16, 22),
+        FillDirection = Enum.FillDirection.Horizontal,
+        FillDirectionMaxCells = 4,
+        SortOrder = Enum.SortOrder.LayoutOrder,
+        HorizontalAlignment = Enum.HorizontalAlignment.Left,
+        VerticalAlignment = Enum.VerticalAlignment.Top,
+    })
+
+    mk("UIPadding", {
+        Parent = SongList,
+        PaddingTop = UDim.new(0, 4),
+        PaddingBottom = UDim.new(0, 4),
+    })
+
+    SongListLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+        updateSongListCanvas()
+    end)
+
+    local USER_SONGS_FILE = "YinYang_Spotify_MySongs.json"
+    local UserSongForm = mk("Frame", {
+        Parent = SongsCard,
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+        BackgroundTransparency = 0.22,
+        BorderSizePixel = 0,
+        Visible = false,
+        ZIndex = 80,
+    })
+
+    local UserSongPanel = mk("Frame", {
+        Parent = UserSongForm,
+        Size = UDim2.new(1, -28, 0, 356),
+        Position = UDim2.new(0, 14, 0.5, -178),
+        BackgroundColor3 = Color3.fromRGB(20, 20, 23),
+        BorderSizePixel = 0,
+        ZIndex = 81,
+    })
+    corner(UserSongPanel, 18)
+    stroke(UserSongPanel, Color3.fromRGB(93, 205, 151), 1, 0.48)
+    mk("UIGradient", {
+        Parent = UserSongPanel,
+        Rotation = 120,
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, Color3.fromRGB(30, 38, 38)),
+            ColorSequenceKeypoint.new(0.5, Color3.fromRGB(20, 23, 27)),
+            ColorSequenceKeypoint.new(1, Color3.fromRGB(15, 20, 19)),
+        }),
+    })
+
+    local UserSongPanelScale = mk("UIScale", {Parent = UserSongPanel, Scale = 0.96})
+    local UserSongTitleLabel = mk("TextLabel", {
+        Parent = UserSongPanel,
+        Size = UDim2.new(1, -56, 0, 28),
+        Position = UDim2.new(0, 18, 0, 14),
+        BackgroundTransparency = 1,
+        Text = GetText("Agregar canción", "Add a song"),
+        Font = Enum.Font.GothamBlack,
+        TextSize = 18,
+        TextColor3 = spotifyText,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 82,
+    })
+    UserSongTitleLabel:SetAttribute("TextSpanish", "Agregar canción")
+    UserSongTitleLabel:SetAttribute("TextEnglish", "Add a song")
+
+    local UserSongClose = mk("TextButton", {
+        Parent = UserSongPanel,
+        Size = UDim2.fromOffset(30, 30),
+        Position = UDim2.new(1, -42, 0, 12),
+        BackgroundColor3 = Color3.fromRGB(42, 42, 46),
+        BorderSizePixel = 0,
+        Text = "×",
+        Font = Enum.Font.GothamBold,
+        TextSize = 20,
+        TextColor3 = spotifyText,
+        AutoButtonColor = false,
+        ZIndex = 82,
+    })
+    corner(UserSongClose, 9)
+
+    local UserSongHint = mk("TextLabel", {
+        Parent = UserSongPanel,
+        Size = UDim2.new(1, -36, 0, 32),
+        Position = UDim2.new(0, 18, 0, 44),
+        BackgroundTransparency = 1,
+        Text = GetText("Pegá un enlace al archivo; si es de GitHub, lo convertimos automáticamente.", "Paste a file link; GitHub file links are converted automatically."),
+        Font = Enum.Font.GothamMedium,
+        TextSize = 11,
+        TextColor3 = spotifyDim,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextWrapped = true,
+        ZIndex = 82,
+    })
+    UserSongHint:SetAttribute("TextSpanish", "Pegá un enlace al archivo; si es de GitHub, lo convertimos automáticamente.")
+    UserSongHint:SetAttribute("TextEnglish", "Paste a file link; GitHub file links are converted automatically.")
+
+    local function makeUserSongInput(placeholder, y)
+        local holder = mk("Frame", {
+            Parent = UserSongPanel,
+            Size = UDim2.new(1, -36, 0, 38),
+            Position = UDim2.new(0, 18, 0, y),
+            BackgroundColor3 = Color3.fromRGB(34, 34, 38),
+            BorderSizePixel = 0,
+            ZIndex = 82,
+        })
+        corner(holder, 9)
+        local box = mk("TextBox", {
+            Parent = holder,
+            Size = UDim2.new(1, -22, 1, 0),
+            Position = UDim2.new(0, 11, 0, 0),
+            BackgroundTransparency = 1,
+            Text = "",
+            PlaceholderText = placeholder,
+            PlaceholderColor3 = Color3.fromRGB(135, 135, 142),
+            TextColor3 = spotifyText,
+            Font = Enum.Font.GothamMedium,
+            TextSize = 12,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            ClearTextOnFocus = false,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            ZIndex = 83,
+        })
+        return box
+    end
+
+    local UserSongName = makeUserSongInput(GetText("Nombre de la canción", "Song title"), 84)
+    local UserSongArtist = makeUserSongInput(GetText("Artista", "Artist"), 130)
+    local UserSongURL = makeUserSongInput(GetText("Pegá la URL del MP3 o de GitHub", "Paste an MP3 or GitHub URL"), 176)
+    local UserSongCover = makeUserSongInput(GetText("URL de portada (opcional)", "Cover URL (optional)"), 222)
+    UserSongName:SetAttribute("PlaceholderSpanish", "Nombre de la canción")
+    UserSongName:SetAttribute("PlaceholderEnglish", "Song title")
+    UserSongArtist:SetAttribute("PlaceholderSpanish", "Artista")
+    UserSongArtist:SetAttribute("PlaceholderEnglish", "Artist")
+    UserSongURL:SetAttribute("PlaceholderSpanish", "Pegá la URL del MP3 o de GitHub")
+    UserSongURL:SetAttribute("PlaceholderEnglish", "Paste an MP3 or GitHub URL")
+    UserSongCover:SetAttribute("PlaceholderSpanish", "URL de portada (opcional)")
+    UserSongCover:SetAttribute("PlaceholderEnglish", "Cover URL (optional)")
+
+    local UserSongStatus = mk("TextLabel", {
+        Parent = UserSongPanel,
+        Size = UDim2.new(1, -36, 0, 26),
+        Position = UDim2.new(0, 18, 0, 264),
+        BackgroundTransparency = 1,
+        Text = "",
+        Font = Enum.Font.GothamMedium,
+        TextSize = 10,
+        TextColor3 = Color3.fromRGB(255, 125, 125),
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextWrapped = true,
+        ZIndex = 83,
+    })
+
+    local UserSongCancel = mk("TextButton", {
+        Parent = UserSongPanel,
+        Size = UDim2.new(0.42, -5, 0, 34),
+        Position = UDim2.new(0, 18, 1, -48),
+        BackgroundColor3 = Color3.fromRGB(45, 45, 49),
+        BorderSizePixel = 0,
+        Text = GetText("Cancelar", "Cancel"),
+        Font = Enum.Font.GothamBold,
+        TextSize = 12,
+        TextColor3 = spotifyText,
+        AutoButtonColor = false,
+        ZIndex = 83,
+    })
+    corner(UserSongCancel, 10)
+    UserSongCancel:SetAttribute("TextSpanish", "Cancelar")
+    UserSongCancel:SetAttribute("TextEnglish", "Cancel")
+
+    local UserSongSave = mk("TextButton", {
+        Parent = UserSongPanel,
+        Size = UDim2.new(0.58, -5, 0, 34),
+        Position = UDim2.new(0.42, 5, 1, -48),
+        BackgroundColor3 = spotifyGreen,
+        BorderSizePixel = 0,
+        Text = GetText("Guardar canción", "Save song"),
+        Font = Enum.Font.GothamBold,
+        TextSize = 12,
+        TextColor3 = Color3.fromRGB(0, 0, 0),
+        AutoButtonColor = false,
+        ZIndex = 83,
+    })
+    corner(UserSongSave, 10)
+    UserSongSave:SetAttribute("TextSpanish", "Guardar canción")
+    UserSongSave:SetAttribute("TextEnglish", "Save song")
+
+    local function closeUserSongForm()
+        UserSongForm.Visible = false
+        UserSongStatus.Text = ""
+        UserSongPanelScale.Scale = 0.96
+    end
+    UserSongClose.Activated:Connect(closeUserSongForm)
+    UserSongCancel.Activated:Connect(closeUserSongForm)
+    AddUserSongButton.Activated:Connect(function()
+        UserSongName.Text = ""
+        UserSongArtist.Text = ""
+        UserSongURL.Text = ""
+        UserSongCover.Text = ""
+        UserSongStatus.Text = ""
+        UserSongStatus.TextColor3 = spotifyDim
+        UserSongForm.Visible = true
+        UserSongPanelScale.Scale = 0.94
+        TweenService:Create(UserSongPanelScale, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
+        UserSongName:CaptureFocus()
+    end)
+
+    local function loadUserSongs()
+        if type(readfile) ~= "function" then
+            return {}
+        end
+        local ok, songs = pcall(function()
+            local raw = readfile(USER_SONGS_FILE)
+            if type(raw) ~= "string" or raw == "" then
+                return {}
+            end
+            local decoded = HttpService:JSONDecode(raw)
+            if type(decoded) == "table" and type(decoded.Songs) == "table" then
+                return decoded.Songs
+            end
+            return {}
+        end)
+        if ok and type(songs) == "table" then
+            return songs
+        end
+        warn("[YinYang Spotify] No se pudo leer el JSON de Mis canciones.")
+        return {}
+    end
+
+    local function saveUserSongs()
+        if type(writefile) ~= "function" then
+            return false, GetText("Este ejecutor no permite guardar archivos.", "This executor does not support file saving.")
+        end
+        local serializable = {}
+        for _, track in ipairs(SpotifyState.UserSongs) do
+            serializable[#serializable + 1] = {
+                Id = track.Id,
+                Name = track.Name,
+                Artist = track.Artist,
+                Duration = track.Duration,
+                Cover = track.Cover,
+                CoverURL = track.CoverURL,
+                AudioURL = track.AudioURL,
+                CacheName = track.CacheName,
+                CoverCacheName = track.CoverCacheName,
+            }
+        end
+        local ok = pcall(function()
+            writefile(USER_SONGS_FILE, HttpService:JSONEncode({Version = 1, Songs = serializable}))
+        end)
+        return ok, (not ok) and GetText("No se pudo escribir el archivo JSON.", "Could not write the JSON file.") or nil
+    end
+
+    local function normalizeDownloadUrl(value)
+        local url = trim(value)
+        if url == "" then return "" end
+        if url:match("^http://github%.com/") or url:match("^http://raw%.githubusercontent%.com/") then
+            url = url:gsub("^http://", "https://")
+        end
+        -- GitHub's normal file-view URL is not the file itself; convert it to raw content.
+        local owner, repo, branch, path = url:match("^https://github%.com/([^/]+)/([^/]+)/blob/([^/]+)/(.+)$")
+        if owner and repo and branch and path then
             path = path:gsub("%?.*$", ""):gsub("#.*$", "")
             url = "https://raw.githubusercontent.com/" .. owner .. "/" .. repo .. "/" .. branch .. "/" .. path
         else
@@ -533,641 +1124,4 @@
                 local rowData = SpotifyState.RowButtons[index]
                 if rowData and rowData.Row and rowData.Row.Parent then
                     rowData.Row.LayoutOrder = displayOrder
-                    if not rowData.Row.Visible then rowData.Row.Visible = true end
-                else
-                    pcall(createSongRow, track, index, displayOrder)
-                end
-                displayOrder = displayOrder + 1
-            end
-        end
-        updateSongListCanvas()
-        updateSpotifyCanvas()
-        task.defer(function()
-            pcall(updateSongListCanvas)
-            pcall(updateSpotifyCanvas)
-        end)
-    end
-
-    local function updatePlayerFromTrack(track, index, statusText)
-        if not track then
-            return
-        end
-
-        local seed = tostring(track.Id or track.Name or index or "spotify")
-        local hash = 0
-        for i = 1, #seed do
-            hash = (hash * 31 + string.byte(seed, i)) % 360
-        end
-        local fallbackColor = Color3.fromHSV(hash / 360, 0.52, 0.28)
-        local resolvedCover = resolveTrackCoverImage(track)
-        local hasCover = trim(resolvedCover or "") ~= ""
-
-        NowPlayingBackdrop.Image = hasCover and resolvedCover or ""
-        NowPlayingBackdrop.ImageTransparency = hasCover and 0.55 or 1
-        NowPlayingBackdrop.BackgroundColor3 = hasCover and Color3.fromRGB(8, 8, 10) or fallbackColor
-        NowPlayingBackdrop.BackgroundTransparency = hasCover and 0.12 or 0.06
-        NowPlayingShade.BackgroundTransparency = hasCover and 0.52 or 0.30
-        AlbumArt.Image = hasCover and resolvedCover or ""
-        AlbumArt.BackgroundColor3 = hasCover and Color3.fromRGB(0, 0, 0) or fallbackColor
-        AlbumFallback.Visible = not hasCover
-        if Window._SpotifyAmbient then Window._SpotifyAmbient.SetCover(resolvedCover) end
-
-        PlayerSongTitle.Text = track.Name
-        PlayerSongArtist.Text = track.Artist
-        PlayerMeta.Text = statusText or (SpotifyState.IsPlaying and "Reproducción activa" or "Reproducción lista")
-        ProgressTimeRight.Text = track.Duration
-
-        if index and SpotifyState.Catalog[index] then
-            SpotifyState.SelectedIndex = index
-        end
-
-        refreshAllRows()
-        refreshSpotifyFloatingPlayer()
-        if SpotifyState.RefreshMiniPlayer then SpotifyState.RefreshMiniPlayer() end
-    end
-
-    local function destroyCurrentSound()
-        if SpotifyState.SoundProgressConnection then
-            pcall(function()
-                SpotifyState.SoundProgressConnection:Disconnect()
-            end)
-            SpotifyState.SoundProgressConnection = nil
-        end
-
-        if SpotifyState.SoundEndedConnection then
-            pcall(function()
-                SpotifyState.SoundEndedConnection:Disconnect()
-            end)
-            SpotifyState.SoundEndedConnection = nil
-        end
-
-        if SpotifyState.CurrentSound then
-            pcall(function()
-                SpotifyState.CurrentSound:Stop()
-            end)
-            safeDestroy(SpotifyState.CurrentSound)
-            SpotifyState.CurrentSound = nil
-        end
-    end
-
-    local function syncPlaybackUI()
-        if SpotifyState.CurrentSound then
-            PlayPauseBtn.Image = SpotifyState.IsPlaying and asset(74873705394436) or asset(135609604299893)
-        else
-            PlayPauseBtn.Image = asset(135609604299893)
-        end
-
-        RepeatBtn.ImageColor3 = SpotifyState.IsRepeat and spotifyGreen or spotifyText
-        LikeBtn.ImageColor3 = isLiked(SpotifyState.SelectedIndex) and spotifyGreen or spotifyText
-
-        if isLiked(SpotifyState.SelectedIndex) then
-            LikeBtn.Image = asset(116559368303288)
-        else
-            LikeBtn.Image = asset(116559368303288)
-        end
-        refreshSpotifyFloatingPlayer()
-        if SpotifyState.RefreshMiniPlayer then SpotifyState.RefreshMiniPlayer() end
-        if SpotifyState.RefreshBoombox then SpotifyState.RefreshBoombox() end
-        if SpotifyState.OnPlaybackChanged then
-            pcall(SpotifyState.OnPlaybackChanged)
-        end
-    end
-
-    local function updateProgress(track, sound)
-        local total = track and durationToSeconds(track.Duration) or 0
-        if sound and sound.TimeLength and sound.TimeLength > 0 then
-            total = math.max(total, math.floor(sound.TimeLength))
-        end
-        total = math.max(total, 1)
-
-        local current = 0
-        if sound and sound.TimePosition then
-            current = math.floor(sound.TimePosition)
-        end
-
-        ProgressTimeLeft.Text = secondsToClock(current)
-        ProgressTimeRight.Text = (track and track.IsUserSong and sound and sound.TimeLength > 0)
-            and secondsToClock(sound.TimeLength)
-            or (track and track.Duration or secondsToClock(total))
-        ProgressFill.Size = UDim2.new(clamp(current / total, 0, 1), 0, 1, 0)
-        refreshSpotifyFloatingPlayer()
-        if SpotifyState.RefreshMiniPlayer then SpotifyState.RefreshMiniPlayer(current / total) end
-        if SpotifyState.RefreshBoombox then SpotifyState.RefreshBoombox() end
-    end
-
-    local function ensureTrackCached(track)
-        local cacheName = track.CacheName
-        local audioExists = false
-        local audioPath = cacheName
-
-        if isfile then
-            local okFile, resultFile = pcall(function()
-                return isfile(audioPath)
-            end)
-            audioExists = okFile and resultFile == true
-        end
-
-        if not audioExists then
-            if not writefile then
-                return false, "writefile_unavailable"
-            end
-
-            local okDownload, data = pcall(function()
-                return game:HttpGet(track.AudioURL, true)
-            end)
-
-            if not okDownload or type(data) ~= "string" or #data < 10 then
-                return false, "download_failed"
-            end
-
-            local okWrite = pcall(function()
-                writefile(audioPath, data)
-            end)
-
-            if not okWrite then
-                return false, "cache_write_failed"
-            end
-        end
-
-        local customAsset = audioPath
-        if getcustomasset then
-            local okAsset, resultAsset = pcall(function()
-                return getcustomasset(audioPath)
-            end)
-            if okAsset and type(resultAsset) == "string" then
-                customAsset = resultAsset
-            end
-        end
-
-        return true, customAsset
-    end
-
-    local function ensureCoverCached(track)
-        if not track.CoverURL or track.CoverURL == "" then
-            return false, "no_cover_url"
-        end
-
-        local cacheName = track.CoverCacheName
-        if not cacheName or cacheName == "" then
-            return false, "no_cover_cache_name"
-        end
-
-        local coverPath = "YinYang_Cover_" .. cacheName
-        local coverExists = false
-
-        if isfile then
-            local okFile, resultFile = pcall(function()
-                return isfile(coverPath)
-            end)
-            coverExists = okFile and resultFile == true
-        end
-
-        if not coverExists then
-            if not writefile then
-                return false, "writefile_unavailable"
-            end
-
-            local okDownload, data = pcall(function()
-                return game:HttpGet(track.CoverURL, true)
-            end)
-
-            if not okDownload or type(data) ~= "string" or #data < 10 then
-                warn("[YinYang Spotify] Falló la descarga de portada (" .. tostring(track.CoverURL) .. "): " .. tostring(data))
-                return false, "download_failed"
-            end
-
-            local okWrite = pcall(function()
-                writefile(coverPath, data)
-            end)
-
-            if not okWrite then
-                warn("[YinYang Spotify] Falló writefile para la portada: " .. coverPath)
-                return false, "cache_write_failed"
-            end
-        end
-
-        if not getcustomasset then
-            warn("[YinYang Spotify] getcustomasset no está disponible en este ejecutor; no se puede mostrar la portada: " .. coverPath)
-            return false, "getcustomasset_unavailable"
-        end
-
-        local okAsset, resultAsset = pcall(function()
-            return getcustomasset(coverPath)
-        end)
-
-        if not (okAsset and type(resultAsset) == "string") then
-            warn("[YinYang Spotify] getcustomasset falló para la portada (" .. coverPath .. "): " .. tostring(resultAsset))
-            return false, "getcustomasset_failed"
-        end
-
-        return true, resultAsset
-    end
-
-    local CoverAssetResolvedCache = {}
-
-    resolveTrackCoverImage = function(track)
-        if not track then
-            return ""
-        end
-
-        if track.CoverURL and track.CoverURL ~= "" then
-            local cacheKey = (track.CoverCacheName and track.CoverCacheName ~= "") and track.CoverCacheName or track.CoverURL
-            local cached = CoverAssetResolvedCache[cacheKey]
-            if cached then
-                return cached
-            end
-
-            local okCover, coverAssetOrErr = ensureCoverCached(track)
-            if okCover then
-                CoverAssetResolvedCache[cacheKey] = coverAssetOrErr
-                return coverAssetOrErr
-            end
-        end
-
-        return track.Cover or ""
-    end
-
-    local function playTrack(index)
-        local track = SpotifyState.Catalog[index]
-        if not track then
-            return
-        end
-
-        SpotifyState.SelectedIndex = index
-        SpotifyState.CurrentTrack = track
-        SpotifyState.CurrentTrackSeconds = durationToSeconds(track.Duration)
-        SpotifyState.CurrentPausedPosition = 0
-        SpotifyState.IsPlaying = true
-
-        destroyAllSpotifySounds()
-        destroyCurrentSound()
-
-        updatePlayerFromTrack(track, index, "Descargando y reproduciendo...")
-        syncPlaybackUI()
-
-        local okCache, cachedAssetOrErr = ensureTrackCached(track)
-        local soundAsset = okCache and cachedAssetOrErr or track.AudioURL
-
-        local sound = Instance.new("Sound")
-        sound.Name = "YY_Spotify_CurrentSound"
-        sound.SoundId = soundAsset
-        sound.Volume = SpotifyState.PlaybackVolume
-        sound.PlaybackSpeed = SpotifyState.PlaybackSpeed
-        sound.Looped = SpotifyState.IsRepeat
-        sound.Parent = workspace
-
-        SpotifyState.CurrentSound = sound
-
-        SpotifyState.SoundProgressConnection = RunService.Heartbeat:Connect(function()
-            if SpotifyState.CurrentSound == sound then
-                updateProgress(track, sound)
-            end
-        end)
-
-        SpotifyState.SoundEndedConnection = sound.Ended:Connect(function()
-            if SpotifyState.CurrentSound ~= sound then
-                return
-            end
-
-            if SpotifyState.IsRepeat then
-                task.spawn(function()
-                    pcall(function()
-                        sound.TimePosition = 0
-                        sound:Play()
-                        SpotifyState.IsPlaying = true
-                        syncPlaybackUI()
-                    end)
-                end)
-                return
-            end
-
-            local nextIndex = index + 1
-            if nextIndex > #SpotifyState.Catalog then
-                nextIndex = 1
-            end
-            if SpotifyState.FavoriteNeighbor then
-                nextIndex = SpotifyState.FavoriteNeighbor(index, 1) or nextIndex
-            end
-            playTrack(nextIndex)
-        end)
-
-        pcall(function()
-            sound:Play()
-        end)
-
-        SpotifyState.IsPlaying = true
-        updatePlayerFromTrack(track, index, GetText("Reproduciendo", "Playing"))
-        syncPlaybackUI()
-    end
-
-    local function selectTrack(index)
-        local track = SpotifyState.Catalog[index]
-        if not track then
-            return
-        end
-
-        SpotifyState.SelectedIndex = index
-        SpotifyState.CurrentTrack = track
-        SpotifyState.IsPlaying = SpotifyState.CurrentSound ~= nil and SpotifyState.IsPlaying or false
-        updatePlayerFromTrack(track, index, "Seleccionada: " .. track.Name)
-        syncPlaybackUI()
-    end
-
-    local function toggleTrackLike(index)
-        SpotifyState.CurrentLiked[index] = not isLiked(index)
-        saveSpotifyFavorite(index)
-        renderSongRows()
-        syncPlaybackUI()
-    end
-
-    local function bindRowTap(guiObject, callback)
-        if not guiObject then
-            return
-        end
-
-        pcall(function()
-            guiObject.Active = true
-            guiObject.Selectable = false
-        end)
-
-        local lastFire = 0
-        local function fireOnce()
-            local now = os.clock()
-            if now - lastFire < 0.35 then
-                return
-            end
-            lastFire = now
-
-            local ok, err = pcall(callback)
-            if not ok then
-                warn("[YinYang Spotify] Row tap failed: " .. tostring(err))
-            end
-        end
-
-        if guiObject:IsA("GuiButton") then
-            track(guiObject.Activated:Connect(fireOnce))
-            track(guiObject.MouseButton1Click:Connect(fireOnce))
-            track(guiObject.TouchTap:Connect(fireOnce))
-            return
-        end
-
-        local activeInput = nil
-        local startPosition = nil
-        local moved = false
-        local threshold = 14
-
-        track(guiObject.InputBegan:Connect(function(input)
-            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-                activeInput = input
-                startPosition = input.Position
-                moved = false
-            end
-        end))
-
-        track(UserInputService.InputChanged:Connect(function(input)
-            if activeInput and input == activeInput and startPosition then
-                local delta = input.Position - startPosition
-                if delta.Magnitude > threshold then
-                    moved = true
-                end
-            end
-        end))
-
-        track(UserInputService.InputEnded:Connect(function(input)
-            if activeInput and input == activeInput then
-                if not moved then
-                    fireOnce()
-                end
-                activeInput = nil
-                startPosition = nil
-                moved = false
-            end
-        end))
-    end
-
-    local PM = {
-        WIDTH = 284,
-        SPEEDS = {0.5, 0.75, 1, 1.25, 1.5, 2},
-        TIMERS = {0, 5, 15, 30, 60},
-        chips = {},
-        timerChips = {},
-        switches = {},
-    }
-
-    PM.Panel = mk("Frame", {
-        Parent = NowPlayingCard,
-        Size = UDim2.fromOffset(PM.WIDTH, 360),
-        AnchorPoint = Vector2.new(1, 0),
-        Position = UDim2.new(1, -12, 0, 34),
-        BackgroundColor3 = Color3.fromRGB(24, 24, 24),
-        BackgroundTransparency = 0,
-        BorderSizePixel = 0,
-        Visible = false,
-        Active = true,
-        ClipsDescendants = true,
-        ZIndex = 40,
-    })
-    corner(PM.Panel, 14)
-    stroke(PM.Panel, Color3.fromRGB(255, 255, 255), 1, 0.88)
-    PM.Scale = mk("UIScale", {Parent = PM.Panel, Scale = 1})
-
-    PM.Head = mk("Frame", {
-        Parent = PM.Panel,
-        Size = UDim2.new(1, 0, 0, 48),
-        BackgroundTransparency = 1,
-        ZIndex = 41,
-    })
-    mk("TextLabel", {
-        Parent = PM.Head,
-        Size = UDim2.new(1, -60, 1, 0),
-        Position = UDim2.new(0, 16, 0, 0),
-        BackgroundTransparency = 1,
-        Text = "Ajustes de reproducción",
-        TextColor3 = Color3.fromRGB(255, 255, 255),
-        Font = Enum.Font.GothamBlack,
-        TextSize = 15,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        ZIndex = 42,
-    })
-    local SettingsClose = mk("TextButton", {
-        Parent = PM.Head,
-        Size = UDim2.fromOffset(28, 28),
-        AnchorPoint = Vector2.new(1, 0.5),
-        Position = UDim2.new(1, -12, 0.5, 0),
-        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-        BackgroundTransparency = 0.9,
-        Text = "×",
-        TextColor3 = Color3.fromRGB(230, 230, 230),
-        Font = Enum.Font.GothamBold,
-        TextSize = 18,
-        AutoButtonColor = false,
-        ZIndex = 42,
-    })
-    corner(SettingsClose, 999)
-    mk("Frame", {
-        Parent = PM.Panel,
-        Size = UDim2.new(1, 0, 0, 1),
-        Position = UDim2.new(0, 0, 0, 48),
-        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-        BackgroundTransparency = 0.92,
-        BorderSizePixel = 0,
-        ZIndex = 41,
-    })
-
-    PM.Body = mk("ScrollingFrame", {
-        Parent = PM.Panel,
-        Size = UDim2.new(1, 0, 1, -49),
-        Position = UDim2.new(0, 0, 0, 49),
-        BackgroundTransparency = 1,
-        BorderSizePixel = 0,
-        CanvasSize = UDim2.new(0, 0, 0, 0),
-        AutomaticCanvasSize = Enum.AutomaticSize.Y,
-        ScrollingDirection = Enum.ScrollingDirection.Y,
-        ScrollBarThickness = 2,
-        ScrollBarImageColor3 = Color3.fromRGB(120, 120, 120),
-        ZIndex = 41,
-    })
-    PM.BodyLayout = mk("UIListLayout", {
-        Parent = PM.Body,
-        Padding = UDim.new(0, 4),
-        SortOrder = Enum.SortOrder.LayoutOrder,
-    })
-    mk("UIPadding", {
-        Parent = PM.Body,
-        PaddingTop = UDim.new(0, 10),
-        PaddingBottom = UDim.new(0, 14),
-        PaddingLeft = UDim.new(0, 16),
-        PaddingRight = UDim.new(0, 16),
-    })
-
-    PM.section = function(order, height)
-        return mk("Frame", {
-            Parent = PM.Body,
-            Size = UDim2.new(1, 0, 0, height),
-            BackgroundTransparency = 1,
-            LayoutOrder = order,
-            ZIndex = 42,
-        })
-    end
-    PM.label = function(parent, text, y)
-        local english = ({
-            ["Volumen"] = "Volume",
-            ["Velocidad"] = "Speed",
-            ["Temporizador de apagado"] = "Sleep timer",
-        })[text] or text
-        local label = mk("TextLabel", {
-            Parent = parent,
-            Size = UDim2.new(1, -90, 0, 18),
-            Position = UDim2.new(0, 0, 0, y or 0),
-            BackgroundTransparency = 1,
-            Text = GetText(text, english),
-            TextColor3 = Color3.fromRGB(235, 235, 235),
-            Font = Enum.Font.GothamBold,
-            TextSize = 13,
-            TextXAlignment = Enum.TextXAlignment.Left,
-            ZIndex = 43,
-        })
-        label:SetAttribute("TextSpanish", text)
-        label:SetAttribute("TextEnglish", english)
-        return label
-    end
-    PM.valueLabel = function(parent, y)
-        return mk("TextLabel", {
-            Parent = parent,
-            Size = UDim2.fromOffset(90, 18),
-            AnchorPoint = Vector2.new(1, 0),
-            Position = UDim2.new(1, 0, 0, y or 0),
-            BackgroundTransparency = 1,
-            Text = "",
-            TextColor3 = spotifyGreen,
-            Font = Enum.Font.GothamBold,
-            TextSize = 12,
-            TextXAlignment = Enum.TextXAlignment.Right,
-            ZIndex = 43,
-        })
-    end
-    PM.divider = function(order)
-        local holder = PM.section(order, 13)
-        mk("Frame", {
-            Parent = holder,
-            Size = UDim2.new(1, 0, 0, 1),
-            Position = UDim2.new(0, 0, 0.5, 0),
-            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-            BackgroundTransparency = 0.92,
-            BorderSizePixel = 0,
-            ZIndex = 43,
-        })
-    end
-    PM.chip = function(parent, text)
-        local chip = mk("TextButton", {
-            Parent = parent,
-            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-            BackgroundTransparency = 0.92,
-            BorderSizePixel = 0,
-            Text = text,
-            TextColor3 = Color3.fromRGB(235, 235, 235),
-            Font = Enum.Font.GothamBold,
-            TextSize = 11,
-            AutoButtonColor = false,
-            ZIndex = 44,
-        })
-        corner(chip, 999)
-        return chip
-    end
-    PM.paintChip = function(chip, on)
-        chip.BackgroundColor3 = on and spotifyGreen or Color3.fromRGB(255, 255, 255)
-        chip.BackgroundTransparency = on and 0 or 0.92
-        chip.TextColor3 = on and Color3.fromRGB(0, 0, 0) or Color3.fromRGB(235, 235, 235)
-    end
-
-    local function applyPlaybackVolume(value)
-        SpotifyState.PlaybackVolume = clamp(value, 0, 1)
-        if SpotifyState.CurrentSound then pcall(function() SpotifyState.CurrentSound.Volume = SpotifyState.PlaybackVolume end) end
-        refreshSpotifyPlaybackMenu(); refreshSpotifyFloatingPlayer()
-    end
-    local function applyPlaybackSpeed(value)
-        SpotifyState.PlaybackSpeed = clamp(value, 0.50, 2)
-        if SpotifyState.CurrentSound then pcall(function() SpotifyState.CurrentSound.PlaybackSpeed = SpotifyState.PlaybackSpeed end) end
-        refreshSpotifyPlaybackMenu(); refreshSpotifyFloatingPlayer()
-    end
-
-    PM.VolumeBox = PM.section(1, 52)
-    PM.label(PM.VolumeBox, "Volumen", 0)
-    PM.VolumeValue = PM.valueLabel(PM.VolumeBox, 0)
-    PM.VolumeTrack = mk("Frame", {
-        Parent = PM.VolumeBox,
-        Size = UDim2.new(1, -14, 0, 4),
-        Position = UDim2.new(0, 7, 0, 34),
-        BackgroundColor3 = Color3.fromRGB(77, 77, 77),
-        BorderSizePixel = 0,
-        ZIndex = 43,
-    })
-    corner(PM.VolumeTrack, 999)
-    PM.VolumeFill = mk("Frame", {
-        Parent = PM.VolumeTrack,
-        Size = UDim2.new(0.75, 0, 1, 0),
-        BackgroundColor3 = spotifyGreen,
-        BorderSizePixel = 0,
-        ZIndex = 44,
-    })
-    corner(PM.VolumeFill, 999)
-    PM.VolumeKnob = mk("Frame", {
-        Parent = PM.VolumeTrack,
-        Size = UDim2.fromOffset(14, 14),
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.new(0.75, 0, 0.5, 0),
-        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-        BorderSizePixel = 0,
-        ZIndex = 45,
-    })
-    corner(PM.VolumeKnob, 999)
-    PM.VolumeHit = mk("TextButton", {
-        Parent = PM.VolumeBox,
-        Size = UDim2.new(1, 0, 0, 30),
-        Position = UDim2.new(0, 0, 0, 21),
-        BackgroundTransparency = 1,
-        Text = "",
-        AutoButtonColor = false,
-        ZIndex = 46,
-    })
-  
+                    if not rowData.Row.Visible t

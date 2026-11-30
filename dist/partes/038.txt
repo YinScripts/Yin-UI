@@ -1,4 +1,477 @@
-   local side = compact and 58 or 110
+= mk("UIStroke", { Parent = lockBadge, Color = WHITE, Thickness = 1.2 })
+        goldGradient(lbStroke, 45)
+        drawLock(lockBadge, 13, 16)
+        local chip = mk("TextLabel", { Parent = c, Size = UDim2.fromOffset(0, 14), AutomaticSize = Enum.AutomaticSize.X, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 100), BackgroundColor3 = WHITE, Text = "PREMIUM", TextColor3 = Color3.fromRGB(60, 34, 8), TextSize = 8, Font = Enum.Font.GothamBlack, ZIndex = 15 })
+        chip:SetAttribute("IgnoreTextEffect", true)
+        corner(chip, 999)
+        pad(chip, 0, 7, 7, 0)
+        goldGradient(chip, 0)
+        local function paintLock(owned)
+            lockBadge.Visible = not owned
+            chip.Visible = not owned
+            if PR.checking then
+                L(chip, "VERIFICANDO", "CHECKING")
+            else
+                L(chip, "PREMIUM", "PREMIUM")
+            end
+            circle.BackgroundTransparency = owned and 0 or 0.45
+        end
+        table.insert(PR.listeners, paintLock)
+        paintLock(PR.owned)
+        local hit = mk("TextButton", { Parent = c, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", ZIndex = 16 })
+        local sc = mk("UIScale", { Parent = c, Scale = 1 })
+        hit.MouseButton1Click:Connect(function()
+            playSound(Sounds.Click, 0.5)
+            sc.Scale = 0.93
+            TweenService:Create(sc, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+            guardedOpen(nil)
+        end)
+    end
+
+    local function customCard(id, rec, order)
+        local key = CL.Key(id)
+        local icon = IconCatalog.Icons[key]
+        local c = mk("Frame", { Parent = MineGrid, BackgroundColor3 = Theme.Secondary, BackgroundTransparency = 0.4, BorderSizePixel = 0, LayoutOrder = order, ZIndex = 12 })
+        c:SetAttribute("ThemeRole", "Secondary")
+        corner(c, 14)
+        local cStroke = stroke(c, Theme.Stroke, 1, 0.6)
+        local sc = mk("UIScale", { Parent = c, Scale = 1 })
+        local stage = mk("Frame", { Parent = c, Size = UDim2.fromOffset(58, 58), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 8), BackgroundColor3 = Theme.Background, BackgroundTransparency = 0.25, BorderSizePixel = 0, ZIndex = 13 })
+        stage:SetAttribute("ThemeRole", "Background")
+        corner(stage, 999)
+        local ring = stroke(stage, Theme.Stroke, 2, 0.7)
+        composite(stage, icon, 54, 14)
+        local name = mk("TextLabel", { Parent = c, Size = UDim2.new(1, -10, 0, 16), Position = UDim2.fromOffset(5, 68), BackgroundTransparency = 1, Text = rec.Name, TextColor3 = Theme.Text, TextSize = 11, Font = Enum.Font.GothamBold, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 14 })
+        name:SetAttribute("ThemeTextRole", "Text")
+        local badge = mk("TextLabel", { Parent = c, Size = UDim2.fromOffset(20, 20), AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -6, 0, 6), BackgroundColor3 = Theme.Accent, Text = "", Visible = false, ZIndex = 15 })
+        badge:SetAttribute("ThemeRole", "Accent")
+        corner(badge, 999)
+        RowKit.Icon(badge, 103456899356871, 12, 16, "AccentText")
+        local hit = mk("TextButton", { Parent = c, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", ZIndex = 16 })
+        -- acciones: editar / borrar (borrar pide un segundo toque)
+        local edit = mk("TextButton", { Parent = c, Size = UDim2.new(0.5, -9, 0, 20), Position = UDim2.new(0, 6, 1, -26), BackgroundColor3 = Theme.Background, BackgroundTransparency = 0.2, TextColor3 = Theme.Text, TextSize = 9, Font = Enum.Font.GothamBold, ZIndex = 17 })
+        edit:SetAttribute("ThemeRole", "Background")
+        edit:SetAttribute("ThemeTextRole", "Text")
+        L(edit, "Editar", "Edit")
+        corner(edit, 999)
+        local del = mk("TextButton", { Parent = c, Size = UDim2.new(0.5, -9, 0, 20), Position = UDim2.new(0.5, 3, 1, -26), BackgroundColor3 = Theme.Background, BackgroundTransparency = 0.2, TextColor3 = Theme.Text, TextSize = 9, Font = Enum.Font.GothamBold, ZIndex = 17 })
+        del:SetAttribute("ThemeRole", "Background")
+        del:SetAttribute("ThemeTextRole", "Text")
+        L(del, "Borrar", "Delete")
+        corner(del, 999)
+        local entry = { card = c, stroke = cStroke, ring = ring, badge = badge, name = name, key = key, custom = true }
+        LP.cards[#LP.cards + 1] = entry
+        LP.paint(entry, SavedConfig.SelectedLogoIcon == key, false)
+        hit.MouseButton1Click:Connect(function()
+            playSound(Sounds.Click, 0.5)
+            sc.Scale = 0.93
+            TweenService:Create(sc, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+            SavedConfig.SelectedLogoIcon = key
+            SaveConfig()
+            ApplyLogoIcon(key)
+            for _, other in ipairs(LP.cards) do
+                LP.paint(other, other.key == key, true)
+            end
+            LP.setHero(key)
+        end)
+        edit.MouseButton1Click:Connect(function()
+            playSound(Sounds.Click, 0.5)
+            guardedOpen(id)
+        end)
+        local armed = false
+        del.MouseButton1Click:Connect(function()
+            if not armed then
+                armed = true
+                L(del, "¿Seguro?", "Sure?")
+                del.BackgroundColor3 = Color3.fromRGB(200, 60, 70)
+                del.TextColor3 = WHITE
+                task.delay(3, function()
+                    if armed and del.Parent then
+                        armed = false
+                        L(del, "Borrar", "Delete")
+                        del.BackgroundColor3 = Theme.Background
+                        del.TextColor3 = Theme.Text
+                    end
+                end)
+                return
+            end
+            playSound(Sounds.Click, 0.5)
+            CL.Remove(id)
+            if SavedConfig.SelectedLogoIcon == key then
+                SavedConfig.SelectedLogoIcon = "ClassicYinYang"
+                SaveConfig()
+                ApplyLogoIcon("ClassicYinYang")
+                LP.setHero("ClassicYinYang")
+                for _, other in ipairs(LP.cards) do
+                    LP.paint(other, other.key == "ClassicYinYang", true)
+                end
+            end
+            LS.RefreshCards()
+        end)
+    end
+
+    function LS.RefreshCards()
+        for i = #LP.cards, 1, -1 do
+            if LP.cards[i].custom then
+                LP.cards[i].card:Destroy()
+                table.remove(LP.cards, i)
+            end
+        end
+        for i, id in ipairs(CL.Order) do
+            local rec = CL.Logos[id]
+            if rec and IconCatalog.Icons[CL.Key(id)] then
+                customCard(id, rec, i)
+            end
+        end
+        local n = #CL.Order
+        if n == 0 then
+            L(MineSub, "Creá tu propio botón flotante con tus imágenes", "Create your own floating button with your images")
+        else
+            L(MineSub, n .. " de " .. CL.Max .. " · tocá uno para usarlo", n .. " of " .. CL.Max .. " · tap one to use it")
+        end
+    end
+    LS.RefreshCards()
+    LP.studio = LS
+    PR.check()
+    end
+    BuildLogoStudio()
+
+    local firstIcon = nil
+    for i, name in ipairs(IconCatalog.Order or { "ClassicYinYang" }) do
+        local data = IconCatalog.Icons[name]
+        if data then
+            firstIcon = firstIcon or name
+            CreateIconCard(name, data, i)
+        end
+    end
+    LP.setHero(IconCatalog.Icons[SavedConfig.SelectedLogoIcon or ""] and SavedConfig.SelectedLogoIcon or firstIcon)
+    end
+    BuildLogoTab()
+
+    function Window:CreateClassicTab()
+    local TabClassic = Window:CreateTab("Classic", "Classic", "rbxassetid://99086270459218")
+    local ClassicPage = TabClassic.Page
+
+    ClassicPage.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    ClassicPage.CanvasSize = UDim2.new(0, 0, 0, 0)
+    ClassicPage.ScrollBarThickness = 2
+    ClassicPage.ScrollingEnabled = true
+    ClassicPage.BackgroundTransparency = 1
+    ClassicPage:SetAttribute("ThemeRole", "Background")
+
+    local classicScripts = LoadClassicManifest()
+    local CL = {holders = {}}
+
+    CL.hero = mk("Frame", {
+        Parent = ClassicPage,
+        Size = UDim2.new(1, 0, 0, 92),
+        BackgroundColor3 = Theme.Secondary,
+        BackgroundTransparency = 0.35,
+        BorderSizePixel = 0,
+        ZIndex = 9,
+    })
+    CL.hero:SetAttribute("ThemeRole", "Secondary")
+    corner(CL.hero, 16)
+    stroke(CL.hero, Theme.Stroke, 1, 0.55)
+    CL.emblem = mk("Frame", {
+        Parent = CL.hero,
+        Size = UDim2.fromOffset(60, 60),
+        Position = UDim2.new(0, 14, 0.5, -30),
+        BackgroundColor3 = Theme.Accent,
+        BackgroundTransparency = 0.8,
+        BorderSizePixel = 0,
+        ZIndex = 10,
+    })
+    CL.emblem:SetAttribute("ThemeRole", "Accent")
+    corner(CL.emblem, 18)
+    local emblemRing = stroke(CL.emblem, Theme.Accent, 1.5, 0.3)
+    emblemRing:SetAttribute("ThemeRole", "Accent")
+    mk("ImageLabel", {
+        Parent = CL.emblem,
+        Size = UDim2.fromOffset(38, 38),
+        Position = UDim2.new(0.5, -19, 0.5, -19),
+        BackgroundTransparency = 1,
+        Image = "rbxassetid://99086270459218",
+        ScaleType = Enum.ScaleType.Fit,
+        ZIndex = 11,
+    })
+    CL.title = mk("TextLabel", {
+        Parent = CL.hero,
+        Size = UDim2.new(1, -100, 0, 24),
+        Position = UDim2.new(0, 88, 0, 14),
+        BackgroundTransparency = 1,
+        Text = "Classic",
+        TextColor3 = Theme.Text,
+        Font = Enum.Font.GothamBlack,
+        TextSize = 20,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 10,
+    })
+    CL.title:SetAttribute("ThemeTextRole", "Text")
+    CL.sub = mk("TextLabel", {
+        Parent = CL.hero,
+        Size = UDim2.new(1, -100, 0, 14),
+        Position = UDim2.new(0, 88, 0, 38),
+        BackgroundTransparency = 1,
+        Text = GetText("Scripts clásicos de Yin Yang · tocá uno para cargarlo", "Classic Yin Yang scripts · tap one to load it"),
+        TextColor3 = Theme.TextDim,
+        Font = Enum.Font.GothamMedium,
+        TextSize = 10,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        ZIndex = 10,
+    })
+    CL.sub:SetAttribute("ThemeTextRole", "TextDim")
+    CL.sub:SetAttribute("TextSpanish", "Scripts clásicos de Yin Yang · tocá uno para cargarlo")
+    CL.sub:SetAttribute("TextEnglish", "Classic Yin Yang scripts · tap one to load it")
+    CL.chips = mk("Frame", {
+        Parent = CL.hero,
+        Size = UDim2.new(1, -100, 0, 20),
+        Position = UDim2.new(0, 88, 0, 58),
+        BackgroundTransparency = 1,
+        ZIndex = 10,
+    })
+    mk("UIListLayout", {Parent = CL.chips, FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder})
+    function CL.chip(order, role)
+        local c = mk("TextLabel", {
+            Parent = CL.chips,
+            Size = UDim2.new(0, 0, 1, 0),
+            AutomaticSize = Enum.AutomaticSize.X,
+            BackgroundColor3 = Theme[role],
+            BackgroundTransparency = 0.8,
+            Text = "",
+            TextColor3 = Theme[role],
+            Font = Enum.Font.GothamBlack,
+            TextSize = 10,
+            LayoutOrder = order,
+            ZIndex = 11,
+        })
+        c:SetAttribute("ThemeRole", role)
+        c:SetAttribute("ThemeTextRole", role)
+        c:SetAttribute("IgnoreTextEffect", true)
+        corner(c, 999)
+        mk("UIPadding", {Parent = c, PaddingLeft = UDim.new(0, 9), PaddingRight = UDim.new(0, 9)})
+        return c
+    end
+    CL.countChip = CL.chip(1, "Accent")
+    CL.activeChip = CL.chip(2, "ToggleOn")
+
+    CL.searchHolder = mk("Frame", {
+        Parent = ClassicPage,
+        Size = UDim2.new(1, 0, 0, 34),
+        BackgroundColor3 = Theme.Secondary,
+        BackgroundTransparency = 0.4,
+        BorderSizePixel = 0,
+        ZIndex = 9,
+    })
+    CL.searchHolder:SetAttribute("ThemeRole", "Secondary")
+    corner(CL.searchHolder, 12)
+    local searchStroke = stroke(CL.searchHolder, Theme.Stroke, 1, 0.6)
+    RowKit.IconAt(CL.searchHolder, 100388562921803, 16, UDim2.new(0, 10, 0.5, -8), 10, "TextDim")
+    CL.search = mk("TextBox", {
+        Parent = CL.searchHolder,
+        Size = UDim2.new(1, -40, 1, 0),
+        Position = UDim2.new(0, 32, 0, 0),
+        BackgroundTransparency = 1,
+        Text = "",
+        PlaceholderText = GetText("Buscar script...", "Search script..."),
+        PlaceholderColor3 = Theme.TextDim,
+        TextColor3 = Theme.Text,
+        Font = Enum.Font.GothamMedium,
+        TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ClearTextOnFocus = false,
+        ZIndex = 10,
+    })
+    CL.search:SetAttribute("ThemeTextRole", "Text")
+    CL.search:SetAttribute("PlaceholderSpanish", "Buscar script...")
+    CL.search:SetAttribute("PlaceholderEnglish", "Search script...")
+    CL.search.Focused:Connect(function()
+        searchStroke.Color = Theme.Accent
+        searchStroke.Transparency = 0.1
+    end)
+    CL.search.FocusLost:Connect(function()
+        searchStroke.Color = Theme.Stroke
+        searchStroke.Transparency = 0.6
+    end)
+
+    CL.empty = mk("TextLabel", {
+        Parent = ClassicPage,
+        Size = UDim2.new(1, 0, 0, 60),
+        BackgroundTransparency = 1,
+        Text = "",
+        TextColor3 = Theme.TextDim,
+        Font = Enum.Font.GothamMedium,
+        TextSize = 12,
+        TextWrapped = true,
+        Visible = false,
+        ZIndex = 9,
+    })
+    CL.empty:SetAttribute("ThemeTextRole", "TextDim")
+
+    function CL.refresh()
+        local active = 0
+        for _, h in ipairs(CL.holders) do
+            local st = h.holder:GetAttribute("ScriptState")
+            if st == "active" or st == "loading" then active = active + 1 end
+        end
+        CL.countChip.Text = GetText(#CL.holders .. " scripts", #CL.holders .. " scripts")
+        CL.activeChip.Text = GetText(active .. " activos", active .. " active")
+    end
+
+    function CL.filter()
+        local q = string.lower(CL.search.Text or "")
+        local shown = 0
+        for _, h in ipairs(CL.holders) do
+            local match = q == "" or string.find(h.es, q, 1, true) ~= nil or string.find(h.en, q, 1, true) ~= nil
+            h.holder.Visible = match
+            if match then shown = shown + 1 end
+        end
+        if #CL.holders == 0 then
+            CL.empty.Text = GetText("No se pudo cargar la lista de scripts.", "Could not load the script list.")
+            CL.empty.Visible = true
+        elseif shown == 0 then
+            CL.empty.Text = GetText("Ningún script coincide con la búsqueda.", "No script matches your search.")
+            CL.empty.Visible = true
+        else
+            CL.empty.Visible = false
+        end
+    end
+    CL.search:GetPropertyChangedSignal("Text"):Connect(CL.filter)
+
+    for _, entry in ipairs(classicScripts) do
+        if type(entry) == "table" and entry.es and entry.en and entry.file and entry.key then
+            local holder = TabClassic:CreateScriptToggle(
+                tostring(entry.es),
+                tostring(entry.en),
+                entry.url and tostring(entry.url) or CLASSIC_SCRIPT_URL,
+                tostring(entry.key)
+            )
+            if holder then
+                table.insert(CL.holders, {holder = holder, es = string.lower(tostring(entry.es)), en = string.lower(tostring(entry.en))})
+                holder:GetAttributeChangedSignal("ScriptState"):Connect(CL.refresh)
+            end
+        else
+            warn("[YinYang Classic] Entrada de manifest inválida; se omite")
+        end
+    end
+    CL.refresh()
+    CL.filter()
+    end
+    Window:CreateClassicTab()
+
+    function Window:CreateSpotifyTab()
+    local STab = Window:CreateTab("Spotify", "Spotify", "rbxassetid://97213700655604")
+    local SPage = STab.Page
+
+    SPage.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+    SPage.BackgroundTransparency = 1
+    SPage.AutomaticCanvasSize = Enum.AutomaticSize.None
+    SPage.CanvasSize = UDim2.new(0, 0, 0, 0)
+    SPage.ScrollBarThickness = 0
+    SPage.ScrollingEnabled = false
+
+    -- Capa estática de brillo ahumado; si falla la descarga, conserva el panel normal.
+    local function spotifyGlass(parent, z)
+        local overlay = mk("ImageLabel", {Parent = parent, Name = "SpotifyGlass", Size = UDim2.fromScale(1, 1),
+            BackgroundTransparency = 1, Image = "", ImageTransparency = 0.76,
+            ScaleType = Enum.ScaleType.Stretch, Active = false, ZIndex = z})
+        corner(overlay, 10)
+        YinIcons.get("spotify-glass", function(image) if overlay.Parent then overlay.Image = image end end)
+    end
+
+    -- Fondo continuo y geometría temporal mientras Spotify está seleccionado.
+    do
+        local A = {Active = false, Cover = "", Saved = {}}
+        Window._SpotifyAmbient = A
+        A.Frame = mk("Frame", {
+            Name = "SpotifyAmbient", Parent = Main, Size = UDim2.fromScale(1, 1),
+            BackgroundColor3 = Color3.fromRGB(12, 12, 14), BorderSizePixel = 0,
+            Visible = false, ClipsDescendants = true, ZIndex = 5,
+        })
+        corner(A.Frame, 10)
+        A.Image = mk("ImageLabel", {
+            Parent = A.Frame, Size = UDim2.new(1, 0, 1.80, 0), Position = UDim2.new(0, 0, -0.69, 0), BackgroundTransparency = 1,
+            Image = "", ScaleType = Enum.ScaleType.Crop, ImageTransparency = 0.12, ZIndex = 5,
+        })
+        local shade = mk("Frame", {
+            Parent = A.Frame, Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(8, 8, 10),
+            BackgroundTransparency = 0.45, BorderSizePixel = 0, ZIndex = 5,
+        })
+        mk("UIGradient", {Parent = shade, Rotation = 90,
+            Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.15), NumberSequenceKeypoint.new(1, 0)})})
+
+        function A.SetCover(cover)
+            A.Cover = type(cover) == "string" and cover or ""
+            A.Image.Image = A.Cover
+            A.Image.Visible = A.Cover ~= ""
+        end
+        function A.Layout()
+            if not A.Active then return end
+            local compact = Window.CompactNavigation == true
+            TabListArt.Visible = false
+            CatImage.Visible = false
+            local rail = Body:FindFirstChild("CompactTabRail")
+            if rail then rail.BackgroundTransparency = 1 end
+            local side = compact and 58 or 110
+            ContentArea.Position = UDim2.new(0, side, 0, -56)
+            ContentArea.Size = UDim2.new(1, -side, 1, 56)
+            if A.LayoutCatalog then A.LayoutCatalog(compact) end
+            if A.LayoutPlayer then A.LayoutPlayer(compact) end
+            if A.LayoutFavorites then A.LayoutFavorites(compact) end
+        end
+        function A.enter()
+            if A.Active then return end
+            A.Active = true
+            A.Saved = {visible = {}, tabTransparency = TabList.BackgroundTransparency,
+                topTransparency = TopBar.BackgroundTransparency, titleSize = TitleLabel.Size,
+                contentPosition = ContentArea.Position, contentSize = ContentArea.Size,
+                titleStroke = TitleLabel.TextStrokeTransparency, badgeStroke = DaraHubLabel.TextStrokeTransparency,
+                titleStrokeColor = TitleLabel.TextStrokeColor3, badgeStrokeColor = DaraHubLabel.TextStrokeColor3,
+                titleZ = TitleLabel.ZIndex, badgeZ = DaraHubLabel.ZIndex, badgeFrameZ = DaraHubLabel.Parent.ZIndex}
+            for _, obj in ipairs({BannerFrame, BoomboxPill, WindowControls, TopBarCounter,
+                TitleDivider, TopBarArt, TabListArt, CatImage, BackgroundArt, Main:FindFirstChild("RotatingSubText")}) do
+                if obj then A.Saved.visible[obj] = obj.Visible; obj.Visible = false end
+            end
+            A.Frame.Visible = true
+            A.SetCover(A.Cover)
+            TopBar.BackgroundTransparency = 1
+            TabList.BackgroundTransparency = 1
+            TitleLabel.Size = UDim2.fromOffset(106, 26)
+            TitleLabel.ZIndex = 60
+            DaraHubLabel.Parent.ZIndex = 60
+            DaraHubLabel.ZIndex = 61
+            TitleLabel.TextStrokeColor3 = Color3.new(0, 0, 0)
+            TitleLabel.TextStrokeTransparency = 0.15
+            DaraHubLabel.TextStrokeColor3 = Color3.new(0, 0, 0)
+            DaraHubLabel.TextStrokeTransparency = 0.15
+            for _, tab in ipairs(Window.Tabs or {}) do
+                if tab.Button then tab.Button.BackgroundTransparency = tab.Page and tab.Page.Visible and 0.35 or 1 end
+            end
+            A.Layout()
+            if Window._RefreshCompactNavigation then Window._RefreshCompactNavigation() end
+        end
+        function A.leave()
+            if not A.Active then return end
+            A.Active = false
+            A.Frame.Visible = false
+            for obj, visible in pairs(A.Saved.visible or {}) do if obj.Parent then obj.Visible = visible end end
+            TopBar.BackgroundTransparency = A.Saved.topTransparency
+            TitleLabel.Size = A.Saved.titleSize
+            TitleLabel.ZIndex = A.Saved.titleZ
+            DaraHubLabel.Parent.ZIndex = A.Saved.badgeFrameZ
+            DaraHubLabel.ZIndex = A.Saved.badgeZ
+            TitleLabel.TextStrokeTransparency = A.Saved.titleStroke
+            DaraHubLabel.TextStrokeTransparency = A.Saved.badgeStroke
+            TitleLabel.TextStrokeColor3 = A.Saved.titleStrokeColor
+            DaraHubLabel.TextStrokeColor3 = A.Saved.badgeStrokeColor
+            TabList.BackgroundTransparency = Theme.TransparentTabs and 1 or 0
+            local compact = Window.CompactNavigation == true
+            TabListArt.Visible = not compact
+            CatImage.Visible = (not compact) and Theme.ThemeName == "Dark"
+            local rail = Body:FindFirstChild("CompactTabRail")
+            if rail then rail.BackgroundTransparency = 1 end
+            local side = compact and 58 or 110
             ContentArea.Position = UDim2.new(0, side, 0, 0)
             ContentArea.Size = UDim2.new(1, -side, 1, 0)
             for _, tab in ipairs(Window.Tabs or {}) do
@@ -684,595 +1157,4 @@
             return
         end
 
-        local delta = input.Position - spotifySwipe.start
-        local horizontal = math.abs(delta.X)
-        local vertical = math.abs(delta.Y)
-        if not isSeeking and not SpotifyState.BlockSwipe and (spotifySwipe.moved or (horizontal >= spotifySwipe.threshold and horizontal > vertical * 1.15)) then
-            if delta.X < 0 then
-                SpotifyPages:Next()
-            else
-                SpotifyPages:Previous()
-            end
-        end
-
-        spotifySwipe.input = nil
-        spotifySwipe.start = nil
-        spotifySwipe.moved = false
-    end))
-
-    local function getSeekPercent(inputX)
-        local trackPos = ProgressTrack.AbsolutePosition.X
-        local trackWidth = ProgressTrack.AbsoluteSize.X
-        if trackWidth <= 0 then return 0 end
-        return math.clamp((inputX - trackPos) / trackWidth, 0, 1)
-    end
-
-    local function applySeekVisuals(pct)
-        SeekThumb.Position = UDim2.new(pct, 0, 0.5, 0)
-        SeekTooltip.Position = UDim2.new(pct, 0, 0, -8)
-        local total = 0
-        if SpotifyState.CurrentSound and SpotifyState.CurrentSound.TimeLength > 0 then
-            total = SpotifyState.CurrentSound.TimeLength
-        elseif SpotifyState.CurrentTrack then
-            total = durationToSeconds(SpotifyState.CurrentTrack.Duration)
-        end
-        local seekSec = math.floor(pct * math.max(total, 1))
-        SeekTooltipLabel.Text = secondsToClock(seekSec)
-    end
-
-    SeekHitbox.InputBegan:Connect(function(input)
-        if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
-        isSeeking = true
-        seekInput = input
-        SeekThumb.Visible = true
-        SeekTooltip.Visible = true
-        local pct = getSeekPercent(input.Position.X)
-        applySeekVisuals(pct)
-    end)
-
-    UserInputService.InputChanged:Connect(function(input)
-        if not isSeeking then return end
-        if input.UserInputType ~= Enum.UserInputType.MouseMovement and input.UserInputType ~= Enum.UserInputType.Touch then return end
-        local pct = getSeekPercent(input.Position.X)
-        applySeekVisuals(pct)
-        ProgressFill.Size = UDim2.new(pct, 0, 1, 0)
-    end)
-
-    UserInputService.InputEnded:Connect(function(input)
-        if not isSeeking then return end
-        if input ~= seekInput then return end
-        isSeeking = false
-        seekInput = nil
-        SeekThumb.Visible = false
-        SeekTooltip.Visible = false
-        local pct = getSeekPercent(input.Position.X)
-        if SpotifyState.CurrentSound then
-            pcall(function()
-                local total = SpotifyState.CurrentSound.TimeLength
-                if total > 0 then
-                    local newPos = pct * total
-                    SpotifyState.CurrentSound.TimePosition = newPos
-                    SpotifyState.CurrentPausedPosition = newPos
-                    if SpotifyState.IsPlaying then
-                        SpotifyState.CurrentSound:Play()
-                    end
-                end
-            end)
-        end
-    end)
-
-    local ProgressTimeLeft = mk("TextLabel", {
-        Parent = NowPlayingCard,
-        Size = UDim2.new(0, 72, 0, 16),
-        Position = UDim2.new(0, 14, 0, 319),
-        BackgroundTransparency = 1,
-        Text = "0:00",
-        Font = Enum.Font.GothamMedium,
-        TextSize = 12,
-        TextColor3 = spotifyDim,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        TextTruncate = Enum.TextTruncate.AtEnd,
-        ZIndex = 20,
-    })
-
-    local ProgressTimeRight = mk("TextLabel", {
-        Parent = NowPlayingCard,
-        Size = UDim2.new(0, 72, 0, 16),
-        Position = UDim2.new(1, -86, 0, 319),
-        BackgroundTransparency = 1,
-        Text = "0:00",
-        Font = Enum.Font.GothamMedium,
-        TextSize = 12,
-        TextColor3 = spotifyDim,
-        TextXAlignment = Enum.TextXAlignment.Right,
-        TextTruncate = Enum.TextTruncate.AtEnd,
-        ZIndex = 12,
-    })
-
-    local Controls = mk("Frame", {
-        Parent = NowPlayingCard,
-        Size = UDim2.new(1, -28, 0, 48),
-        Position = UDim2.new(0, 14, 0, 351),
-        BackgroundColor3 = Color3.fromRGB(14, 14, 16),
-        BackgroundTransparency = 0.48,
-        BorderSizePixel = 0,
-        ZIndex = 12,
-    })
-    corner(Controls, 16)
-    stroke(Controls, Color3.fromRGB(105, 105, 110), 1, 0.75)
-    spotifyGlass(Controls, 12)
-
-    local function createIconButton(parent, size, imageId, imageColor, bgColor, rounded)
-        local btn = mk("ImageButton", {
-            Parent = parent,
-            Size = UDim2.new(0, size, 0, size),
-            BackgroundColor3 = bgColor or Color3.fromRGB(0, 0, 0),
-            BackgroundTransparency = bgColor and 0 or 1,
-            Image = asset(imageId),
-            ImageColor3 = imageColor or Color3.new(1, 1, 1),
-            AutoButtonColor = false,
-            ZIndex = 13,
-        })
-        if rounded then
-            corner(btn, rounded)
-        end
-        return btn
-    end
-
-    local RepeatBtn = createIconButton(Controls, 22, 85927537182704, spotifyText)
-    RepeatBtn.AnchorPoint = Vector2.new(0.5, 0.5)
-    RepeatBtn.Position = UDim2.new(0.06, 0, 0.5, 0)
-
-    local LikeBtn = createIconButton(Controls, 24, 116559368303288, spotifyText)
-    LikeBtn.AnchorPoint = Vector2.new(0.5, 0.5)
-    LikeBtn.Position = UDim2.new(0.22, 0, 0.5, 0)
-
-    local PlayPauseBtnOuter = mk("Frame", {
-        Parent = Controls,
-        Size = UDim2.new(0, 44, 0, 44),
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.new(0.50, 0, 0.5, 0),
-        BackgroundColor3 = spotifyGreen,
-        BorderSizePixel = 0,
-        ZIndex = 13,
-    })
-    corner(PlayPauseBtnOuter, 999)
-
-    local PlayPauseBtn = mk("ImageButton", {
-        Parent = PlayPauseBtnOuter,
-        Size = UDim2.new(0, 22, 0, 22),
-        Position = UDim2.new(0.5, -11, 0.5, -11),
-        BackgroundTransparency = 1,
-        Image = asset(135609604299893),
-        ImageColor3 = Color3.fromRGB(0, 0, 0),
-        ScaleType = Enum.ScaleType.Fit,
-        AutoButtonColor = false,
-        ZIndex = 14,
-    })
-    PlayPauseBtn.AnchorPoint = Vector2.new(0, 0)
-
-    local PrevBtn = createIconButton(Controls, 24, 124844823753990, spotifyText)
-    PrevBtn.Name = "PreviousTrack"
-    PrevBtn.AnchorPoint = Vector2.new(0.5, 0.5)
-    PrevBtn.Position = UDim2.new(0.37, 0, 0.5, 0)
-    PrevBtn.Rotation = 180
-    PrevBtn:SetAttribute("Tooltip", GetText("Canción anterior", "Previous song"))
-
-    local NextBtn = createIconButton(Controls, 24, 124844823753990, spotifyText)
-    NextBtn.AnchorPoint = Vector2.new(0.5, 0.5)
-    NextBtn.Position = UDim2.new(0.63, 0, 0.5, 0)
-
-    local MoreBtn = createIconButton(Controls, 22, 117978708573781, spotifyText)
-    MoreBtn.AnchorPoint = Vector2.new(0.5, 0.5)
-    MoreBtn.Position = UDim2.new(0.94, 0, 0.5, 0)
-
-    local SongsCard = mk("Frame", {
-        Parent = CatalogPage,
-        Size = UDim2.new(1, 0, 1, 0),
-        BackgroundColor3 = Color3.fromRGB(0, 0, 0),
-        BackgroundTransparency = 1,
-        BorderSizePixel = 0,
-        ZIndex = 11,
-    })
-    corner(SongsCard, 0)
-
-    mk("UIPadding", {
-        Parent = SongsCard,
-        PaddingTop = UDim.new(0, 10),
-        PaddingLeft = UDim.new(0, 12),
-        PaddingRight = UDim.new(0, 12),
-        PaddingBottom = UDim.new(0, 10),
-    })
-
-    local FavoritesHeader = mk("Frame", {
-        Parent = SongsCard,
-        Size = UDim2.new(1, -24, 0, 34),
-        Position = UDim2.new(0, 12, 0, 8),
-        BackgroundTransparency = 1,
-        Visible = false,
-        ZIndex = 20,
-    })
-
-    local FavoritesBackButton = mk("TextButton", {
-        Parent = FavoritesHeader,
-        Size = UDim2.fromOffset(30, 30),
-        Position = UDim2.new(0, 0, 0.5, -15),
-        BackgroundColor3 = Color3.fromRGB(30, 30, 30),
-        BackgroundTransparency = 0,
-        BorderSizePixel = 0,
-        Text = "‹",
-        TextColor3 = Color3.fromRGB(245, 245, 245),
-        Font = Enum.Font.GothamBlack,
-        TextSize = 24,
-        AutoButtonColor = false,
-        ZIndex = 21,
-    })
-    corner(FavoritesBackButton, 999)
-
-    local FavoritesHeaderTitle = mk("TextLabel", {
-        Parent = FavoritesHeader,
-        Size = UDim2.new(1, -104, 1, 0),
-        Position = UDim2.new(0, 42, 0, 0),
-        BackgroundTransparency = 1,
-        Text = "Favoritos",
-        Font = Enum.Font.GothamBold,
-        TextSize = 19,
-        TextColor3 = spotifyText,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        TextYAlignment = Enum.TextYAlignment.Center,
-        ZIndex = 21,
-    })
-
-    local AddUserSongButton = mk("TextButton", {
-        Parent = FavoritesHeader,
-        Size = UDim2.fromOffset(32, 30),
-        AnchorPoint = Vector2.new(1, 0.5),
-        Position = UDim2.new(1, 0, 0.5, 0),
-        BackgroundColor3 = spotifyGreen,
-        BorderSizePixel = 0,
-        Text = "",
-        TextColor3 = Color3.fromRGB(0, 0, 0),
-        Font = Enum.Font.GothamBlack,
-        TextSize = 22,
-        AutoButtonColor = false,
-        Visible = false,
-        ZIndex = 22,
-    })
-    corner(AddUserSongButton, 9)
-    mk("ImageLabel", {
-        Parent = AddUserSongButton,
-        Size = UDim2.fromOffset(19, 19),
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.fromScale(0.5, 0.5),
-        BackgroundTransparency = 1,
-        Image = asset(113157136350384),
-        ImageColor3 = Color3.fromRGB(0, 0, 0),
-        ScaleType = Enum.ScaleType.Fit,
-        ZIndex = 23,
-    })
-
-    local SongSearchHolder = mk("Frame", {
-        Parent = SongsCard,
-        Size = UDim2.new(1, -24, 0, 30),
-        Position = UDim2.new(0, 12, 0, 50),
-        BackgroundColor3 = Color3.fromRGB(36, 36, 36),
-        BackgroundTransparency = 0.10,
-        BorderSizePixel = 0,
-        ZIndex = 20,
-    })
-    corner(SongSearchHolder, 12)
-    stroke(SongSearchHolder, Color3.fromRGB(75, 75, 82), 1, 0.55)
-
-    spotifyGlass(SongSearchHolder, 20)
-    local SongSearchIcon = mk("ImageButton", {
-        Parent = SongSearchHolder,
-        Size = UDim2.new(0, 18, 0, 18),
-        Position = UDim2.new(0, 10, 0.5, -9),
-        BackgroundTransparency = 1,
-        Image = asset(121018724060431),
-        ImageColor3 = spotifyDim,
-        AutoButtonColor = false,
-        ZIndex = 21,
-    })
-
-    local SongSearchBox = mk("TextBox", {
-        Parent = SongSearchHolder,
-        Size = UDim2.new(1, -40, 1, 0),
-        Position = UDim2.new(0, 32, 0, 0),
-        BackgroundTransparency = 1,
-        Text = "",
-        ClearTextOnFocus = false,
-        PlaceholderText = GetText("Buscar por nombre o artista...", "Search by song or artist..."),
-        PlaceholderColor3 = spotifyDim,
-        TextColor3 = spotifyText,
-        TextSize = 13,
-        Font = Enum.Font.GothamMedium,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        ZIndex = 21,
-    })
-
-    SongSearchIcon.Activated:Connect(function()
-        pcall(function()
-            SongSearchBox:CaptureFocus()
-        end)
-    end)
-
-    SongList = mk("ScrollingFrame", {
-        Parent = SongsCard,
-        Size = UDim2.new(1, -24, 1, -92),
-        Position = UDim2.new(0, 12, 0, 86),
-        BackgroundTransparency = 1,
-        BorderSizePixel = 0,
-        CanvasSize = UDim2.new(0, 0, 0, 0),
-        AutomaticCanvasSize = Enum.AutomaticSize.Y,
-        ScrollingDirection = Enum.ScrollingDirection.Y,
-        ScrollingEnabled = true,
-        ScrollBarThickness = 2,
-        ClipsDescendants = true,
-        ZIndex = 19,
-    })
-
-    SongListLayout = mk("UIGridLayout", {
-        Parent = SongList,
-        CellSize = UDim2.fromOffset(180, 210),
-        CellPadding = UDim2.fromOffset(16, 22),
-        FillDirection = Enum.FillDirection.Horizontal,
-        FillDirectionMaxCells = 4,
-        SortOrder = Enum.SortOrder.LayoutOrder,
-        HorizontalAlignment = Enum.HorizontalAlignment.Left,
-        VerticalAlignment = Enum.VerticalAlignment.Top,
-    })
-
-    mk("UIPadding", {
-        Parent = SongList,
-        PaddingTop = UDim.new(0, 4),
-        PaddingBottom = UDim.new(0, 4),
-    })
-
-    SongListLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
-        updateSongListCanvas()
-    end)
-
-    local USER_SONGS_FILE = "YinYang_Spotify_MySongs.json"
-    local UserSongForm = mk("Frame", {
-        Parent = SongsCard,
-        Size = UDim2.new(1, 0, 1, 0),
-        BackgroundColor3 = Color3.fromRGB(0, 0, 0),
-        BackgroundTransparency = 0.22,
-        BorderSizePixel = 0,
-        Visible = false,
-        ZIndex = 80,
-    })
-
-    local UserSongPanel = mk("Frame", {
-        Parent = UserSongForm,
-        Size = UDim2.new(1, -28, 0, 356),
-        Position = UDim2.new(0, 14, 0.5, -178),
-        BackgroundColor3 = Color3.fromRGB(20, 20, 23),
-        BorderSizePixel = 0,
-        ZIndex = 81,
-    })
-    corner(UserSongPanel, 18)
-    stroke(UserSongPanel, Color3.fromRGB(93, 205, 151), 1, 0.48)
-    mk("UIGradient", {
-        Parent = UserSongPanel,
-        Rotation = 120,
-        Color = ColorSequence.new({
-            ColorSequenceKeypoint.new(0, Color3.fromRGB(30, 38, 38)),
-            ColorSequenceKeypoint.new(0.5, Color3.fromRGB(20, 23, 27)),
-            ColorSequenceKeypoint.new(1, Color3.fromRGB(15, 20, 19)),
-        }),
-    })
-
-    local UserSongPanelScale = mk("UIScale", {Parent = UserSongPanel, Scale = 0.96})
-    local UserSongTitleLabel = mk("TextLabel", {
-        Parent = UserSongPanel,
-        Size = UDim2.new(1, -56, 0, 28),
-        Position = UDim2.new(0, 18, 0, 14),
-        BackgroundTransparency = 1,
-        Text = GetText("Agregar canción", "Add a song"),
-        Font = Enum.Font.GothamBlack,
-        TextSize = 18,
-        TextColor3 = spotifyText,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        ZIndex = 82,
-    })
-    UserSongTitleLabel:SetAttribute("TextSpanish", "Agregar canción")
-    UserSongTitleLabel:SetAttribute("TextEnglish", "Add a song")
-
-    local UserSongClose = mk("TextButton", {
-        Parent = UserSongPanel,
-        Size = UDim2.fromOffset(30, 30),
-        Position = UDim2.new(1, -42, 0, 12),
-        BackgroundColor3 = Color3.fromRGB(42, 42, 46),
-        BorderSizePixel = 0,
-        Text = "×",
-        Font = Enum.Font.GothamBold,
-        TextSize = 20,
-        TextColor3 = spotifyText,
-        AutoButtonColor = false,
-        ZIndex = 82,
-    })
-    corner(UserSongClose, 9)
-
-    local UserSongHint = mk("TextLabel", {
-        Parent = UserSongPanel,
-        Size = UDim2.new(1, -36, 0, 32),
-        Position = UDim2.new(0, 18, 0, 44),
-        BackgroundTransparency = 1,
-        Text = GetText("Pegá un enlace al archivo; si es de GitHub, lo convertimos automáticamente.", "Paste a file link; GitHub file links are converted automatically."),
-        Font = Enum.Font.GothamMedium,
-        TextSize = 11,
-        TextColor3 = spotifyDim,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        TextWrapped = true,
-        ZIndex = 82,
-    })
-    UserSongHint:SetAttribute("TextSpanish", "Pegá un enlace al archivo; si es de GitHub, lo convertimos automáticamente.")
-    UserSongHint:SetAttribute("TextEnglish", "Paste a file link; GitHub file links are converted automatically.")
-
-    local function makeUserSongInput(placeholder, y)
-        local holder = mk("Frame", {
-            Parent = UserSongPanel,
-            Size = UDim2.new(1, -36, 0, 38),
-            Position = UDim2.new(0, 18, 0, y),
-            BackgroundColor3 = Color3.fromRGB(34, 34, 38),
-            BorderSizePixel = 0,
-            ZIndex = 82,
-        })
-        corner(holder, 9)
-        local box = mk("TextBox", {
-            Parent = holder,
-            Size = UDim2.new(1, -22, 1, 0),
-            Position = UDim2.new(0, 11, 0, 0),
-            BackgroundTransparency = 1,
-            Text = "",
-            PlaceholderText = placeholder,
-            PlaceholderColor3 = Color3.fromRGB(135, 135, 142),
-            TextColor3 = spotifyText,
-            Font = Enum.Font.GothamMedium,
-            TextSize = 12,
-            TextXAlignment = Enum.TextXAlignment.Left,
-            ClearTextOnFocus = false,
-            TextTruncate = Enum.TextTruncate.AtEnd,
-            ZIndex = 83,
-        })
-        return box
-    end
-
-    local UserSongName = makeUserSongInput(GetText("Nombre de la canción", "Song title"), 84)
-    local UserSongArtist = makeUserSongInput(GetText("Artista", "Artist"), 130)
-    local UserSongURL = makeUserSongInput(GetText("Pegá la URL del MP3 o de GitHub", "Paste an MP3 or GitHub URL"), 176)
-    local UserSongCover = makeUserSongInput(GetText("URL de portada (opcional)", "Cover URL (optional)"), 222)
-    UserSongName:SetAttribute("PlaceholderSpanish", "Nombre de la canción")
-    UserSongName:SetAttribute("PlaceholderEnglish", "Song title")
-    UserSongArtist:SetAttribute("PlaceholderSpanish", "Artista")
-    UserSongArtist:SetAttribute("PlaceholderEnglish", "Artist")
-    UserSongURL:SetAttribute("PlaceholderSpanish", "Pegá la URL del MP3 o de GitHub")
-    UserSongURL:SetAttribute("PlaceholderEnglish", "Paste an MP3 or GitHub URL")
-    UserSongCover:SetAttribute("PlaceholderSpanish", "URL de portada (opcional)")
-    UserSongCover:SetAttribute("PlaceholderEnglish", "Cover URL (optional)")
-
-    local UserSongStatus = mk("TextLabel", {
-        Parent = UserSongPanel,
-        Size = UDim2.new(1, -36, 0, 26),
-        Position = UDim2.new(0, 18, 0, 264),
-        BackgroundTransparency = 1,
-        Text = "",
-        Font = Enum.Font.GothamMedium,
-        TextSize = 10,
-        TextColor3 = Color3.fromRGB(255, 125, 125),
-        TextXAlignment = Enum.TextXAlignment.Left,
-        TextWrapped = true,
-        ZIndex = 83,
-    })
-
-    local UserSongCancel = mk("TextButton", {
-        Parent = UserSongPanel,
-        Size = UDim2.new(0.42, -5, 0, 34),
-        Position = UDim2.new(0, 18, 1, -48),
-        BackgroundColor3 = Color3.fromRGB(45, 45, 49),
-        BorderSizePixel = 0,
-        Text = GetText("Cancelar", "Cancel"),
-        Font = Enum.Font.GothamBold,
-        TextSize = 12,
-        TextColor3 = spotifyText,
-        AutoButtonColor = false,
-        ZIndex = 83,
-    })
-    corner(UserSongCancel, 10)
-    UserSongCancel:SetAttribute("TextSpanish", "Cancelar")
-    UserSongCancel:SetAttribute("TextEnglish", "Cancel")
-
-    local UserSongSave = mk("TextButton", {
-        Parent = UserSongPanel,
-        Size = UDim2.new(0.58, -5, 0, 34),
-        Position = UDim2.new(0.42, 5, 1, -48),
-        BackgroundColor3 = spotifyGreen,
-        BorderSizePixel = 0,
-        Text = GetText("Guardar canción", "Save song"),
-        Font = Enum.Font.GothamBold,
-        TextSize = 12,
-        TextColor3 = Color3.fromRGB(0, 0, 0),
-        AutoButtonColor = false,
-        ZIndex = 83,
-    })
-    corner(UserSongSave, 10)
-    UserSongSave:SetAttribute("TextSpanish", "Guardar canción")
-    UserSongSave:SetAttribute("TextEnglish", "Save song")
-
-    local function closeUserSongForm()
-        UserSongForm.Visible = false
-        UserSongStatus.Text = ""
-        UserSongPanelScale.Scale = 0.96
-    end
-    UserSongClose.Activated:Connect(closeUserSongForm)
-    UserSongCancel.Activated:Connect(closeUserSongForm)
-    AddUserSongButton.Activated:Connect(function()
-        UserSongName.Text = ""
-        UserSongArtist.Text = ""
-        UserSongURL.Text = ""
-        UserSongCover.Text = ""
-        UserSongStatus.Text = ""
-        UserSongStatus.TextColor3 = spotifyDim
-        UserSongForm.Visible = true
-        UserSongPanelScale.Scale = 0.94
-        TweenService:Create(UserSongPanelScale, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
-        UserSongName:CaptureFocus()
-    end)
-
-    local function loadUserSongs()
-        if type(readfile) ~= "function" then
-            return {}
-        end
-        local ok, songs = pcall(function()
-            local raw = readfile(USER_SONGS_FILE)
-            if type(raw) ~= "string" or raw == "" then
-                return {}
-            end
-            local decoded = HttpService:JSONDecode(raw)
-            if type(decoded) == "table" and type(decoded.Songs) == "table" then
-                return decoded.Songs
-            end
-            return {}
-        end)
-        if ok and type(songs) == "table" then
-            return songs
-        end
-        warn("[YinYang Spotify] No se pudo leer el JSON de Mis canciones.")
-        return {}
-    end
-
-    local function saveUserSongs()
-        if type(writefile) ~= "function" then
-            return false, GetText("Este ejecutor no permite guardar archivos.", "This executor does not support file saving.")
-        end
-        local serializable = {}
-        for _, track in ipairs(SpotifyState.UserSongs) do
-            serializable[#serializable + 1] = {
-                Id = track.Id,
-                Name = track.Name,
-                Artist = track.Artist,
-                Duration = track.Duration,
-                Cover = track.Cover,
-                CoverURL = track.CoverURL,
-                AudioURL = track.AudioURL,
-                CacheName = track.CacheName,
-                CoverCacheName = track.CoverCacheName,
-            }
-        end
-        local ok = pcall(function()
-            writefile(USER_SONGS_FILE, HttpService:JSONEncode({Version = 1, Songs = serializable}))
-        end)
-        return ok, (not ok) and GetText("No se pudo escribir el archivo JSON.", "Could not write the JSON file.") or nil
-    end
-
-    local function normalizeDownloadUrl(value)
-        local url = trim(value)
-        if url == "" then return "" end
-        if url:match("^http://github%.com/") or url:match("^http://raw%.githubusercontent%.com/") then
-            url = url:gsub("^http://", "https://")
-        end
-        -- GitHub's normal file-view URL is not the file itself; convert it to raw content.
-        local owner, repo, branch, path = url:match("^https://github%.com/([^/]+)/([^/]+)/blob/([^/]+)/(.+)$")
-        if owner
+        local delta = input.Position - spotifySwipe
