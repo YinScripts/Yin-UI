@@ -1,4 +1,91 @@
-          BackgroundTransparency = 1,
+5, 0.4)
+
+                mk("ImageLabel", {
+                    Parent = Card,
+                    Size = UDim2.new(1, -20, 0, 130),
+                    Position = UDim2.new(0, 10, 0, 10),
+                    BackgroundTransparency = 1,
+                    Image = item.Image or "",
+                    ScaleType = Enum.ScaleType.Fit,
+                    ZIndex = 10,
+                })
+
+                local Label = nil
+                local labelText = item.LabelES and GetText(item.LabelES, item.LabelEN)
+                if labelText then
+                    Label = mk("TextLabel", {
+                        Parent = Card,
+                        Size = UDim2.new(1, -8, 0, 32),
+                        Position = UDim2.new(0, 4, 1, -36),
+                        BackgroundTransparency = 1,
+                        Text = labelText,
+                        TextColor3 = Theme.Text,
+                        TextSize = 12,
+                        Font = Enum.Font.GothamMedium,
+                        TextXAlignment = Enum.TextXAlignment.Center,
+                        TextWrapped = true,
+                        ZIndex = 10,
+                    })
+                    Label:SetAttribute("ThemeTextRole", "Text")
+                    Label:SetAttribute("TextSpanish", item.LabelES)
+                    Label:SetAttribute("TextEnglish", item.LabelEN)
+                end
+
+                local Btn = mk("TextButton", {
+                    Parent = Card,
+                    Size = UDim2.new(1, 0, 1, 0),
+                    BackgroundTransparency = 1,
+                    Text = "",
+                    ZIndex = 11,
+                })
+
+                cards[i] = { Card = Card, Stroke = CardStroke, Label = Label }
+
+                Btn.MouseButton1Click:Connect(function()
+                    playSound(Sounds.Click, 0.5)
+                    local isSelected
+                    if selectable then
+                        if selectedIndex == i then
+                            selectedIndex = nil
+                            isSelected = false
+                        else
+                            selectedIndex = i
+                            isSelected = true
+                        end
+                        refreshSelection()
+                    else
+                        isSelected = true
+                    end
+                    pcall(callback, item, i, isSelected)
+                end)
+            end
+
+            refreshSelection()
+            if contentParent == TabPage then resetScrollTop(TabPage) end
+
+            return {
+                Holder = GridHolder,
+                GetSelected = function()
+                    return selectedIndex
+                end,
+                SetSelected = function(index)
+                    selectedIndex = index
+                    refreshSelection()
+                end,
+            }
+        end
+
+        function Tab:CreateWelcomeCard()
+            if self._homeBuilt then
+                return self._homeRoot
+            end
+
+            self._homeBuilt = true
+
+            local HomeRoot = mk("Frame", {
+                Parent = TabPage,
+                Size = UDim2.new(1, 0, 0, 296),
+                BackgroundTransparency = 1,
                 BorderSizePixel = 0,
                 ClipsDescendants = false,
                 ZIndex = 9,
@@ -759,48 +846,4 @@
                             ZIndex = 13,
                         })
                         local function project(p)
-                            local abs, aspect, tanV = camInfo()
-                            local cp = Camera.CFrame:PointToObjectSpace(p)
-                            local d = -cp.Z
-                            if d <= 0.01 then return nil end
-                            return Vector2.new((cp.X / (d * tanV * aspect) + 1) / 2 * abs.X, (1 - cp.Y / (d * tanV)) / 2 * abs.Y), d, abs, tanV
-                        end
-                        -- punto de la pantalla -> punto en el plano donde está el owner (z de su lugar)
-                        local function unproject(screen)
-                            local abs, aspect, tanV = camInfo()
-                            if abs.X <= 0 or abs.Y <= 0 then return nil end
-                            local rel = screen - Viewport.AbsolutePosition
-                            local nx, ny = rel.X / abs.X * 2 - 1, 1 - rel.Y / abs.Y * 2
-                            local dir = Camera.CFrame:VectorToWorldSpace(Vector3.new(nx * tanV * aspect, ny * tanV, -1))
-                            local camPos = Camera.CFrame.Position
-                            if math.abs(dir.Z) < 1e-4 then return nil end
-                            local tt = (env.home.Position.Z - camPos.Z) / dir.Z
-                            if tt <= 0 then return nil end
-                            return camPos + dir * tt
-                        end
-                        local function updateGrab()
-                            local piv = env.model:GetPivot()
-                            local sitting = ctl.state == "sit"
-                            local center = piv.Position + Vector3.new(0, sitting and -env.H * 0.2 or 0, 0)
-                            local sp, d, abs, tanV = project(center)
-                            if not sp then return end
-                            local hPx = env.H / (2 * d * tanV) * abs.Y
-                            local w, h = hPx * 0.75, hPx * (sitting and 0.7 or 1)
-                            Grab.Size = UDim2.fromOffset(w, h)
-                            Grab.Position = UDim2.fromOffset(sp.X - w / 2, sp.Y - h / 2)
-                        end
-                        HomeAnim.OwnerAfterStep = updateGrab
-                        updateGrab()
-                        function HomeAnim.OwnerHit(pos)
-                            local a, sz = Grab.AbsolutePosition, Grab.AbsoluteSize
-                            return pos.X >= a.X and pos.X <= a.X + sz.X and pos.Y >= a.Y and pos.Y <= a.Y + sz.Y
-                        end
-                        local holdInput, prevScroll = nil, true
-                        local function screenOf(input) return Vector2.new(input.Position.X, input.Position.Y) end
-                        Grab.InputBegan:Connect(function(input)
-                            if holdInput then return end
-                            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-                                holdInput = input
-                                prevScroll = TabPage.ScrollingEnabled
-                                TabPage.ScrollingEnabled = false -- que la página no se mueva mientras lo arrastran
-                              
+                     

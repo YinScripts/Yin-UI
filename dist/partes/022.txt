@@ -1,4 +1,76 @@
-n ipairs(Carousel.Dots) do
+end)
+                NextBtn.MouseButton1Click:Connect(function()
+                    goTo(Carousel.ActiveIndex + 1)
+                end)
+
+                local swipeStartX = nil
+                Viewport.InputBegan:Connect(function(input)
+                    if input.UserInputType == Enum.UserInputType.MouseButton1
+                    or input.UserInputType == Enum.UserInputType.Touch then
+                        swipeStartX = input.Position.X
+                    end
+                end)
+                Viewport.InputEnded:Connect(function(input)
+                    if swipeStartX and (input.UserInputType == Enum.UserInputType.MouseButton1
+                    or input.UserInputType == Enum.UserInputType.Touch) then
+                        local deltaX = input.Position.X - swipeStartX
+                        swipeStartX = nil
+                        if math.abs(deltaX) >= 45 then
+                            if deltaX < 0 then
+                                goTo(Carousel.ActiveIndex + 1)
+                            else
+                                goTo(Carousel.ActiveIndex - 1)
+                            end
+                        end
+                    end
+                end)
+
+                Carousel._resizeConnection = Viewport:GetPropertyChangedSignal("AbsoluteSize"):Connect(reflow)
+            end
+
+            local Holder = mk("Frame", {
+                Parent = Carousel.Viewport,
+                Size = UDim2.new(0, 300, 0, 96),
+                Position = UDim2.new(0, 0, 0, 10),
+                BackgroundColor3 = Theme.Secondary,
+                BackgroundTransparency = 0.72,
+                BorderSizePixel = 0,
+                ClipsDescendants = true,
+                Active = true,
+                ZIndex = 53
+            })
+            Holder:SetAttribute("ThemeRole", "Secondary")
+            Holder:SetAttribute("IsSliderHolder", true)
+            corner(Holder, 14)
+            stroke(Holder, Theme.Stroke, 1.5, 0.45)
+            buildAnimatedBorder(Holder, Theme.Border, UDim.new(0, 14), true)
+            Holder.Visible = not SlidersHidden
+
+            table.insert(Carousel.Cards, {Holder = Holder})
+
+            local dot = mk("Frame", {
+                Parent = Carousel.DotHolder,
+                Size = UDim2.new(0, 7, 0, 7),
+                BackgroundColor3 = Theme.AccentOff,
+                BackgroundTransparency = 0.35,
+                BorderSizePixel = 0,
+                LayoutOrder = #Carousel.Dots + 1,
+                ZIndex = 31
+            })
+            corner(dot, 4)
+            table.insert(Carousel.Dots, dot)
+
+            Holder.Destroying:Connect(function()
+                for i, cardData in ipairs(Carousel.Cards) do
+                    if cardData.Holder == Holder then
+                        table.remove(Carousel.Cards, i)
+                        break
+                    end
+                end
+                if Carousel.ActiveIndex > #Carousel.Cards then
+                    Carousel.ActiveIndex = math.max(1, #Carousel.Cards)
+                end
+                for i, existingDot in ipairs(Carousel.Dots) do
                     if existingDot == dot then
                         table.remove(Carousel.Dots, i)
                         pcall(function() existingDot:Destroy() end)
@@ -282,6 +354,7 @@ n ipairs(Carousel.Dots) do
                             UpdateSlider((value - min) / (max - min))
                             pcall(callback, newVal)
                         end, true)
+                        pcall(function() favRow.Holder:SetAttribute("YYFavTab", nameSpanish) end)
                     end
                 end
                 syncFavoriteRow()
@@ -968,91 +1041,4 @@ n ipairs(Carousel.Dots) do
                     ZIndex = 9,
                 })
                 corner(Card, 10)
-                local CardStroke = stroke(Card, Theme.Stroke, 1.5, 0.4)
-
-                mk("ImageLabel", {
-                    Parent = Card,
-                    Size = UDim2.new(1, -20, 0, 130),
-                    Position = UDim2.new(0, 10, 0, 10),
-                    BackgroundTransparency = 1,
-                    Image = item.Image or "",
-                    ScaleType = Enum.ScaleType.Fit,
-                    ZIndex = 10,
-                })
-
-                local Label = nil
-                local labelText = item.LabelES and GetText(item.LabelES, item.LabelEN)
-                if labelText then
-                    Label = mk("TextLabel", {
-                        Parent = Card,
-                        Size = UDim2.new(1, -8, 0, 32),
-                        Position = UDim2.new(0, 4, 1, -36),
-                        BackgroundTransparency = 1,
-                        Text = labelText,
-                        TextColor3 = Theme.Text,
-                        TextSize = 12,
-                        Font = Enum.Font.GothamMedium,
-                        TextXAlignment = Enum.TextXAlignment.Center,
-                        TextWrapped = true,
-                        ZIndex = 10,
-                    })
-                    Label:SetAttribute("ThemeTextRole", "Text")
-                    Label:SetAttribute("TextSpanish", item.LabelES)
-                    Label:SetAttribute("TextEnglish", item.LabelEN)
-                end
-
-                local Btn = mk("TextButton", {
-                    Parent = Card,
-                    Size = UDim2.new(1, 0, 1, 0),
-                    BackgroundTransparency = 1,
-                    Text = "",
-                    ZIndex = 11,
-                })
-
-                cards[i] = { Card = Card, Stroke = CardStroke, Label = Label }
-
-                Btn.MouseButton1Click:Connect(function()
-                    playSound(Sounds.Click, 0.5)
-                    local isSelected
-                    if selectable then
-                        if selectedIndex == i then
-                            selectedIndex = nil
-                            isSelected = false
-                        else
-                            selectedIndex = i
-                            isSelected = true
-                        end
-                        refreshSelection()
-                    else
-                        isSelected = true
-                    end
-                    pcall(callback, item, i, isSelected)
-                end)
-            end
-
-            refreshSelection()
-            if contentParent == TabPage then resetScrollTop(TabPage) end
-
-            return {
-                Holder = GridHolder,
-                GetSelected = function()
-                    return selectedIndex
-                end,
-                SetSelected = function(index)
-                    selectedIndex = index
-                    refreshSelection()
-                end,
-            }
-        end
-
-        function Tab:CreateWelcomeCard()
-            if self._homeBuilt then
-                return self._homeRoot
-            end
-
-            self._homeBuilt = true
-
-            local HomeRoot = mk("Frame", {
-                Parent = TabPage,
-                Size = UDim2.new(1, 0, 0, 296),
-      
+                local CardStroke = stroke(Card, Theme.Stroke, 1.

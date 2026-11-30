@@ -130,6 +130,12 @@
                 apply()
                 TabPage.CanvasPosition = Vector2.new(0, 0)
             end
+            -- SetSegments (Favoritos): la lista de secciones se puede rehacer sin crear otra barra
+            local function buildButtons(list)
+            for _, old in pairs(buttons) do pcall(function() old:Destroy() end) end
+            buttons = {}
+            segments = list or {}
+            count = #segments
             for i, seg in ipairs(segments) do
                 local fits = count > 0 and count <= 4
                 local b = mk("TextButton", {
@@ -161,6 +167,8 @@
                 buttons[seg.Id] = b
                 b.MouseButton1Click:Connect(function() choose(seg.Id) end)
             end
+            end
+            buildButtons(segments)
             -- lo que se agregue después a la pestaña también se ordena por sección
             TabPage.ChildAdded:Connect(function(ch)
                 if selected and not applying and ch ~= Bar then task.defer(apply) end
@@ -172,6 +180,13 @@
                 Refresh = apply,
                 GetSelected = function() return selected end,
                 Bar = Bar,
+                Parked = parked,
+                SetSegments = function(list)
+                    buildButtons(list)
+                    local still = false
+                    for _, s in ipairs(segments) do if s.Id == selected then still = true end end
+                    if still then paint() apply() elseif segments[1] then choose(segments[1].Id) end
+                end,
             }
         end
 
@@ -380,6 +395,7 @@
             local _linkedSliderRef    = nil
             local _linkedSliderFavRow = nil
             local _dialList = nil -- sliders del tambor (LinkDial)
+            local _dialFavRows = {} -- copias de esos sliders en Favo
             local favRow = nil
             local toggleFloating
             local toggleLock
@@ -391,6 +407,8 @@
                     pcall(function() favRow.Holder:Destroy() end)
                     favRow = nil
                 end
+                for _, row in ipairs(_dialFavRows) do pcall(function() row.Holder:Destroy() end) end
+                _dialFavRows = {}
                 if _linkedSliderFavRow then
                     pcall(function() _linkedSliderFavRow.Holder:Destroy() end)
                     _linkedSliderFavRow = nil
@@ -402,6 +420,7 @@
                         tog.SetValue(newState)
                         pcall(cb, newState)
                     end, true)
+                    favRow.Holder:SetAttribute("YYFavTab", nameSpanish) -- sección de Favo = pestaña de origen
                     Window._AddFavoriteFloatControls(
                         favRow.Holder, toggleFloating, toggleLock,
                         function() return isFloating end,
@@ -428,6 +447,31 @@
                             end,
                             true
                         )
+                        pcall(function() _linkedSliderFavRow.Holder:SetAttribute("YYFavTab", nameSpanish) end)
+                    end
+                    -- Arreglo (Nick: "al poner una opción en favoritos no trae sus sliders"): también se copian los
+                    -- sliders del tambor (LinkDial), que es como el script une cada toggle con sus sliders.
+                    for _, entry in ipairs(_dialList or {}) do
+                        local src = type(entry) == "table" and entry.Slider
+                        if type(src) == "table" and src ~= _linkedSliderRef then
+                            local liveValue = src._value or src._min or 0
+                            if type(src.Get) == "function" then
+                                local okGet, gotValue = pcall(src.Get)
+                                if okGet and type(gotValue) == "number" then liveValue = gotValue end
+                            end
+                            local okRow, row = pcall(function()
+                                return AutoTabFavoritosRef:CreateSlider(src._labelES or "Slider", src._min or 0, src._max or 100,
+                                    liveValue, function(newVal)
+                                        if type(src.Set) == "function" then pcall(src.Set, newVal) end
+                                        src._value = newVal
+                                        if src._callback then pcall(src._callback, newVal) end
+                                    end, true)
+                            end)
+                            if okRow and type(row) == "table" and row.Holder then
+                                row.Holder:SetAttribute("YYFavTab", nameSpanish)
+                                table.insert(_dialFavRows, row)
+                            end
+                        end
                     end
                 end
             end
@@ -847,61 +891,4 @@
                     STrack.InputBegan:Connect(beginDrag)
                     SThumb.InputBegan:Connect(beginDrag)
 
-                    track(UserInputService.InputChanged:Connect(function(input)
-                        if sDragging and (input.UserInputType == Enum.UserInputType.MouseMovement
-                        or input.UserInputType == Enum.UserInputType.Touch) then
-                            applyDragAt(input.Position)
-                        end
-                    end))
-
-                    track(UserInputService.InputEnded:Connect(function(input)
-                        if sDragging and (input.UserInputType == Enum.UserInputType.MouseButton1
-                        or input.UserInputType == Enum.UserInputType.Touch) then
-                            sDragging = false
-                            playSound(Sounds.Click, 0.5)
-                        end
-                    end))
-                end
-
-                local function updateFloatVisual(instant)
-                    if pillV5 then
-                        pillV5.Apply(state, instant == true)
-                        FloatingPillV5.Studio.Paint(FloatingWindow, state, instant == true)
-                        return
-                    end
-                    if state then
-                        TweenService:Create(FloatingWindow, TweenInfo.new(0.15),
-                            {BackgroundColor3 = Theme.ToggleOn}):Play()
-                    else
-                        TweenService:Create(FloatingWindow, TweenInfo.new(0.15),
-                            {BackgroundColor3 = Theme.Secondary}):Play()
-                    end
-                    FloatingPillV5.Studio.Paint(FloatingWindow, state, instant == true)
-                end
-                updateFloatVisual(true)
-
-                local dragging = false
-                local dragStart, startPos
-                local dragMoved = false
-
-                local FloatClick = mk("TextButton", {
-                    Parent = FloatingWindow,
-                    Size = UDim2.new(1, 0, 1, 0),
-                    BackgroundTransparency = 1,
-                    Text = "",
-                    AutoButtonColor = false,
-                    Active = true,
-                    Selectable = false,
-                    ZIndex = 6
-                })
-
-                -- mantener 1 s: abre la rueda de la sección (el clic de ese toque no cambia el toggle)
-                local holdToken, radialFired = 0, false
-                local holdScale = mk("UIScale", { Scale = FloatingPillV5.ScaleBase() }, FloatingWindow)
-                FloatClick.InputBegan:Connect(function(input)
-                    if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
-                    holdToken = holdToken + 1
-                    local token, t0, from = holdToken, os.clock(), input.Position
-                    radialFired = false
-                    task.spawn(function()
-                        while holdToken == token and os.clock() - t0 < 1
+                    track(UserInputService.InputC

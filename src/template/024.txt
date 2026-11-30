@@ -306,6 +306,80 @@ ignment = Enum.TextXAlignment.Left,
     end)
 
     AutoTabFavoritosRef = Window:CreateTab("Favo", "Favs", "rbxassetid://73478474568009")
+    -- Favo por secciones (pedido de Nick, como Move / Map / Extra): "Todas" + una sección por cada pestaña de la
+    -- que tengas favoritos. Cada fila de Favo lleva el atributo YYFavTab con su pestaña de origen. La barra
+    -- aparece con el primer favorito y se rehace sola al agregar o quitar (SetSegments).
+    ;(function(favTab)
+        local favPage = favTab.Page
+        local seg, lastKey, queued = nil, nil, false
+        local function originOf(ch)
+            local t = ch:GetAttribute("YYFavTab")
+            if t then return t end
+            for _, d in ipairs(ch:GetDescendants()) do
+                t = d:GetAttribute("YYFavTab")
+                if t then return t end
+            end
+            return nil
+        end
+        local function assign(ch)
+            if not seg or seg.GetSelected() == "__all" then return nil end
+            return originOf(ch)
+        end
+        local function rebuild()
+            queued = false
+            local found = {}
+            local pools = { favPage:GetChildren(), seg and seg.Parked and seg.Parked:GetChildren() or {} }
+            for _, pool in ipairs(pools) do
+                for _, ch in ipairs(pool) do
+                    if ch:IsA("GuiObject") and not (seg and ch == seg.Bar) then
+                        local o = originOf(ch)
+                        if o then found[o] = true end
+                    end
+                end
+            end
+            local list = { { Id = "__all", Es = "Todas", En = "All" } }
+            local keyParts = {}
+            for _, t in ipairs(Window.Tabs or {}) do
+                if found[t.NameSpanish] then
+                    found[t.NameSpanish] = nil
+                    list[#list + 1] = { Id = t.NameSpanish, Es = t.NameSpanish, En = t.NameEnglish or t.NameSpanish }
+                    keyParts[#keyParts + 1] = t.NameSpanish
+                end
+            end
+            for name in pairs(found) do
+                list[#list + 1] = { Id = name, Es = name, En = name }
+                keyParts[#keyParts + 1] = name
+            end
+            local key = table.concat(keyParts, "|")
+            if key == lastKey then return end
+            lastKey = key
+            if #list == 1 then
+                if seg then
+                    seg.Select("__all")
+                    seg.Bar.Visible = false
+                end
+                return
+            end
+            if not seg then
+                local ok, created = pcall(favTab.CreateSegments, favTab, list, assign)
+                if not ok or type(created) ~= "table" then return end
+                seg = created
+                if seg.Parked then
+                    seg.Parked.ChildRemoved:Connect(function()
+                        if not queued then queued = true task.defer(rebuild) end
+                    end)
+                end
+            else
+                seg.Bar.Visible = true
+                seg.SetSegments(list)
+            end
+        end
+        local function queue()
+            if not queued then queued = true task.defer(rebuild) end
+        end
+        favPage.ChildAdded:Connect(queue)
+        favPage.ChildRemoved:Connect(queue)
+    end)(AutoTabFavoritosRef)
 
     local function BuildTemasTab()
     local AutoTabTemas = Window:CreateTab("Temas", "Themes", "rbxassetid://101821169974833")

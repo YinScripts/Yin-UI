@@ -1,4 +1,131 @@
-rent) then self.Original[part] = nil; self.Applied[part] = nil end
+
+        if not self.ObjectMirrorEnabled or not self.Enabled then
+            self:_clearMirror()
+            return
+        end
+        local character, root = self:_root()
+        if not character or not root then return end
+        local planePos, normal, hitPart = self:_mirrorPlane(character, root)
+        if not planePos then
+            -- se perdió el suelo un instante (salto, escalón, respawn): se espera antes de borrar todo
+            self.MirrorLostAt = self.MirrorLostAt or os.clock()
+            if os.clock() - self.MirrorLostAt > 1.6 then self:_clearMirror() end
+            return
+        end
+        self.MirrorLostAt = nil
+        -- pisar algo chico (un escalón, una mesa) no cambia el plano del espejo grande
+        if self.MirrorPlanePos and hitPart and (hitPart.Size.X < 6 or hitPart.Size.Z < 6)
+            and math.abs((planePos - self.MirrorPlanePos):Dot(normal)) < 8 then
+            planePos, normal, hitPart = self.MirrorPlanePos, self.MirrorPlaneNormal, nil
+        end
+        local planeChanged = not self.MirrorPlanePos or math.abs((planePos - self.MirrorPlanePos):Dot(normal)) > 0.01
+        self.MirrorPlanePos, self.MirrorPlaneNormal = planePos, normal
+        if not self.MirrorRig or not self.MirrorRig.Parent then
+            local rig = Instance.new("Folder")
+            rig.Name = "YinYangShader_ObjectMirror"
+            rig.Parent = workspace
+            self.MirrorRig, self.MirrorProxies, self.MirrorBacking, self.MirrorLast = rig, {}, nil, {}
+        end
+
+        local profile = shaderQualityProfile()
+        local factor = math.clamp(self.Intensity * self.Wetness / 0.45, 0.25, 1)
+        local floorTransparency = math.clamp(self.MirrorFloorTransparency + 0.24 * factor, 0.36, 0.66)
+        local floors, candidates, floorCount = {}, {}, 0
+        local parts, distance = self:_sortedScan(root.Position, profile.mirrorRadius, nil)
+        for _, part in ipairs(parts) do
+            if part:IsA("BasePart") and not part:IsA("Terrain") and (part.Transparency < 0.9 or self.MirrorFloors[part]) then
+                local parent = part.Parent
+                local parentName = parent and parent.Name or ""
+                if string.sub(parentName, 1, 14) ~= "YinYangShader_" then
+                    local relative = part.Position - planePos
+                    local height = relative:Dot(normal)
+                    local floorLike = math.abs(part.CFrame.UpVector:Dot(normal)) >= 0.97
+                        and part.Size.X >= 4 and part.Size.Z >= 4 and part.Size.Y <= 5
+                        and math.abs(height + part.Size.Y * 0.5) <= 0.35
+                    if part == hitPart or floorLike then
+                        if floorCount < 80 then
+                            floors[part] = true
+                            floorCount = floorCount + 1
+                        end
+                    elseif part.Size.Magnitude <= 360 and part.Size.Magnitude >= 0.5 and height > -0.2 then
+                        table.insert(candidates, {part = part, distance = distance[part] or relative.Magnitude})
+                    end
+                end
+            end
+        end
+        if hitPart and hitPart:IsA("BasePart") then floors[hitPart] = true end
+
+        for part in pairs(floors) do
+            if not self.MirrorFloors[part] then
+                self.MirrorFloors[part] = {transparency = part.Transparency, color = part.Color, castShadow = part.CastShadow}
+            end
+            local record = self.MirrorFloors[part]
+            pcall(function()
+                part.Transparency = math.max(record.transparency, floorTransparency)
+                part.Color = record.color:Lerp(Color3.new(0, 0, 0), 0.12)
+                -- sin la sombra del piso, las copias de abajo reciben la luz del sol como el original
+                part.CastShadow = false
+            end)
+        end
+        for part, record in pairs(self.MirrorFloors) do
+            if not floors[part] then
+                self:_restoreMirrorFloor(part, record)
+                self.MirrorFloors[part] = nil
+            end
+        end
+
+        local wanted = {}
+        for index = 1, math.min(#candidates, profile.mirrorLimit) do
+            wanted[candidates[index].part] = true
+        end
+        for source, proxy in pairs(self.MirrorProxies) do
+            if not wanted[source] or not source.Parent then
+                if proxy and proxy.Parent then proxy:Destroy() end
+                self.MirrorProxies[source] = nil
+                self.MirrorLast[source] = nil
+            end
+        end
+        -- primera vez: se arma todo de una (antes 24 por escaneo = 2-3 s sin reflejo al aplicar)
+        local budget = next(self.MirrorProxies) == nil and profile.mirrorLimit or 48
+        local created = 0
+        for index = 1, math.min(#candidates, profile.mirrorLimit) do
+            if created >= budget then break end
+            local source = candidates[index].part
+            if not self.MirrorProxies[source] then
+                local proxy = self:_createMirrorProxy(source)
+                if proxy then
+                    self.MirrorProxies[source] = proxy
+                    created = created + 1
+                end
+            end
+        end
+        self:_updateMirror(planeChanged)
+    end
+
+    function ShaderReflections:_recover()
+        -- al cambiar de ronda el mapa se rehace: limpiamos refs muertas y volvemos a cubrir el mapa nuevo
+        for part in pairs(self.Original) do
+            if not (part and part.Parent) then
+                self.Original[part] = nil; self.Applied[part] = nil
+                self.ModelApplied[part] = nil; self.CharacterApplied[part] = nil
+            end
+        end
+        self.SceneQueue, self.SceneCursor, self.SceneComplete = {}, 1, false
+        self:_clearMirror()
+        local _, root = self:_root()
+        self.SceneAnchor = root and root.Position or self.SceneAnchor
+        self:Refresh()
+        self:QueueSceneCoverage()
+    end
+
+    function ShaderReflections:Refresh()
+        if not self.Enabled then return end
+        local character, root = self:_root()
+        if not root then return end
+        if self.SceneAnchor and (root.Position - self.SceneAnchor).Magnitude > 600 then
+            self.SceneAnchor = root.Position
+            for part in pairs(self.Original) do
+                if not (part and part.Parent) then self.Original[part] = nil; self.Applied[part] = nil end
             end
             self.SceneQueue, self.SceneCursor, self.SceneComplete = {}, 1, false
             self:QueueSceneCoverage()
@@ -895,121 +1022,4 @@ rent) then self.Original[part] = nil; self.Applied[part] = nil end
                 Decay = storm and Color3.fromRGB(32, 38, 54) or Color3.fromRGB(48, 56, 74),
                 Glare = 0, Haze = storm and 3.6 or 2.8,
             },
-            Clouds = {Cover = storm and 0.97 or 0.88, Density = storm and 0.9 or 0.74, Color = storm and Color3.fromRGB(56, 62, 76) or Color3.fromRGB(80, 88, 104)},
-            ColorCorrectionEffect = {Enabled = true, Brightness = storm and -0.07 or -0.04, Contrast = 0.18, Saturation = storm and -0.24 or -0.16, TintColor = Color3.fromRGB(204, 218, 244)},
-            SunRaysEffect = {Enabled = false},
-        }
-    end
-
-    function ShaderRain:_applySky()
-        -- los presets de lluvia ya traen su propio cielo
-        if ShaderManager.ActivePreset and self.SkyPresets[ShaderManager.ActivePreset] then return end
-        local patch = self:_skyPatch()
-        if not self.SkySnapshot then
-            local snapshot = {}
-            for target, properties in pairs(patch) do
-                local wanted = {}
-                for property in pairs(properties) do wanted[property] = true end
-                local values = ShaderManager:Read(target, wanted)
-                -- false = no existía (nubes/atmósfera nuevas): al apagar la lluvia se quita lo que creó la lluvia
-                snapshot[target] = values or false
-            end
-            self.SkySnapshot = snapshot
-        end
-        ShaderManager:Apply(patch, {tween = true, duration = 2.2, easingStyle = Enum.EasingStyle.Sine, easingDirection = Enum.EasingDirection.InOut})
-        ShaderManualLighting.Brightness = patch.Lighting.Brightness
-        ShaderManualLighting.ExposureCompensation = patch.Lighting.ExposureCompensation
-        pcall(PerfOpt.AfterShaders)
-    end
-
-    function ShaderRain:_restoreSky(apply)
-        local snapshot = self.SkySnapshot
-        self.SkySnapshot = nil
-        if not apply or not snapshot then return end
-        local values = {}
-        for target, saved in pairs(snapshot) do
-            if saved then
-                values[target] = saved
-            elseif ShaderManager.Created[target] then
-                local instance = ShaderManager.Instances[target]
-                if instance and instance.Parent then pcall(function() instance:Destroy() end) end
-                ShaderManager.Instances[target], ShaderManager.Created[target] = nil, nil
-            end
-        end
-        ShaderManager:Apply(values, {tween = true, duration = 1.8, easingStyle = Enum.EasingStyle.Sine, easingDirection = Enum.EasingDirection.InOut})
-        if snapshot.Lighting then
-            if type(snapshot.Lighting.Brightness) == "number" then ShaderManualLighting.Brightness = snapshot.Lighting.Brightness end
-            if type(snapshot.Lighting.ExposureCompensation) == "number" then ShaderManualLighting.ExposureCompensation = snapshot.Lighting.ExposureCompensation end
-        end
-        pcall(PerfOpt.AfterShaders)
-    end
-
-    -- ---------- Relámpagos ----------
-    -- Rayo visible a lo lejos: canal principal quebrado + ramas, en neón (brilla con el bloom)
-    function ShaderRain:_spawnBolt()
-        local camera = workspace.CurrentCamera
-        if not camera then return nil, 300 end
-        local look = camera.CFrame.LookVector
-        local flat = Vector3.new(look.X, 0, look.Z)
-        if flat.Magnitude < 0.1 then flat = Vector3.new(0, 0, -1) end
-        flat = flat.Unit
-        local direction = CFrame.Angles(0, self.Random:NextNumber(-0.85, 0.85), 0):VectorToWorldSpace(flat)
-        local distance = self.Random:NextNumber(170, 430)
-        local origin = camera.CFrame.Position
-        local base = Vector3.new(origin.X, origin.Y - 24, origin.Z) + direction * distance
-        local top = base + Vector3.new(self.Random:NextNumber(-50, 50), self.Random:NextNumber(260, 360), self.Random:NextNumber(-50, 50))
-        local folder = Instance.new("Folder")
-        folder.Name = "YinYangShader_Lightning"
-        local function segment(a, b, width)
-            local length = (b - a).Magnitude
-            if length < 0.05 then return end
-            local part = Instance.new("Part")
-            part.Name = "Bolt"
-            part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = true, false, false, false, false
-            part.Material = Enum.Material.Neon
-            part.Color = Color3.fromRGB(214, 224, 255)
-            part.Size = Vector3.new(width, width, length)
-            part.CFrame = CFrame.lookAt((a + b) * 0.5, b)
-            part.Parent = folder
-        end
-        local points, steps = {top}, 16
-        for step = 1, steps do
-            local t = step / steps
-            local point = top:Lerp(base, t)
-            if step < steps then
-                local jitter = 20 * (1 - t * 0.4)
-                point = point + Vector3.new(self.Random:NextNumber(-jitter, jitter), self.Random:NextNumber(-4, 4), self.Random:NextNumber(-jitter, jitter))
-            end
-            table.insert(points, point)
-        end
-        for index = 1, #points - 1 do
-            segment(points[index], points[index + 1], 2.4 - 1.2 * (index / #points))
-        end
-        for _ = 1, self.Random:NextInteger(2, 4) do
-            local point = points[self.Random:NextInteger(3, steps - 3)]
-            local branch = Vector3.new(self.Random:NextNumber(-1, 1), -self.Random:NextNumber(0.5, 1), self.Random:NextNumber(-1, 1)).Unit
-            for _ = 1, self.Random:NextInteger(3, 6) do
-                local nextPoint = point + branch * self.Random:NextNumber(12, 24) + Vector3.new(self.Random:NextNumber(-6, 6), 0, self.Random:NextNumber(-6, 6))
-                segment(point, nextPoint, 0.7)
-                point = nextPoint
-            end
-        end
-        folder.Parent = workspace
-        return folder, distance
-    end
-
-    -- Trueno: llega con retraso según la distancia (como en la vida real: primero la luz, después el sonido).
-    -- Usa los truenos reales de ThunderSounds; ThunderSoundId (si se define) tiene prioridad.
-    function ShaderRain:_thunder(distance, strength, withBolt)
-        if not self.SoundEnabled then return end
-        local delayTime = math.clamp((distance or 300) / 210, 0.5, 2.8)
-        local pick
-        if self.ThunderSoundId then
-            pick = {id = self.ThunderSoundId, length = 9}
-        elseif self.ThunderSounds and #self.ThunderSounds > 0 then
-            pick = self.ThunderSounds[withBolt and #self.ThunderSounds or 1]
-        end
-        task.delay(delayTime, function()
-            if not self.Enabled then return end
-            local sound = Instance.new("Sound")
-            sound.Name = "YinYa
+            Clouds = {Cover = storm and 0.97 or 0.88, Density = storm and 0.

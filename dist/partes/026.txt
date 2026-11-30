@@ -1,4 +1,71 @@
-Text = "",
+          Size = UDim2.fromOffset(22, 22),
+                    Position = UDim2.new(0, 12, 0.5, -11),
+                    BackgroundColor3 = Theme.Accent,
+                    BorderSizePixel = 0,
+                    ZIndex = 504,
+                })
+                corner(Box, 7)
+                stroke(Box, Theme.Stroke, 1, 0.5)
+                local Mark = RowKit.IconAt(Box, STATS_CHECK, 14, UDim2.new(0.5, -7, 0.5, -7), 505, "AccentText")
+
+                local Mono = mk("TextLabel", {
+                    Parent = Row,
+                    Size = UDim2.fromOffset(28, 28),
+                    Position = UDim2.new(0, 44, 0.5, -14),
+                    BackgroundColor3 = Theme.Background,
+                    BackgroundTransparency = 0.25,
+                    Text = string.upper(string.sub(tabName, 1, 1)),
+                    TextColor3 = Theme.Accent,
+                    Font = Enum.Font.GothamBlack,
+                    TextSize = 13,
+                    ZIndex = 504,
+                })
+                Mono:SetAttribute("ThemeRole", "Background")
+                Mono:SetAttribute("ThemeTextRole", "Accent")
+                Mono:SetAttribute("IgnoreTextEffect", true)
+                corner(Mono, 9)
+
+                local RL = mk("TextLabel", {
+                    Parent = Row,
+                    Size = UDim2.new(1, -170, 1, 0),
+                    Position = UDim2.new(0, 82, 0, 0),
+                    BackgroundTransparency = 1,
+                    Text = tabName,
+                    TextColor3 = Theme.Text,
+                    Font = Enum.Font.GothamBold,
+                    TextSize = 13,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    TextTruncate = Enum.TextTruncate.AtEnd,
+                    ZIndex = 504,
+                })
+                RL:SetAttribute("ThemeTextRole", "Text")
+
+                local n = tabCount[tabName] or 0
+                local CountChip = mk("TextLabel", {
+                    Parent = Row,
+                    Size = UDim2.new(0, 0, 0, 22),
+                    AutomaticSize = Enum.AutomaticSize.X,
+                    AnchorPoint = Vector2.new(1, 0.5),
+                    Position = UDim2.new(1, -10, 0.5, 0),
+                    BackgroundColor3 = Theme.Accent,
+                    BackgroundTransparency = 0.82,
+                    Text = GetText(n .. (n == 1 and " slider" or " sliders"), n .. (n == 1 and " slider" or " sliders")),
+                    TextColor3 = Theme.Accent,
+                    Font = Enum.Font.GothamBlack,
+                    TextSize = 10,
+                    ZIndex = 504,
+                })
+                CountChip:SetAttribute("ThemeRole", "Accent")
+                CountChip:SetAttribute("ThemeTextRole", "Accent")
+                CountChip:SetAttribute("IgnoreTextEffect", true)
+                corner(CountChip, 999)
+                mk("UIPadding", {Parent = CountChip, PaddingLeft = UDim.new(0, 9), PaddingRight = UDim.new(0, 9)})
+
+                local RowBtn = mk("TextButton", {
+                    Parent = Row,
+                    Size = UDim2.new(1, 0, 1, 0),
+                    BackgroundTransparency = 1,
+                    Text = "",
                     AutoButtonColor = false,
                     ZIndex = 506,
                 })
@@ -275,6 +342,80 @@ Text = "",
     end)
 
     AutoTabFavoritosRef = Window:CreateTab("Favo", "Favs", "rbxassetid://73478474568009")
+    -- Favo por secciones (pedido de Nick, como Move / Map / Extra): "Todas" + una sección por cada pestaña de la
+    -- que tengas favoritos. Cada fila de Favo lleva el atributo YYFavTab con su pestaña de origen. La barra
+    -- aparece con el primer favorito y se rehace sola al agregar o quitar (SetSegments).
+    ;(function(favTab)
+        local favPage = favTab.Page
+        local seg, lastKey, queued = nil, nil, false
+        local function originOf(ch)
+            local t = ch:GetAttribute("YYFavTab")
+            if t then return t end
+            for _, d in ipairs(ch:GetDescendants()) do
+                t = d:GetAttribute("YYFavTab")
+                if t then return t end
+            end
+            return nil
+        end
+        local function assign(ch)
+            if not seg or seg.GetSelected() == "__all" then return nil end
+            return originOf(ch)
+        end
+        local function rebuild()
+            queued = false
+            local found = {}
+            local pools = { favPage:GetChildren(), seg and seg.Parked and seg.Parked:GetChildren() or {} }
+            for _, pool in ipairs(pools) do
+                for _, ch in ipairs(pool) do
+                    if ch:IsA("GuiObject") and not (seg and ch == seg.Bar) then
+                        local o = originOf(ch)
+                        if o then found[o] = true end
+                    end
+                end
+            end
+            local list = { { Id = "__all", Es = "Todas", En = "All" } }
+            local keyParts = {}
+            for _, t in ipairs(Window.Tabs or {}) do
+                if found[t.NameSpanish] then
+                    found[t.NameSpanish] = nil
+                    list[#list + 1] = { Id = t.NameSpanish, Es = t.NameSpanish, En = t.NameEnglish or t.NameSpanish }
+                    keyParts[#keyParts + 1] = t.NameSpanish
+                end
+            end
+            for name in pairs(found) do
+                list[#list + 1] = { Id = name, Es = name, En = name }
+                keyParts[#keyParts + 1] = name
+            end
+            local key = table.concat(keyParts, "|")
+            if key == lastKey then return end
+            lastKey = key
+            if #list == 1 then
+                if seg then
+                    seg.Select("__all")
+                    seg.Bar.Visible = false
+                end
+                return
+            end
+            if not seg then
+                local ok, created = pcall(favTab.CreateSegments, favTab, list, assign)
+                if not ok or type(created) ~= "table" then return end
+                seg = created
+                if seg.Parked then
+                    seg.Parked.ChildRemoved:Connect(function()
+                        if not queued then queued = true task.defer(rebuild) end
+                    end)
+                end
+            else
+                seg.Bar.Visible = true
+                seg.SetSegments(list)
+            end
+        end
+        local function queue()
+            if not queued then queued = true task.defer(rebuild) end
+        end
+        favPage.ChildAdded:Connect(queue)
+        favPage.ChildRemoved:Connect(queue)
+    end)(AutoTabFavoritosRef)
 
     local function BuildTemasTab()
     local AutoTabTemas = Window:CreateTab("Temas", "Themes", "rbxassetid://101821169974833")
@@ -1009,161 +1150,4 @@ Text = "",
     BlackGradient.Parent = BlackLayer
     local SVHandle = mk("Frame", {
         Parent = PickerArea,
-        Size = UDim2.new(0, 17, 0, 17),
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.new(1, 0, 0, 0),
-        BackgroundColor3 = Color3.fromRGB(8, 8, 8),
-        BorderSizePixel = 0,
-        ZIndex = 265,
-    })
-    corner(SVHandle, 20)
-    stroke(SVHandle, Color3.fromRGB(255, 255, 255), 2, 0)
-
-    local HueBar = mk("Frame", {
-        Parent = ColorPickerPanel,
-        Size = UDim2.new(0, 16, 0.48, 0),
-        Position = UDim2.new(0.51, 0, 0, 60),
-        BackgroundColor3 = Color3.fromRGB(255, 0, 0),
-        BorderSizePixel = 0,
-        Active = true,
-        ZIndex = 262,
-    })
-    corner(HueBar, 8)
-    local HueGradient = Instance.new("UIGradient")
-    HueGradient.Rotation = 90
-    HueGradient.Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 0, 0)),
-        ColorSequenceKeypoint.new(0.17, Color3.fromRGB(255, 255, 0)),
-        ColorSequenceKeypoint.new(0.33, Color3.fromRGB(0, 255, 0)),
-        ColorSequenceKeypoint.new(0.50, Color3.fromRGB(0, 255, 255)),
-        ColorSequenceKeypoint.new(0.67, Color3.fromRGB(0, 0, 255)),
-        ColorSequenceKeypoint.new(0.83, Color3.fromRGB(255, 0, 255)),
-        ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 0, 0)),
-    })
-    HueGradient.Parent = HueBar
-    local HueHandle = mk("Frame", {
-        Parent = HueBar,
-        Size = UDim2.new(1, 8, 0, 5),
-        Position = UDim2.new(0.5, 0, 0, 0),
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-        BorderSizePixel = 0,
-        ZIndex = 265,
-    })
-    corner(HueHandle, 4)
-
-    local PickerPreview = mk("Frame", {
-        Parent = ColorPickerPanel,
-        Size = UDim2.new(0.42, -6, 0, 34),
-        Position = UDim2.new(0.57, -6, 0, 61),
-        BackgroundColor3 = Theme.Accent,
-        BorderSizePixel = 0,
-        ZIndex = 262,
-    })
-    corner(PickerPreview, 7)
-    stroke(PickerPreview, Theme.Stroke, 1, 0.34)
-
-    local function createPickerInput(labelSpanish, labelEnglish, yOffset)
-        local field = mk("TextBox", {
-            Parent = ColorPickerPanel,
-            Size = UDim2.new(0.42, -6, 0, 29),
-            Position = UDim2.new(0.57, -6, 0, yOffset),
-            BackgroundColor3 = Theme.Secondary,
-            BorderSizePixel = 0,
-            Text = "",
-            PlaceholderText = GetText(labelSpanish, labelEnglish),
-            PlaceholderColor3 = Theme.TextDim,
-            TextColor3 = Theme.Text,
-            TextSize = 11,
-            Font = Enum.Font.Code,
-            ClearTextOnFocus = false,
-            TextXAlignment = Enum.TextXAlignment.Center,
-            ZIndex = 262,
-        })
-        field:SetAttribute("ThemeRole", "Secondary")
-        field:SetAttribute("ThemeTextRole", "Text")
-        field:SetAttribute("PlaceholderSpanish", labelSpanish)
-        field:SetAttribute("PlaceholderEnglish", labelEnglish)
-        corner(field, 7)
-        return field
-    end
-    local PickerHex = createPickerInput("#RRGGBB · Hex", "#RRGGBB · Hex", 101)
-    local PickerRed = createPickerInput("Rojo", "Red", 136)
-    local PickerGreen = createPickerInput("Verde", "Green", 171)
-    local PickerBlue = createPickerInput("Azul", "Blue", 206)
-
-    local PickerCancel = mk("TextButton", {
-        Parent = ColorPickerPanel,
-        Size = UDim2.new(0.44, -4, 0, 34),
-        Position = UDim2.new(0, 14, 1, -45),
-        BackgroundColor3 = Theme.Secondary,
-        BorderSizePixel = 0,
-        Text = GetText("Cancelar", "Cancel"),
-        TextColor3 = Theme.Text,
-        TextSize = 12,
-        Font = Enum.Font.GothamBold,
-        ZIndex = 262,
-    })
-    PickerCancel:SetAttribute("ThemeRole", "Secondary")
-    PickerCancel:SetAttribute("ThemeTextRole", "Text")
-    PickerCancel:SetAttribute("TextSpanish", "Cancelar")
-    PickerCancel:SetAttribute("TextEnglish", "Cancel")
-    corner(PickerCancel, 8)
-    local PickerApply = mk("TextButton", {
-        Parent = ColorPickerPanel,
-        Size = UDim2.new(0.44, -4, 0, 34),
-        Position = UDim2.new(0.56, -10, 1, -45),
-        BackgroundColor3 = Theme.Accent,
-        BorderSizePixel = 0,
-        Text = GetText("Aplicar", "Apply"),
-        TextColor3 = Theme.AccentText,
-        TextSize = 12,
-        Font = Enum.Font.GothamBold,
-        ZIndex = 262,
-    })
-    PickerApply:SetAttribute("ThemeRole", "Accent")
-    PickerApply:SetAttribute("ThemeTextRole", "AccentText")
-    PickerApply:SetAttribute("TextSpanish", "Aplicar")
-    PickerApply:SetAttribute("TextEnglish", "Apply")
-    corner(PickerApply, 8)
-
-    local pickerTarget = nil
-    local pickerHue, pickerSaturation, pickerValue = 0, 0, 1
-    local draggingPicker, draggingHue = false, false
-    local function pickerColor()
-        return Color3.fromHSV(pickerHue, pickerSaturation, pickerValue)
-    end
-    local function refreshPicker()
-        local selected = pickerColor()
-        PickerArea.BackgroundColor3 = Color3.fromHSV(pickerHue, 1, 1)
-        PickerPreview.BackgroundColor3 = selected
-        SVHandle.Position = UDim2.new(pickerSaturation, 0, 1 - pickerValue, 0)
-        HueHandle.Position = UDim2.new(0.5, 0, pickerHue, 0)
-        PickerHex.Text = colorToHex(selected)
-        PickerRed.Text = tostring(math.floor(selected.R * 255 + 0.5))
-        PickerGreen.Text = tostring(math.floor(selected.G * 255 + 0.5))
-        PickerBlue.Text = tostring(math.floor(selected.B * 255 + 0.5))
-    end
-    local function setPickerColor(color)
-        pickerHue, pickerSaturation, pickerValue = color:ToHSV()
-        refreshPicker()
-    end
-    local function updateSVAt(position)
-        local size = PickerArea.AbsoluteSize
-        if size.X <= 0 or size.Y <= 0 then return end
-        local pointer = Vector2.new(position.X, position.Y)
-        local localPosition = pointer - PickerArea.AbsolutePosition
-        pickerSaturation = math.clamp(localPosition.X / size.X, 0, 1)
-        pickerValue = math.clamp(1 - localPosition.Y / size.Y, 0, 1)
-        refreshPicker()
-    end
-    local function updateHueAt(position)
-        local size = HueBar.AbsoluteSize
-        if size.Y <= 0 then return end
-        local pointer = Vector2.new(position.X, position.Y)
-        pickerHue = math.clamp((pointer.Y - HueBar.AbsolutePosition.Y) / size.Y, 0, 1)
-        refreshPicker()
-    end
-    local function closeColorPicker()
-        draggingPicker, draggingHue = false, false
- 
+        Size = UD
