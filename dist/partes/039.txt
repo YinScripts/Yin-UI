@@ -1,4 +1,66 @@
- = UDim2.new(1, -28, 0, 28)
+end
+
+    FavoritesBackButton.Activated:Connect(function()
+        SpotifyState.FavoritesView = false
+        SpotifyState.MySongsView = false
+        SongList.CanvasPosition = Vector2.new(0, 0)
+        refreshSpotifyCatalogMode()
+    end)
+
+    SongSearchBox:GetPropertyChangedSignal("Text"):Connect(function()
+        SpotifyState.SearchQuery = SongSearchBox.Text or ""
+        if renderSongRows then
+            renderSongRows()
+        end
+        updateSongListCanvas()
+    end)
+
+    SpotifyRootLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+        updateSpotifyCanvas()
+    end)
+
+    if Window._SpotifyAmbient then
+        Window._SpotifyAmbient.LayoutCatalog = function()
+            local inset = Window.CompactNavigation and 60 or 0
+            local subview = SpotifyState.FavoritesView == true or SpotifyState.MySongsView == true
+            SongSearchHolder.Position = UDim2.new(0, 12 + inset, 0, subview and 50 or 8)
+            SongSearchHolder.Size = UDim2.new(1, -24 - inset, 0, 30)
+            FavoritesHeader.Position = UDim2.new(0, 12 + inset, 0, 8)
+            FavoritesHeader.Size = UDim2.new(1, -24 - inset, 0, 34)
+        end
+    end
+
+    local function applySpotifyNowPlayingLayout()
+        local m = getSpotifyMetrics()
+        local cardW, cardH = 0, 0
+        pcall(function()
+            local size = spotifyLogicalSize(NowPlayingCard)
+            cardW, cardH = size.X, size.Y
+        end)
+        local compactCard = cardW > 0 and cardW < 640
+        -- La portada aprovecha el espacio sin alcanzar el progreso ni los controles.
+        local albumSz = 118
+        if cardW > 0 and cardH > 0 then
+            albumSz = math.clamp(math.floor(math.min(cardW * 0.46, cardH - 214, 152)), 48, 152)
+        end
+
+        NowPlayingCard.Size = UDim2.new(1, 0, 1, 0)
+
+        AlbumArt.Size = UDim2.new(0, albumSz, 0, albumSz)
+        AlbumArt.Position = UDim2.new(0.5, -(albumSz / 2), 0, 38)
+
+        InfoFrame.Size = UDim2.new(1, -28, 0, 62)
+        InfoFrame.Position = UDim2.new(0, 14, 0, albumSz + 42)
+
+        PlayerSongTitle.TextSize = compactCard and 19 or 21
+        PlayerSongArtist.Position = UDim2.new(0, 0, 0, 27)
+        PlayerSongArtist.TextSize = compactCard and 12 or 13
+        PlayerMeta.Position = UDim2.new(0, 0, 0, 46)
+        PlayerMeta.TextSize = 10
+
+        local progressTop = albumSz + 108
+        ProgressTrack.Size = UDim2.new(1, -28, 0, 5)
+        SeekHitbox.Size = UDim2.new(1, -28, 0, 28)
         ProgressTrack.Position = UDim2.new(0, 14, 0, progressTop)
         SeekHitbox.Position = UDim2.new(0, 14, 0, progressTop - 14)
         ProgressTimeLeft.Position = UDim2.new(0, 14, 0, progressTop + 8)
@@ -1138,58 +1200,4 @@
                         pcall(function()
                             SpotifyState.IsPlaying = false
                             SpotifyState.CurrentPausedPosition = math.max(0, tonumber(SpotifyState.CurrentSound.TimePosition) or 0)
-                            SpotifyState.CurrentSound:Pause()
-                        end)
-                        PlayerMeta.Text = GetText("Pausado por el temporizador", "Paused by sleep timer")
-                        syncPlaybackUI()
-                    end
-                end
-                if PM.Panel.Visible then refreshSpotifyPlaybackMenu() end
-            end
-            task.wait(1)
-        end
-    end)
-
-    local FloatingPlayer = nil
-    local FP = {mini = false, lastCover = nil, rotation = 0}
-    local function previousTrack()
-        if #SpotifyState.Catalog == 0 then return end
-        local index = SpotifyState.SelectedIndex - 1
-        if index < 1 then index = #SpotifyState.Catalog end
-        if SpotifyState.FavoriteNeighbor then
-            index = SpotifyState.FavoriteNeighbor(SpotifyState.SelectedIndex, -1) or index
-        end
-        playTrack(index)
-    end
-    local function nextTrack()
-        if #SpotifyState.Catalog == 0 then return end
-        local index = SpotifyState.SelectedIndex + 1
-        if index > #SpotifyState.Catalog then index = 1 end
-        if SpotifyState.FavoriteNeighbor then
-            index = SpotifyState.FavoriteNeighbor(SpotifyState.SelectedIndex, 1) or index
-        end
-        playTrack(index)
-    end
-    local function togglePlayback()
-        if SpotifyState.CurrentSound then
-            if SpotifyState.IsPlaying then
-                SpotifyState.IsPlaying = false
-                pcall(function()
-                    SpotifyState.CurrentPausedPosition = math.max(0, tonumber(SpotifyState.CurrentSound.TimePosition) or 0)
-                    SpotifyState.CurrentSound:Pause()
-                end)
-                PlayerMeta.Text = GetText("Reproducción pausada", "Playback paused")
-            else
-                SpotifyState.IsPlaying = true
-                pcall(function()
-                    if SpotifyState.CurrentPausedPosition and SpotifyState.CurrentPausedPosition > 0 then SpotifyState.CurrentSound.TimePosition = SpotifyState.CurrentPausedPosition end
-                    SpotifyState.CurrentSound:Play()
-                end)
-                PlayerMeta.Text = GetText("Reproducción activa", "Playback active")
-            end
-            syncPlaybackUI()
-        elseif SpotifyState.Catalog[SpotifyState.SelectedIndex] then
-            playTrack(SpotifyState.SelectedIndex)
-        end
-    end
-    -- La cabecera comparte el sonido de Spotify y conserva 
+   

@@ -1,4 +1,43 @@
-                   end
+  ctl.Grab()
+                                local p = unproject(screenOf(input))
+                                if p then ctl.MoveTo(p) end
+                            end
+                        end)
+                        track(UserInputService.InputChanged:Connect(function(input)
+                            if not holdInput then return end
+                            local mouseDrag = holdInput.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseMovement
+                            if input == holdInput or mouseDrag then
+                                local p = unproject(screenOf(input))
+                                if p then ctl.MoveTo(p) end
+                            end
+                        end))
+                        track(UserInputService.InputEnded:Connect(function(input)
+                            if not holdInput then return end
+                            if input == holdInput or (holdInput.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseButton1) then
+                                holdInput = nil
+                                TabPage.ScrollingEnabled = prevScroll
+                                ctl.Release()
+                            end
+                        end))
+                    end
+
+                    -- Owner (mousoza) sentado en el piso, al fondo y a un costado, mirando de un lado a otro
+                    task.spawn(function()
+                        local okId, ownerId = pcall(function()
+                            return Players:GetUserIdFromNameAsync("mousoza")
+                        end)
+                        if not okId or type(ownerId) ~= "number" then return end
+                        local okM, owner = pcall(function()
+                            return Players:CreateHumanoidModelFromUserId(ownerId)
+                        end)
+                        if not okM or not owner or not World.Parent then return end
+                        owner.Name = "HomeOwnerModel"
+                        cleanModel(owner)
+                        owner.Parent = World
+                        local oRoot = owner:FindFirstChild("HumanoidRootPart") or owner:FindFirstChild("UpperTorso") or owner:FindFirstChild("Torso")
+                        if oRoot and owner.PrimaryPart == nil then
+                            pcall(function() owner.PrimaryPart = oRoot end)
+                        end
                         pcall(function()
                             local H = (okBox and size) and size.Y or 5
                             local floorY = (okBox and cf) and (cf.Position.Y - size.Y / 2) or -2.5
@@ -859,64 +898,3 @@
     function Window:SetTextEffect(mode)
         stopTextEffect()
         Window.CurrentTextEffect = mode
-        SavedConfig.CurrentEffect = mode
-        SaveConfig()
-        -- Optimización: el efecto elegido queda guardado, pero no corre su loop
-        if PerfOpt.Flags.NoTextEffects then mode = "Off" end
-
-        if mode == "Off" then
-            for _, obj in ipairs(getAllTextObjects()) do
-                local role = obj:GetAttribute("ThemeTextRole")
-                if role and Theme[role] then
-                    obj.TextColor3 = Theme[role]
-                elseif not role then
-                    obj.TextColor3 = Theme.Text
-                end
-            end
-            return
-        end
-
-        local elapsed = 0
-        local RunService = game:GetService("RunService")
-
-        if mode == "WhiteCyan" then
-            local colorA = Color3.fromRGB(255, 255, 255)
-            local colorB = Color3.fromRGB(120, 225, 255)
-            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
-                local alpha = (math.sin(elapsed * 1.6) + 1) / 2
-                applyTextColorToAll(colorA:Lerp(colorB, alpha))
-            end))
-
-        elseif mode == "WhitePink" then
-            local colorA = Color3.fromRGB(255, 255, 255)
-            local colorB = Color3.fromRGB(255, 130, 205)
-            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
-                local alpha = (math.sin(elapsed * 0.6) + 1) / 2
-                applyTextColorToAll(colorA:Lerp(colorB, alpha))
-            end))
-
-        elseif mode == "Rainbow" then
-            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
-                local hue = (elapsed * 0.12) % 1
-                applyTextColorToAll(Color3.fromHSV(hue, 0.85, 1))
-            end))
-
-        elseif mode == "CatRainbow" then
-            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
-                local cycle = (elapsed * 5) % 1
-                
-                local color
-                if cycle < 0.5 then
-                    local t = cycle * 2
-                    color = Color3.fromRGB(
-                        255,
-                        math.floor(100 + (255 - 100) * t),
-                        math.floor(150 + (255 - 150) * t)
-                    )
-                else
-                    local t = (cycle - 0.5) * 2
-     

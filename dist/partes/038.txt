@@ -1,4 +1,70 @@
- true then
+  return likedA and not likedB
+            end
+            return a < b
+        end)
+
+        return order
+    end
+
+
+    local function normalizeSearchText(value)
+        local s = tostring(value or "")
+        local replacements = {
+            ["á"] = "a", ["à"] = "a", ["ä"] = "a", ["â"] = "a", ["ã"] = "a", ["å"] = "a",
+            ["Á"] = "a", ["À"] = "a", ["Ä"] = "a", ["Â"] = "a", ["Ã"] = "a", ["Å"] = "a",
+            ["é"] = "e", ["è"] = "e", ["ë"] = "e", ["ê"] = "e",
+            ["É"] = "e", ["È"] = "e", ["Ë"] = "e", ["Ê"] = "e",
+            ["í"] = "i", ["ì"] = "i", ["ï"] = "i", ["î"] = "i",
+            ["Í"] = "i", ["Ì"] = "i", ["Ï"] = "i", ["Î"] = "i",
+            ["ó"] = "o", ["ò"] = "o", ["ö"] = "o", ["ô"] = "o", ["õ"] = "o",
+            ["Ó"] = "o", ["Ò"] = "o", ["Ö"] = "o", ["Ô"] = "o", ["Õ"] = "o",
+            ["ú"] = "u", ["ù"] = "u", ["ü"] = "u", ["û"] = "u",
+            ["Ú"] = "u", ["Ù"] = "u", ["Ü"] = "u", ["Û"] = "u",
+            ["ñ"] = "n", ["Ñ"] = "n",
+            ["ç"] = "c", ["Ç"] = "c",
+        }
+        for from, to in pairs(replacements) do
+            s = s:gsub(from, to)
+        end
+        s = s:lower()
+        s = trim(s)
+        return s
+    end
+
+    local function getVisibleRenderOrder()
+        local query = normalizeSearchText(SpotifyState.SearchQuery or "")
+        local order = getRenderOrder()
+        local filtered = {}
+
+        for _, index in ipairs(order) do
+            local track = SpotifyState.Catalog[index]
+            local matchesView = true
+            if SpotifyState.MySongsView then
+                matchesView = track ~= nil and track.IsUserSong == true
+            elseif SpotifyState.FavoritesView then
+                matchesView = SpotifyState.CurrentLiked[index] == true
+            end
+            if matchesView then
+                filtered[#filtered + 1] = index
+            end
+        end
+
+        if query == "" then
+            return filtered
+        end
+
+        local tokens = {}
+        for token in query:gmatch("%S+") do
+            tokens[#tokens + 1] = token
+        end
+
+        table.clear(filtered)
+        for _, index in ipairs(order) do
+            local track = SpotifyState.Catalog[index]
+            if SpotifyState.MySongsView and (not track or track.IsUserSong ~= true) then
+                continue
+            end
+            if not SpotifyState.MySongsView and SpotifyState.FavoritesView and SpotifyState.CurrentLiked[index] ~= true then
                 continue
             end
             if track then
@@ -1159,66 +1225,4 @@
         if SpotifyState.CatalogLoaded then
             renderSongRows()
         end
-    end
-
-    FavoritesBackButton.Activated:Connect(function()
-        SpotifyState.FavoritesView = false
-        SpotifyState.MySongsView = false
-        SongList.CanvasPosition = Vector2.new(0, 0)
-        refreshSpotifyCatalogMode()
-    end)
-
-    SongSearchBox:GetPropertyChangedSignal("Text"):Connect(function()
-        SpotifyState.SearchQuery = SongSearchBox.Text or ""
-        if renderSongRows then
-            renderSongRows()
-        end
-        updateSongListCanvas()
-    end)
-
-    SpotifyRootLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
-        updateSpotifyCanvas()
-    end)
-
-    if Window._SpotifyAmbient then
-        Window._SpotifyAmbient.LayoutCatalog = function()
-            local inset = Window.CompactNavigation and 60 or 0
-            local subview = SpotifyState.FavoritesView == true or SpotifyState.MySongsView == true
-            SongSearchHolder.Position = UDim2.new(0, 12 + inset, 0, subview and 50 or 8)
-            SongSearchHolder.Size = UDim2.new(1, -24 - inset, 0, 30)
-            FavoritesHeader.Position = UDim2.new(0, 12 + inset, 0, 8)
-            FavoritesHeader.Size = UDim2.new(1, -24 - inset, 0, 34)
-        end
-    end
-
-    local function applySpotifyNowPlayingLayout()
-        local m = getSpotifyMetrics()
-        local cardW, cardH = 0, 0
-        pcall(function()
-            local size = spotifyLogicalSize(NowPlayingCard)
-            cardW, cardH = size.X, size.Y
-        end)
-        local compactCard = cardW > 0 and cardW < 640
-        -- La portada aprovecha el espacio sin alcanzar el progreso ni los controles.
-        local albumSz = 118
-        if cardW > 0 and cardH > 0 then
-            albumSz = math.clamp(math.floor(math.min(cardW * 0.46, cardH - 214, 152)), 48, 152)
-        end
-
-        NowPlayingCard.Size = UDim2.new(1, 0, 1, 0)
-
-        AlbumArt.Size = UDim2.new(0, albumSz, 0, albumSz)
-        AlbumArt.Position = UDim2.new(0.5, -(albumSz / 2), 0, 38)
-
-        InfoFrame.Size = UDim2.new(1, -28, 0, 62)
-        InfoFrame.Position = UDim2.new(0, 14, 0, albumSz + 42)
-
-        PlayerSongTitle.TextSize = compactCard and 19 or 21
-        PlayerSongArtist.Position = UDim2.new(0, 0, 0, 27)
-        PlayerSongArtist.TextSize = compactCard and 12 or 13
-        PlayerMeta.Position = UDim2.new(0, 0, 0, 46)
-        PlayerMeta.TextSize = 10
-
-        local progressTop = albumSz + 108
-        ProgressTrack.Size = UDim2.new(1, -28, 0, 5)
-        SeekHitbox.Size
+    

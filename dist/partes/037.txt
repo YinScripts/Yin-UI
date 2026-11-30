@@ -1,4 +1,51 @@
-, Color = WHITE, Thickness = 2 })
+ackgroundTransparency = 0, Font = Enum.Font.GothamBlack, Visible = false, ZIndex = DZ + 9 })
+    corner(dToast, 999)
+    goldGradient(dToast, 0)
+    local dToastScale = mk("UIScale", { Parent = dToast, Scale = 1 })
+
+    -- dedo que toca (círculo blanco con onda)
+    local dFinger = dframe({ Size = UDim2.fromOffset(18, 18), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.85, 0.9), BackgroundColor3 = WHITE, BackgroundTransparency = 0.15, ZIndex = DZ + 10 })
+    corner(dFinger, 999)
+    mk("UIStroke", { Parent = dFinger, Color = Color3.new(0, 0, 0), Thickness = 1.5, Transparency = 0.5 })
+    local dFingerScale = mk("UIScale", { Parent = dFinger, Scale = 1 })
+
+    local demoGen = 0
+    local ringTween = nil
+    -- posición (en el cuadrado) del centro de un elemento del mini panel
+    local function centerOf(el)
+        if el.Parent == dPanel then
+            local p = el.Position
+            -- dPanel: x 0.04..0.96, y 0.04..0.34 del cuadrado
+            return UDim2.new(0.04 + p.X.Scale * 0.92, 0, 0.04 + (p.Y.Scale + 0.17) * 0.3, 0)
+        end
+        return el.Position
+    end
+    local function demoReset()
+        if ringTween then ringTween:Cancel() ringTween = nil end
+        dIdText.Text = "ID: "
+        dBase.ImageTransparency, dRing.ImageTransparency, dRing.Rotation = 1, 1, 0
+        dRing.ImageColor3 = WHITE
+        dBtn.BackgroundColor3 = Color3.fromRGB(60, 60, 70)
+        dBtn.Position = UDim2.fromScale(0.5, 0.58)
+        dBtnScale.Scale = 1
+        chipSpin.BackgroundColor3 = Color3.fromRGB(50, 50, 60)
+        dToast.Visible = false
+        dCaption.Text = ""
+    end
+    local function runDemo(gen)
+        local function alive() return demoGen == gen and PSheet.Visible end
+        local function pause(t)
+            task.wait(t)
+            return alive()
+        end
+        local function tap(el)
+            TweenService:Create(dFinger, TweenInfo.new(0.45, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Position = centerOf(el) }):Play()
+            if not pause(0.5) then return false end
+            TweenService:Create(dFingerScale, TweenInfo.new(0.08), { Scale = 0.65 }):Play()
+            -- onda del toque
+            local ring = dframe({ Size = UDim2.fromOffset(16, 16), AnchorPoint = Vector2.new(0.5, 0.5), Position = dFinger.Position, BackgroundTransparency = 1, ZIndex = DZ + 9 })
+            corner(ring, 999)
+            local rs = mk("UIStroke", { Parent = ring, Color = WHITE, Thickness = 2 })
             TweenService:Create(ring, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = UDim2.fromOffset(40, 40) }):Play()
             TweenService:Create(rs, TweenInfo.new(0.4), { Transparency = 1 }):Play()
             task.delay(0.45, function() ring:Destroy() end)
@@ -875,70 +922,4 @@
             local likedA = SpotifyState.CurrentLiked[a] == true
             local likedB = SpotifyState.CurrentLiked[b] == true
             if likedA ~= likedB then
-                return likedA and not likedB
-            end
-            return a < b
-        end)
-
-        return order
-    end
-
-
-    local function normalizeSearchText(value)
-        local s = tostring(value or "")
-        local replacements = {
-            ["á"] = "a", ["à"] = "a", ["ä"] = "a", ["â"] = "a", ["ã"] = "a", ["å"] = "a",
-            ["Á"] = "a", ["À"] = "a", ["Ä"] = "a", ["Â"] = "a", ["Ã"] = "a", ["Å"] = "a",
-            ["é"] = "e", ["è"] = "e", ["ë"] = "e", ["ê"] = "e",
-            ["É"] = "e", ["È"] = "e", ["Ë"] = "e", ["Ê"] = "e",
-            ["í"] = "i", ["ì"] = "i", ["ï"] = "i", ["î"] = "i",
-            ["Í"] = "i", ["Ì"] = "i", ["Ï"] = "i", ["Î"] = "i",
-            ["ó"] = "o", ["ò"] = "o", ["ö"] = "o", ["ô"] = "o", ["õ"] = "o",
-            ["Ó"] = "o", ["Ò"] = "o", ["Ö"] = "o", ["Ô"] = "o", ["Õ"] = "o",
-            ["ú"] = "u", ["ù"] = "u", ["ü"] = "u", ["û"] = "u",
-            ["Ú"] = "u", ["Ù"] = "u", ["Ü"] = "u", ["Û"] = "u",
-            ["ñ"] = "n", ["Ñ"] = "n",
-            ["ç"] = "c", ["Ç"] = "c",
-        }
-        for from, to in pairs(replacements) do
-            s = s:gsub(from, to)
-        end
-        s = s:lower()
-        s = trim(s)
-        return s
-    end
-
-    local function getVisibleRenderOrder()
-        local query = normalizeSearchText(SpotifyState.SearchQuery or "")
-        local order = getRenderOrder()
-        local filtered = {}
-
-        for _, index in ipairs(order) do
-            local track = SpotifyState.Catalog[index]
-            local matchesView = true
-            if SpotifyState.MySongsView then
-                matchesView = track ~= nil and track.IsUserSong == true
-            elseif SpotifyState.FavoritesView then
-                matchesView = SpotifyState.CurrentLiked[index] == true
-            end
-            if matchesView then
-                filtered[#filtered + 1] = index
-            end
-        end
-
-        if query == "" then
-            return filtered
-        end
-
-        local tokens = {}
-        for token in query:gmatch("%S+") do
-            tokens[#tokens + 1] = token
-        end
-
-        table.clear(filtered)
-        for _, index in ipairs(order) do
-            local track = SpotifyState.Catalog[index]
-            if SpotifyState.MySongsView and (not track or track.IsUserSong ~= true) then
-                continue
-            end
-            if not SpotifyState.MySongsView and SpotifyState.FavoritesView and SpotifyState.CurrentLiked[index] ~=
+              

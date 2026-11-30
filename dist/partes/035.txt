@@ -1,4 +1,56 @@
- local st = mk("UIStroke", { Parent = btn, Thickness = 1.5 })
+ngle = st.time * math.rad(spd) * dir
+                    lbl.Position = UDim2.new(off, math.cos(angle) * radius, off, math.sin(angle) * radius)
+                elseif mv == "Float" then
+                    lbl.Position = UDim2.new(off, 0, off, math.sin(st.time * (2 * math.pi / spd)) * (amt ~= 0 and amt or 4))
+                elseif mv == "Shake" then
+                    local intensity = amt ~= 0 and amt or 2
+                    lbl.Position = UDim2.new(off, math.sin(st.time * spd * math.pi * 2 + 0.3) * intensity, off, math.cos(st.time * spd * math.pi * 2) * intensity)
+                elseif mv == "Fade" then
+                    local maxAlpha = math.clamp(amt ~= 0 and amt or 0.6, 0, 1)
+                    lbl.ImageTransparency = ((math.sin(st.time * (2 * math.pi / spd)) + 1) / 2) * maxAlpha
+                end
+            end
+        end
+    end
+    -- Botón base: círculo del color del tema (o el elegido) + borde 1.5, igual que ToggleButton
+    local function paintButtonBase(btn, btnStroke, icon)
+        if icon.NoBackground then
+            btn.BackgroundTransparency = 1
+            btnStroke.Transparency = 1
+        else
+            btn.BackgroundTransparency = 0
+            btn.BackgroundColor3 = icon.BgColor or Theme.Accent
+            btnStroke.Transparency = 0
+            btnStroke.Color = icon.BorderColor or Theme.Accent
+        end
+    end
+    -- Miniatura fija (tarjetas y cabecera): botón + todas las capas, sin animar
+    local function composite(parent, icon, px, z)
+        local holder = mk("Frame", {
+            Parent = parent,
+            Name = "LogoComposite",
+            Size = UDim2.fromOffset(px, px),
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromScale(0.5, 0.5),
+            BackgroundTransparency = 1,
+            ZIndex = z,
+        })
+        -- el botón se achica si alguna capa es grande, así todo entra en la miniatura
+        local maxScale = 1
+        for _, lay in ipairs(icon.Layers or {}) do
+            maxScale = math.max(maxScale, tonumber(lay.Scale) or 1.6)
+        end
+        local frac = math.clamp(0.98 / maxScale, 0.3, 0.62)
+        local btn = mk("Frame", {
+            Parent = holder,
+            Size = UDim2.fromScale(frac, frac),
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromScale(0.5, 0.5),
+            BorderSizePixel = 0,
+            ZIndex = z,
+        })
+        corner(btn, 999)
+        local st = mk("UIStroke", { Parent = btn, Thickness = 1.5 })
         paintButtonBase(btn, st, icon)
         buildLayers(btn, icon.Layers or {}, z)
         return holder
@@ -697,53 +749,4 @@
         local c = pickColor()
         PickArea.BackgroundColor3 = Color3.fromHSV(PK.H, 1, 1)
         PickHandle.Position = UDim2.fromScale(PK.S, 1 - PK.V)
-        PickHueHandle.Position = UDim2.fromScale(0.5, PK.H)
-        PickSwatch.BackgroundColor3 = c
-        if not PickHex:IsFocused() then PickHex.Text = toHex(c) end
-        if PK.onLive then PK.onLive(c) end
-    end
-    local function pickSet(c)
-        local h, s, v = c:ToHSV()
-        if s > 0.001 then PK.H = h end
-        PK.S, PK.V = s, v
-        pickRefresh()
-    end
-    for i, c in ipairs({
-        Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 82, 82), Color3.fromRGB(255, 160, 60), Color3.fromRGB(255, 214, 70),
-        Color3.fromRGB(110, 255, 120), Color3.fromRGB(60, 220, 255), Color3.fromRGB(90, 120, 255), Color3.fromRGB(180, 100, 255),
-        Color3.fromRGB(255, 105, 200), Color3.fromRGB(120, 120, 130), Color3.fromRGB(30, 30, 34), Color3.fromRGB(0, 0, 0),
-    }) do
-        local q = mk("TextButton", { Parent = PickQuick, BackgroundColor3 = c, Text = "", LayoutOrder = i, ZIndex = Z + 63 })
-        corner(q, 999)
-        mk("UIStroke", { Parent = q, Color = WHITE, Thickness = 1, Transparency = 0.5 })
-        q.MouseButton1Click:Connect(function() pickSet(c) end)
-    end
-    local function pickAt(pos)
-        if PK.drag == "SV" then
-            local a, s = PickArea.AbsolutePosition, PickArea.AbsoluteSize
-            if s.X <= 0 or s.Y <= 0 then return end
-            PK.S = math.clamp((pos.X - a.X) / s.X, 0, 1)
-            PK.V = math.clamp(1 - (pos.Y - a.Y) / s.Y, 0, 1)
-        elseif PK.drag == "H" then
-            local a, s = PickHue.AbsolutePosition, PickHue.AbsoluteSize
-            if s.Y <= 0 then return end
-            PK.H = math.clamp((pos.Y - a.Y) / s.Y, 0, 0.999)
-        end
-        pickRefresh()
-    end
-    local function isPress(input)
-        return input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch
-    end
-    PickArea.InputBegan:Connect(function(input) if isPress(input) then PK.drag = "SV" pickAt(input.Position) end end)
-    PickHue.InputBegan:Connect(function(input) if isPress(input) then PK.drag = "H" pickAt(input.Position) end end)
-    PickHex.FocusLost:Connect(function()
-        local c = fromHex(PickHex.Text)
-        if c then pickSet(c) else pickRefresh() end
-    end)
-    local function closePicker(apply)
-        PickOverlay.Visible = false
-        PK.drag = nil
-        if apply and PK.onApply then PK.onApply(pickColor()) elseif PK.onCancel then PK.onCancel() end
-        PK.onApply, PK.onCancel, PK.onLive = nil, nil, nil
-    end
-    PickCan
+        PickHueHandle.Position = UDi

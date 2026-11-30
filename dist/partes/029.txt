@@ -1,4 +1,64 @@
-naged", true)
+ity = 0, Spread = 0.50},
+            ColorGradingEffect = {Enabled = false, TonemapperPreset = Enum.TonemapperPreset.Default},
+        },
+    }
+
+    function ShaderCore.new()
+        local self = setmetatable({}, ShaderCore)
+        self.Namespace = "YinYangShader"
+        self.Targets = shaderCopy(ShaderTargets)
+        self.Presets = shaderCopy(ShaderPresets)
+        self.Instances = {}
+        self.Created = {}
+        self.Original = {}
+        self.Tweens = {}
+        self.ActivePreset = nil
+        self.Destroyed = false
+        return self
+    end
+
+    function ShaderCore:_assertAlive()
+        assert(not self.Destroyed, "El sistema de shaders ya fue destruido")
+    end
+
+    function ShaderCore:_resolve(id, allowCreate)
+        local spec = self.Targets[id]
+        if not spec then return nil, "target no registrado: " .. tostring(id) end
+        if spec.instance then
+            if spec.instance and spec.instance.Parent then return spec.instance, false end
+            return nil, "target destruido: " .. tostring(id)
+        end
+        if spec.kind == "service" then
+            local ok, service = shaderSafe(function() return game:GetService(spec.serviceName) end)
+            if ok then return service, false end
+            return nil, service
+        end
+        local parent = shaderParent(spec)
+        if not parent then return nil, "parent no disponible para " .. tostring(id) end
+        local cached = self.Instances[id]
+        if cached and cached.Parent == parent and cached.ClassName == spec.className then
+            return cached, self.Created[id] == true
+        end
+        local managedName = self.Namespace .. "_" .. id
+        local named = parent:FindFirstChild(managedName)
+        if named and named.ClassName == spec.className then
+            self.Instances[id] = named
+            return named, self.Created[id] == true
+        end
+        local existing = parent:FindFirstChildOfClass(spec.className)
+        if existing then
+            self.Instances[id] = existing
+            return existing, false
+        end
+        if allowCreate == false then
+            return nil, "no existe " .. spec.className
+        end
+        local ok, created = shaderSafe(function()
+            local instance = Instance.new(spec.className)
+            instance.Name = managedName
+            instance.Parent = parent
+            pcall(function()
+                instance:SetAttribute("YinYangShaderManaged", true)
                 instance:SetAttribute("YinYangShaderTarget", id)
             end)
             return instance
@@ -877,53 +937,4 @@ naged", true)
         if self.SceneAnchor and (root.Position - self.SceneAnchor).Magnitude > 600 then
             self.SceneAnchor = root.Position
             for part in pairs(self.Original) do
-                if not (part and part.Parent) then self.Original[part] = nil; self.Applied[part] = nil end
-            end
-            self.SceneQueue, self.SceneCursor, self.SceneComplete = {}, 1, false
-            self:QueueSceneCoverage()
-        elseif not self.SceneAnchor then
-            self.SceneAnchor = root.Position
-        end
-        local profile = shaderQualityProfile()
-        local active, count = {}, 0
-        local parts, distance = self:_sortedScan(root.Position, profile.reflectionRadius, character)
-        for _, part in ipairs(parts) do
-            if count >= profile.reflectionLimit then break end
-            if not part:IsDescendantOf(character) and self:_applyWetPart(part) then
-                active[part] = true
-                count = count + 1
-            end
-        end
-        if self.CharacterSpecularEnabled and character then
-            local characterCount = 0
-            for _, part in ipairs(character:GetDescendants()) do
-                if characterCount >= 28 then break end
-                if part:IsA("BasePart") and self:_applyWetPart(part) then
-                    active[part] = true
-                    characterCount = characterCount + 1
-                end
-            end
-        end
-        if not self.SceneCoverage then
-            -- histéresis: lo que ya brillaba se queda mientras siga dentro del radio (sin parpadeo en el borde del límite)
-            local keepRadius = profile.reflectionRadius * 1.15
-            for part in pairs(self.Applied) do
-                local near = part and part.Parent and distance[part] ~= nil and distance[part] <= keepRadius
-                if not active[part] and not near and not self.CharacterApplied[part] then
-                    local original = self.Original[part]
-                    if original ~= nil and part and part.Parent then pcall(function() part.Reflectance = original end) end
-                    self.Original[part] = nil
-                    self.Applied[part] = nil
-                end
-            end
-        end
-        if self.SceneCoverage and #self.SceneQueue == 0 then self:QueueSceneCoverage() end
-        self:_refreshContact()
-        self:_refreshSceneShadows()
-    end
-
-    function ShaderReflections:Restore()
-        for part, original in pairs(self.Original) do
-            if part and part.Parent then pcall(function() part.Reflectance = original end) end
-        end
-        self.Original, self.Applied, self.ModelApplied, self.CharacterApplie
+                if not (part and part.Pa

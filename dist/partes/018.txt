@@ -1,4 +1,73 @@
-           updateKeybindButton(entry)
+layName = keyName
+        pcall(function()
+            local keyCode = Enum.KeyCode[keyName]
+            if keyCode then
+                local formatted = UserInputService:GetStringForKeyCode(
+                    keyCode,
+                    Enum.KeyCodeStringFormat.Short
+                )
+                if type(formatted) == "string" and formatted ~= "" then
+                    displayName = formatted
+                end
+            end
+        end)
+        return displayName
+    end
+
+    local function updateKeybindButton(entry)
+        if entry and entry.Button and entry.Button.Parent then
+            entry.Button.Text = GetText("Tecla: ", "Key: ") .. keyNameToDisplay(entry.KeyName)
+            entry.Button.TextColor3 = Theme.TextDim
+        end
+    end
+
+    Window.BeginKeybindCapture = function(entry)
+        if not entry or not entry.Button or not entry.Button.Parent then return end
+
+        if Window._keybindCapture and Window._keybindCapture ~= entry then
+            Window._keybindCapture.Capturing = false
+            updateKeybindButton(Window._keybindCapture)
+        end
+
+        entry.Capturing = true
+        Window._keybindCapture = entry
+        entry.Button.Text = GetText("Pulsa una tecla", "Press a key")
+        entry.Button.TextColor3 = Theme.AccentText
+    end
+
+    Window.RegisterKeybind = function(id, button, activate)
+        if type(id) ~= "string" or id == "" or not button or type(activate) ~= "function" then
+            return nil
+        end
+
+        local entry = Window.Keybinds[id] or {}
+        entry.Button = button
+        entry.Activate = activate
+        entry.KeyName = SavedConfig.Keybinds[id]
+        entry.Capturing = false
+
+        entry.Update = function()
+            updateKeybindButton(entry)
+        end
+
+        entry.SetKey = function(keyName)
+            if type(keyName) ~= "string" or keyName == "" then return end
+
+            for otherId, other in pairs(Window.Keybinds) do
+                if otherId ~= id and other.KeyName == keyName then
+                    other.KeyName = nil
+                    SavedConfig.Keybinds[otherId] = nil
+                    if other.Update then other.Update() end
+                end
+            end
+
+            entry.KeyName = keyName
+            SavedConfig.Keybinds[id] = keyName
+            entry.Capturing = false
+            if Window._keybindCapture == entry then
+                Window._keybindCapture = nil
+            end
+            updateKeybindButton(entry)
             SaveConfig()
         end
 
@@ -932,53 +1001,4 @@
                 end)
                 local n = #pills
                 conn = RunService.RenderStepped:Connect(function(dt)
-                    dt = math.min(dt, 0.05)
-                    k = k + (target - k) * math.min(dt * 7, 1)
-                    if not drag then rot = rot + dt * 0.18 end
-                    local e = 1 - (1 - math.clamp(k, 0, 1)) ^ 3
-                    orbit.Size = UDim2.fromOffset(2 * Rx * e, 2 * Ry * e)
-                    if anchor.Parent then anchor.Position = savedPos + UDim2.fromOffset(moveDelta.X * e, moveDelta.Y * e) end
-                    orbitStroke.Transparency = 1 - 0.55 * e
-                    dot.Size = UDim2.fromOffset(40, 40)
-                    for _, p in ipairs(pills) do
-                        local s = math.clamp(k * 1.25 - (p.i - 1) * 0.025, 0, 1)
-                        local ee = 1 - (1 - s) ^ 3
-                        local a = (p.i - 1) / n * math.pi * 2 + rot - math.pi / 2 + (1 - ee) * 1.8
-                        p.btn.Position = UDim2.fromOffset(cx + math.cos(a) * Rx * ee, cy + math.sin(a) * Ry * ee)
-                        p.scale.Scale = 0.3 + 0.7 * ee
-                        p.label.TextTransparency = 1 - ee
-                        p.btn.BackgroundTransparency = 1 - ee * 0.92
-                        p.stroke.Transparency = 1 - ee * (1 - (p.baseStroke or 0.45))
-                    end
-                    if closing and k < 0.03 then
-                        if anchor.Parent then anchor.Position = savedPos end
-                        conn:Disconnect()
-                        for _, c in ipairs(inputs) do c:Disconnect() end
-                        overlay:Destroy()
-                        Window._RadialOpen = false
-                    end
-                end)
-            end
-        end
-
-        function Tab:CreateContentContainer(name)
-            local container = mk("Frame", {
-                Name = name or "ContentContainer",
-                Size = UDim2.new(1, 0, 0, 0),
-                AutomaticSize = Enum.AutomaticSize.Y,
-                BackgroundTransparency = 1,
-                BorderSizePixel = 0,
-                ZIndex = 8,
-            }, TabPage)
-            mk("UIListLayout", {
-                Parent = container,
-                Padding = UDim.new(0, 6),
-                SortOrder = Enum.SortOrder.LayoutOrder,
-                VerticalAlignment = Enum.VerticalAlignment.Top,
-            })
-            return container
-        end
-
-        function Tab:SetContentContainer(container)
-            self._ContentParent = container or TabPage
-            return self.
+ 

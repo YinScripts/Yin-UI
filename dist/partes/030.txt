@@ -1,4 +1,53 @@
-d = {}, {}, {}, {}
+rent) then self.Original[part] = nil; self.Applied[part] = nil end
+            end
+            self.SceneQueue, self.SceneCursor, self.SceneComplete = {}, 1, false
+            self:QueueSceneCoverage()
+        elseif not self.SceneAnchor then
+            self.SceneAnchor = root.Position
+        end
+        local profile = shaderQualityProfile()
+        local active, count = {}, 0
+        local parts, distance = self:_sortedScan(root.Position, profile.reflectionRadius, character)
+        for _, part in ipairs(parts) do
+            if count >= profile.reflectionLimit then break end
+            if not part:IsDescendantOf(character) and self:_applyWetPart(part) then
+                active[part] = true
+                count = count + 1
+            end
+        end
+        if self.CharacterSpecularEnabled and character then
+            local characterCount = 0
+            for _, part in ipairs(character:GetDescendants()) do
+                if characterCount >= 28 then break end
+                if part:IsA("BasePart") and self:_applyWetPart(part) then
+                    active[part] = true
+                    characterCount = characterCount + 1
+                end
+            end
+        end
+        if not self.SceneCoverage then
+            -- histéresis: lo que ya brillaba se queda mientras siga dentro del radio (sin parpadeo en el borde del límite)
+            local keepRadius = profile.reflectionRadius * 1.15
+            for part in pairs(self.Applied) do
+                local near = part and part.Parent and distance[part] ~= nil and distance[part] <= keepRadius
+                if not active[part] and not near and not self.CharacterApplied[part] then
+                    local original = self.Original[part]
+                    if original ~= nil and part and part.Parent then pcall(function() part.Reflectance = original end) end
+                    self.Original[part] = nil
+                    self.Applied[part] = nil
+                end
+            end
+        end
+        if self.SceneCoverage and #self.SceneQueue == 0 then self:QueueSceneCoverage() end
+        self:_refreshContact()
+        self:_refreshSceneShadows()
+    end
+
+    function ShaderReflections:Restore()
+        for part, original in pairs(self.Original) do
+            if part and part.Parent then pcall(function() part.Reflectance = original end) end
+        end
+        self.Original, self.Applied, self.ModelApplied, self.CharacterApplied = {}, {}, {}, {}
         self:_restoreSkyMirror()
         self:_restoreTextures()
         self:_clearContact()
@@ -963,56 +1012,4 @@ d = {}, {}, {}, {}
         task.delay(delayTime, function()
             if not self.Enabled then return end
             local sound = Instance.new("Sound")
-            sound.Name = "YinYangShader_Thunder"
-            local speed
-            if pick then
-                sound.SoundId = pick.id
-                speed = self.Random:NextNumber(0.92, 1.04)
-            else
-                sound.SoundId = "rbxassetid://107459242972988"
-                speed = self.Random:NextNumber(0.26, 0.34)
-            end
-            sound.PlaybackSpeed = speed
-            -- más fuerte cuanto más cerca y más intenso el rayo
-            local near = 1 - math.clamp(((distance or 300) - 170) / 260, 0, 1)
-            local peak = math.clamp(self.SoundVolume * (1.8 + near * 1.2) * (strength or 1), 0.15, 1)
-            sound.Volume = pick and peak or 0
-            sound.Parent = SoundService
-            pcall(function() sound:Play() end)
-            if pick then
-                -- el audio real ya trae su propio retumbo: se deja sonar entero y se borra al terminar
-                task.delay(pick.length / speed + 0.5, function() pcall(function() sound:Destroy() end) end)
-            else
-                TweenService:Create(sound, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Volume = peak}):Play()
-                task.delay(0.6, function()
-                    TweenService:Create(sound, TweenInfo.new(2.6, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {Volume = 0}):Play()
-                end)
-                task.delay(3.4, function() pcall(function() sound:Destroy() end) end)
-            end
-        end)
-    end
-
-    function ShaderRain:_endFlash(restore)
-        self.FlashToken = (self.FlashToken or 0) + 1
-        local base = self.FlashBase
-        self.FlashBase = nil
-        if base and restore then
-            pcall(function()
-                for property, value in pairs(base) do ShaderLightingService[property] = value end
-            end)
-        end
-        if self.BoltFolder then pcall(function() self.BoltFolder:Destroy() end) end
-        self.BoltFolder = nil
-    end
-
-    -- Destello real: 2-4 pulsos rápidos con oscuridad entre medio, ilumina hasta las sombras, y se apaga suave
-    function ShaderRain:Flash(strength, withBolt)
-        if not self.Enabled then return end
-        strength = math.clamp(tonumber(strength) or 1, 0.2, 1.4)
-        self.FlashToken = (self.FlashToken or 0) + 1
-        local token = self.FlashToken
-        local lighting = ShaderLightingService
-        local base = self.FlashBase
-        if not base then
-            base = {
-                Brig
+            sound.Name = "YinYa

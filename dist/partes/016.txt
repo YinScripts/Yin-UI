@@ -1,4 +1,4 @@
-LastRelX = 0
+X = 0
 
     ToggleButton.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
@@ -50,30 +50,53 @@ LastRelX = 0
 
     buildAnimatedBorder(Main, Theme.Border, UDim.new(0, 10))
 
-    -- Marcos en las esquinas (pedido de Nick): una L en cada esquina con aura, línea interior y rombo en el vértice.
-    -- Todo lleva ThemeRole (Accent / Text): Window:SetTheme los repinta solos, así se adaptan a cualquier tema.
-    -- Se apagan desde Ajustes > Marcos (SavedConfig.CornerFrames). Va en una función aparte: no suma locales a esta.
-    ;(function(M)
+    -- Marcos en las esquinas (pedido de Nick): una L en cada esquina, centrada SOBRE el borde de la ventana
+    -- (ni adentro ni afuera), con aura, línea interior y rombo en el vértice exacto de la esquina.
+    -- Main recorta lo que sale de él (ClipsDescendants), así que los marcos van en una capa hermana que copia
+    -- su posición, tamaño, escala y visibilidad. Todo lleva ThemeRole: SetTheme los repinta solos.
+    -- Se apagan desde Ajustes > Interfaz > Marcos (SavedConfig.CornerFrames). Función aparte: no suma locales.
+    ;(function(M, MS)
         local holder = mk("Frame", {
             Name = "YinMarcos",
-            Size = UDim2.fromScale(1, 1),
+            AnchorPoint = M.AnchorPoint,
+            Position = M.Position,
+            Size = M.Size,
             BackgroundTransparency = 1,
-            Visible = SavedConfig.CornerFrames ~= false,
-            ZIndex = 60,
-        }, M)
-        local LARGO, GROSOR, MARGEN = 38, 3, 5
+            Active = false,
+            ZIndex = (M.ZIndex or 5) + 55,
+        }, M.Parent)
+        local hScale = mk("UIScale", { Scale = MS and MS.Scale or 1 }, holder)
+        local function sync()
+            holder.AnchorPoint = M.AnchorPoint
+            holder.Position = M.Position
+            holder.Size = M.Size
+            holder.Visible = M.Visible and SavedConfig.CornerFrames ~= false
+            if MS then hScale.Scale = MS.Scale end
+        end
+        for _, prop in ipairs({ "Position", "Size", "Visible", "AnchorPoint" }) do
+            M:GetPropertyChangedSignal(prop):Connect(sync)
+        end
+        if MS then MS:GetPropertyChangedSignal("Scale"):Connect(sync) end
+        M.AncestryChanged:Connect(function()
+            if not M.Parent then holder:Destroy() end
+        end)
+        -- Ajustes cambia SavedConfig.CornerFrames y llama a esto para refrescar
+        holder:GetAttributeChangedSignal("Refresh"):Connect(sync)
+
+        local LARGO, GROSOR = 40, 3
         local auras = {}
         for _, e in ipairs({ {0, 0}, {1, 0}, {0, 1}, {1, 1} }) do
             local ax, ay = e[1], e[2]
             local sx, sy = (ax == 0) and 1 or -1, (ay == 0) and 1 or -1
+            -- caja con su esquina exactamente en la esquina de la ventana
             local box = mk("Frame", {
                 AnchorPoint = Vector2.new(ax, ay),
-                Position = UDim2.new(ax, MARGEN * sx, ay, MARGEN * sy),
+                Position = UDim2.new(ax, 0, ay, 0),
                 Size = UDim2.fromOffset(LARGO, LARGO),
                 BackgroundTransparency = 1,
-                ZIndex = 60,
+                ZIndex = holder.ZIndex,
             }, holder)
-            -- barra de la L: sale del vértice y se desvanece hacia la punta libre
+            -- barra centrada sobre la línea del borde (corrimiento negativo = mitad afuera)
             local function barra(horiz, grosor, largo, corrimiento, role, transp, z)
                 local b = mk("Frame", {
                     AnchorPoint = Vector2.new(ax, ay),
@@ -82,7 +105,7 @@ LastRelX = 0
                     BackgroundColor3 = Theme[role] or Theme.Accent,
                     BackgroundTransparency = transp,
                     BorderSizePixel = 0,
-                    ZIndex = z,
+                    ZIndex = holder.ZIndex + z,
                 }, box)
                 b:SetAttribute("ThemeRole", role)
                 corner(b, 999)
@@ -96,33 +119,39 @@ LastRelX = 0
                 }, b)
                 return b
             end
-            -- aura suave detrás de la L
-            auras[#auras + 1] = barra(true, 9, LARGO + 4, -3, "Accent", 0.78, 60)
-            auras[#auras + 1] = barra(false, 9, LARGO + 4, -3, "Accent", 0.78, 60)
-            -- L principal
-            barra(true, GROSOR, LARGO, 0, "Accent", 0, 62)
-            barra(false, GROSOR, LARGO, 0, "Accent", 0, 62)
-            -- línea interior fina (doble trazo)
-            barra(true, 1, math.floor(LARGO * 0.55), 7, "Text", 0.4, 61)
-            barra(false, 1, math.floor(LARGO * 0.55), 7, "Text", 0.4, 61)
-            -- rombo en el vértice
+            -- aura suave, centrada en el borde
+            auras[#auras + 1] = barra(true, 10, LARGO, -5, "Accent", 0.78, 0)
+            auras[#auras + 1] = barra(false, 10, LARGO, -5, "Accent", 0.78, 0)
+            -- L principal, centrada en el borde
+            barra(true, GROSOR, LARGO, -math.floor(GROSOR / 2), "Accent", 0, 2)
+            barra(false, GROSOR, LARGO, -math.floor(GROSOR / 2), "Accent", 0, 2)
+            -- línea interior fina (doble trazo), un poco hacia adentro
+            barra(true, 1, math.floor(LARGO * 0.55), 5, "Text", 0.4, 1)
+            barra(false, 1, math.floor(LARGO * 0.55), 5, "Text", 0.4, 1)
+            -- rombo justo en el vértice de la esquina
             local rombo = mk("Frame", {
                 AnchorPoint = Vector2.new(0.5, 0.5),
-                Position = UDim2.new(ax, sx, ay, sy),
-                Size = UDim2.fromOffset(7, 7),
+                Position = UDim2.new(ax, 0, ay, 0),
+                Size = UDim2.fromOffset(9, 9),
                 Rotation = 45,
                 BackgroundColor3 = Theme.Text,
                 BorderSizePixel = 0,
-                ZIndex = 63,
+                ZIndex = holder.ZIndex + 3,
             }, box)
             rombo:SetAttribute("ThemeRole", "Text")
             local rStroke = mk("UIStroke", { Color = Theme.Accent, Thickness = 1.5 }, rombo)
             rStroke:SetAttribute("ThemeRole", "Accent")
         end
-        -- latido suave del aura (se queda quieto con "Título, banner y vistas previas quietos")
+        sync()
+        -- latido suave del aura (se queda quieto con "Título, banner y vistas previas quietos").
+        -- Como la capa no está dentro de Main, SetTheme no la recorre: cada medio segundo toma los colores del tema.
         task.spawn(function()
-            local t = 0
+            local t, n = 0, 0
             while holder.Parent do
+                n = n + 1
+                if n % 10 == 0 then
+                    for _, obj in ipairs(holder:GetDescendants()) do pcall(swapThemeColor, obj, Theme) end
+                end
                 if holder.Visible and not (PerfOpt.Flags and PerfOpt.Flags.NoDecorAnim) then
                     t = t + 0.05
                     local a = 0.72 + 0.12 * math.sin(t * 2.2)
@@ -131,7 +160,7 @@ LastRelX = 0
                 task.wait(0.05)
             end
         end)
-    end)(Main)
+    end)(Main, MainScale)
 
     local BackgroundArt
     local TopBarArt
@@ -724,23 +753,36 @@ LastRelX = 0
         end)
 
         local subtextIdx = 1
+        -- Cambio de texto (pedido de Nick: que se vea mejor): el texto actual se borra letra por letra desde el final,
+        -- el nuevo se escribe letra por letra en su lugar (no se corre, sigue centrado) con un pequeño rebote.
+        -- Con "Sin animaciones" o "Título, banner y vistas previas quietos" cambia de golpe.
+        local subPop = mk("UIScale", { Scale = 1 }, SubText)
         task.spawn(function()
             while SubText and SubText.Parent do
                 task.wait(10)
                 if not SubText or not SubText.Parent then break end
-                TweenService:Create(SubText,
-                    TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
-                    { TextTransparency = 1, Position = UDim2.new(0.5, 0, 0, 34) }
-                ):Play()
-                task.wait(0.32)
-                if not SubText or not SubText.Parent then break end
                 subtextIdx = (subtextIdx % #SUBTEXT_MESSAGES) + 1
-                SubText.Text = SUBTEXT_MESSAGES[subtextIdx]
-                SubText.Position = UDim2.new(0.5, 0, 0, 42)
-                TweenService:Create(SubText,
-                    TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-                    { TextTransparency = 0, Position = UDim2.new(0.5, 0, 0, 38) }
-                ):Play()
+                local nextText = SUBTEXT_MESSAGES[subtextIdx]
+                if PerfOpt.Flags.NoAnimations or PerfOpt.Flags.NoDecorAnim then
+                    SubText.Text = nextText
+                else
+                    for i = utf8.len(SubText.Text) or #SubText.Text, 0, -2 do
+                        if not SubText.Parent then break end
+                        SubText.MaxVisibleGraphemes = i
+                        task.wait(0.014)
+                    end
+                    SubText.MaxVisibleGraphemes = 0
+                    SubText.Text = nextText
+                    task.wait(0.12)
+                    subPop.Scale = 0.92
+                    TweenService:Create(subPop, TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+                    for i = 1, utf8.len(nextText) or #nextText do
+                        if not SubText.Parent then break end
+                        SubText.MaxVisibleGraphemes = i
+                        task.wait(0.032)
+                    end
+                end
+                if SubText.Parent then SubText.MaxVisibleGraphemes = -1 end
             end
         end)
     end
@@ -1088,68 +1130,4 @@ LastRelX = 0
         Position = UDim2.fromOffset(46, 0),
         BackgroundTransparency = 1,
         Text = "",
-        PlaceholderText = GetText("Buscar una función...", "Search a feature..."),
-        PlaceholderColor3 = Theme.TextDim,
-        TextColor3 = Theme.Text,
-        Font = Enum.Font.GothamMedium,
-        TextSize = 13,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        ClearTextOnFocus = false,
-        ZIndex = 1003,
-    })
-    GlobalSearch.Box:SetAttribute("ThemeTextRole", "Text")
-
-    GlobalSearch.Results = mk("ScrollingFrame", {
-        Parent = GlobalSearch.Panel,
-        Size = UDim2.new(1, -40, 1, -138),
-        Position = UDim2.fromOffset(20, 134),
-        BackgroundTransparency = 1,
-        BorderSizePixel = 0,
-        ScrollBarThickness = 2,
-        ScrollBarImageColor3 = Theme.Accent,
-        CanvasSize = UDim2.new(0, 0, 0, 0),
-        AutomaticCanvasSize = Enum.AutomaticSize.Y,
-        ZIndex = 1002,
-    }, GlobalSearch.Panel)
-    mk("UIListLayout", {
-        Padding = UDim.new(0, 7),
-        SortOrder = Enum.SortOrder.LayoutOrder,
-    }, GlobalSearch.Results)
-
-    GlobalSearch.Empty = mk("TextLabel", {
-        Parent = GlobalSearch.Results,
-        Size = UDim2.new(1, 0, 0, 100),
-        BackgroundTransparency = 1,
-        Text = GetText("Escribe para buscar una función", "Type to search for a feature"),
-        TextColor3 = Theme.TextDim,
-        Font = Enum.Font.GothamMedium,
-        TextSize = 12,
-        TextXAlignment = Enum.TextXAlignment.Center,
-        TextYAlignment = Enum.TextYAlignment.Center,
-        ZIndex = 1003,
-    })
-    GlobalSearch.Empty:SetAttribute("ThemeTextRole", "TextDim")
-
-    GlobalSearch.Open = false
-
-    function GlobalSearch.UpdateSize()
-        local viewport = ScreenGui.AbsoluteSize
-        if viewport.X <= 0 or viewport.Y <= 0 then return end
-        local width = math.min(500, math.max(290, viewport.X - 24))
-        local height = math.min(500, math.max(300, viewport.Y - 24))
-        GlobalSearch.Panel.Size = UDim2.fromOffset(width, height)
-    end
-    track(ScreenGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(GlobalSearch.UpdateSize))
-    GlobalSearch.UpdateSize()
-
-    function GlobalSearch.ClearResults()
-        for _, child in ipairs(GlobalSearch.Results:GetChildren()) do
-            if child:IsA("GuiButton") then
-                child:Destroy()
-            end
-        end
-    end
-
-    function GlobalSearch.Refresh()
-        GlobalSearch.ClearResults()
-        local query = string.lower((GlobalSearch.Box.Text or ""):gsub("^%s+", ""):gsub("%s+$", "")
+        Placeho

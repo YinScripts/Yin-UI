@@ -1,4 +1,53 @@
-_ContentParent
+                   dt = math.min(dt, 0.05)
+                    k = k + (target - k) * math.min(dt * 7, 1)
+                    if not drag then rot = rot + dt * 0.18 end
+                    local e = 1 - (1 - math.clamp(k, 0, 1)) ^ 3
+                    orbit.Size = UDim2.fromOffset(2 * Rx * e, 2 * Ry * e)
+                    if anchor.Parent then anchor.Position = savedPos + UDim2.fromOffset(moveDelta.X * e, moveDelta.Y * e) end
+                    orbitStroke.Transparency = 1 - 0.55 * e
+                    dot.Size = UDim2.fromOffset(40, 40)
+                    for _, p in ipairs(pills) do
+                        local s = math.clamp(k * 1.25 - (p.i - 1) * 0.025, 0, 1)
+                        local ee = 1 - (1 - s) ^ 3
+                        local a = (p.i - 1) / n * math.pi * 2 + rot - math.pi / 2 + (1 - ee) * 1.8
+                        p.btn.Position = UDim2.fromOffset(cx + math.cos(a) * Rx * ee, cy + math.sin(a) * Ry * ee)
+                        p.scale.Scale = 0.3 + 0.7 * ee
+                        p.label.TextTransparency = 1 - ee
+                        p.btn.BackgroundTransparency = 1 - ee * 0.92
+                        p.stroke.Transparency = 1 - ee * (1 - (p.baseStroke or 0.45))
+                    end
+                    if closing and k < 0.03 then
+                        if anchor.Parent then anchor.Position = savedPos end
+                        conn:Disconnect()
+                        for _, c in ipairs(inputs) do c:Disconnect() end
+                        overlay:Destroy()
+                        Window._RadialOpen = false
+                    end
+                end)
+            end
+        end
+
+        function Tab:CreateContentContainer(name)
+            local container = mk("Frame", {
+                Name = name or "ContentContainer",
+                Size = UDim2.new(1, 0, 0, 0),
+                AutomaticSize = Enum.AutomaticSize.Y,
+                BackgroundTransparency = 1,
+                BorderSizePixel = 0,
+                ZIndex = 8,
+            }, TabPage)
+            mk("UIListLayout", {
+                Parent = container,
+                Padding = UDim.new(0, 6),
+                SortOrder = Enum.SortOrder.LayoutOrder,
+                VerticalAlignment = Enum.VerticalAlignment.Top,
+            })
+            return container
+        end
+
+        function Tab:SetContentContainer(container)
+            self._ContentParent = container or TabPage
+            return self._ContentParent
         end
 
         function Tab:GetContentContainer()
@@ -855,51 +904,4 @@ _ContentParent
                     local token, t0, from = holdToken, os.clock(), input.Position
                     radialFired = false
                     task.spawn(function()
-                        while holdToken == token and os.clock() - t0 < 1 do
-                            local held = math.clamp((os.clock() - t0) / 1, 0, 1)
-                            holdScale.Scale = FloatingPillV5.ScaleBase() * (1 - 0.08 * held)
-                            RunService.RenderStepped:Wait()
-                        end
-                        holdScale.Scale = FloatingPillV5.ScaleBase()
-                        if holdToken == token and not dragMoved and Window._OpenRadial then
-                            radialFired = true
-                            pcall(Window._OpenRadial, FloatingWindow, Holder)
-                        end
-                    end)
-                end)
-                FloatClick.InputEnded:Connect(function(input)
-                    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-                        holdToken = holdToken + 1
-                    end
-                end)
-                FloatClick.MouseButton1Click:Connect(function()
-                    if dragging then return end
-                    if radialFired then radialFired = false return end
-                    state = not state
-                    playSound(Sounds.Click, 0.5)
-                    updateFloatVisual()
-                    tog.SetValue(state)
-                    pcall(cb, state)
-                end)
-
-                local function syncGlow()
-                    if FloatingGlow and FloatingGlow.Parent then
-                        FloatingGlow.Size = UDim2.fromOffset(FloatingWindow.Size.X.Offset + 16, FloatingWindow.Size.Y.Offset + 12)
-                        FloatingGlow.Position = UDim2.new(FloatingWindow.Position.X.Scale, FloatingWindow.Position.X.Offset - 8, FloatingWindow.Position.Y.Scale, FloatingWindow.Position.Y.Offset - 6)
-                    end
-                end
-                syncGlow()
-                track(FloatingWindow:GetPropertyChangedSignal("Position"):Connect(syncGlow))
-
-
-                local function clampFloatingWindow()
-                    if not FloatingWindow or not FloatingWindow.Parent then return end
-
-                    local viewport = Window.ScreenGui.AbsoluteSize
-                    local windowSize = FloatingWindow.AbsoluteSize
-                    if viewport.X <= 0 or viewport.Y <= 0 or windowSize.X <= 0 or windowSize.Y <= 0 then
-                        return
-                    end
-
-                    local margin = 8
-                    local pos = Float
+                        while holdToken == token and os.clock() - t0 < 1

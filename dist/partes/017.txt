@@ -1,4 +1,68 @@
-)
+lderText = GetText("Buscar una función...", "Search a feature..."),
+        PlaceholderColor3 = Theme.TextDim,
+        TextColor3 = Theme.Text,
+        Font = Enum.Font.GothamMedium,
+        TextSize = 13,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ClearTextOnFocus = false,
+        ZIndex = 1003,
+    })
+    GlobalSearch.Box:SetAttribute("ThemeTextRole", "Text")
+
+    GlobalSearch.Results = mk("ScrollingFrame", {
+        Parent = GlobalSearch.Panel,
+        Size = UDim2.new(1, -40, 1, -138),
+        Position = UDim2.fromOffset(20, 134),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ScrollBarThickness = 2,
+        ScrollBarImageColor3 = Theme.Accent,
+        CanvasSize = UDim2.new(0, 0, 0, 0),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        ZIndex = 1002,
+    }, GlobalSearch.Panel)
+    mk("UIListLayout", {
+        Padding = UDim.new(0, 7),
+        SortOrder = Enum.SortOrder.LayoutOrder,
+    }, GlobalSearch.Results)
+
+    GlobalSearch.Empty = mk("TextLabel", {
+        Parent = GlobalSearch.Results,
+        Size = UDim2.new(1, 0, 0, 100),
+        BackgroundTransparency = 1,
+        Text = GetText("Escribe para buscar una función", "Type to search for a feature"),
+        TextColor3 = Theme.TextDim,
+        Font = Enum.Font.GothamMedium,
+        TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Center,
+        TextYAlignment = Enum.TextYAlignment.Center,
+        ZIndex = 1003,
+    })
+    GlobalSearch.Empty:SetAttribute("ThemeTextRole", "TextDim")
+
+    GlobalSearch.Open = false
+
+    function GlobalSearch.UpdateSize()
+        local viewport = ScreenGui.AbsoluteSize
+        if viewport.X <= 0 or viewport.Y <= 0 then return end
+        local width = math.min(500, math.max(290, viewport.X - 24))
+        local height = math.min(500, math.max(300, viewport.Y - 24))
+        GlobalSearch.Panel.Size = UDim2.fromOffset(width, height)
+    end
+    track(ScreenGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(GlobalSearch.UpdateSize))
+    GlobalSearch.UpdateSize()
+
+    function GlobalSearch.ClearResults()
+        for _, child in ipairs(GlobalSearch.Results:GetChildren()) do
+            if child:IsA("GuiButton") then
+                child:Destroy()
+            end
+        end
+    end
+
+    function GlobalSearch.Refresh()
+        GlobalSearch.ClearResults()
+        local query = string.lower((GlobalSearch.Box.Text or ""):gsub("^%s+", ""):gsub("%s+$", ""))
         if query == "" then
             GlobalSearch.Empty.Text = GetText("Escribe para buscar una función", "Type to search for a feature")
             GlobalSearch.Empty.Visible = true
@@ -908,73 +972,4 @@
             return GetText("Sin tecla", "No key")
         end
 
-        local displayName = keyName
-        pcall(function()
-            local keyCode = Enum.KeyCode[keyName]
-            if keyCode then
-                local formatted = UserInputService:GetStringForKeyCode(
-                    keyCode,
-                    Enum.KeyCodeStringFormat.Short
-                )
-                if type(formatted) == "string" and formatted ~= "" then
-                    displayName = formatted
-                end
-            end
-        end)
-        return displayName
-    end
-
-    local function updateKeybindButton(entry)
-        if entry and entry.Button and entry.Button.Parent then
-            entry.Button.Text = GetText("Tecla: ", "Key: ") .. keyNameToDisplay(entry.KeyName)
-            entry.Button.TextColor3 = Theme.TextDim
-        end
-    end
-
-    Window.BeginKeybindCapture = function(entry)
-        if not entry or not entry.Button or not entry.Button.Parent then return end
-
-        if Window._keybindCapture and Window._keybindCapture ~= entry then
-            Window._keybindCapture.Capturing = false
-            updateKeybindButton(Window._keybindCapture)
-        end
-
-        entry.Capturing = true
-        Window._keybindCapture = entry
-        entry.Button.Text = GetText("Pulsa una tecla", "Press a key")
-        entry.Button.TextColor3 = Theme.AccentText
-    end
-
-    Window.RegisterKeybind = function(id, button, activate)
-        if type(id) ~= "string" or id == "" or not button or type(activate) ~= "function" then
-            return nil
-        end
-
-        local entry = Window.Keybinds[id] or {}
-        entry.Button = button
-        entry.Activate = activate
-        entry.KeyName = SavedConfig.Keybinds[id]
-        entry.Capturing = false
-
-        entry.Update = function()
-            updateKeybindButton(entry)
-        end
-
-        entry.SetKey = function(keyName)
-            if type(keyName) ~= "string" or keyName == "" then return end
-
-            for otherId, other in pairs(Window.Keybinds) do
-                if otherId ~= id and other.KeyName == keyName then
-                    other.KeyName = nil
-                    SavedConfig.Keybinds[otherId] = nil
-                    if other.Update then other.Update() end
-                end
-            end
-
-            entry.KeyName = keyName
-            SavedConfig.Keybinds[id] = keyName
-            entry.Capturing = false
-            if Window._keybindCapture == entry then
-                Window._keybindCapture = nil
-            end
- 
+        local disp

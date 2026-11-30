@@ -1,4 +1,53 @@
-cel.MouseButton1Click:Connect(function() closePicker(false) end)
+m2.fromScale(0.5, PK.H)
+        PickSwatch.BackgroundColor3 = c
+        if not PickHex:IsFocused() then PickHex.Text = toHex(c) end
+        if PK.onLive then PK.onLive(c) end
+    end
+    local function pickSet(c)
+        local h, s, v = c:ToHSV()
+        if s > 0.001 then PK.H = h end
+        PK.S, PK.V = s, v
+        pickRefresh()
+    end
+    for i, c in ipairs({
+        Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 82, 82), Color3.fromRGB(255, 160, 60), Color3.fromRGB(255, 214, 70),
+        Color3.fromRGB(110, 255, 120), Color3.fromRGB(60, 220, 255), Color3.fromRGB(90, 120, 255), Color3.fromRGB(180, 100, 255),
+        Color3.fromRGB(255, 105, 200), Color3.fromRGB(120, 120, 130), Color3.fromRGB(30, 30, 34), Color3.fromRGB(0, 0, 0),
+    }) do
+        local q = mk("TextButton", { Parent = PickQuick, BackgroundColor3 = c, Text = "", LayoutOrder = i, ZIndex = Z + 63 })
+        corner(q, 999)
+        mk("UIStroke", { Parent = q, Color = WHITE, Thickness = 1, Transparency = 0.5 })
+        q.MouseButton1Click:Connect(function() pickSet(c) end)
+    end
+    local function pickAt(pos)
+        if PK.drag == "SV" then
+            local a, s = PickArea.AbsolutePosition, PickArea.AbsoluteSize
+            if s.X <= 0 or s.Y <= 0 then return end
+            PK.S = math.clamp((pos.X - a.X) / s.X, 0, 1)
+            PK.V = math.clamp(1 - (pos.Y - a.Y) / s.Y, 0, 1)
+        elseif PK.drag == "H" then
+            local a, s = PickHue.AbsolutePosition, PickHue.AbsoluteSize
+            if s.Y <= 0 then return end
+            PK.H = math.clamp((pos.Y - a.Y) / s.Y, 0, 0.999)
+        end
+        pickRefresh()
+    end
+    local function isPress(input)
+        return input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch
+    end
+    PickArea.InputBegan:Connect(function(input) if isPress(input) then PK.drag = "SV" pickAt(input.Position) end end)
+    PickHue.InputBegan:Connect(function(input) if isPress(input) then PK.drag = "H" pickAt(input.Position) end end)
+    PickHex.FocusLost:Connect(function()
+        local c = fromHex(PickHex.Text)
+        if c then pickSet(c) else pickRefresh() end
+    end)
+    local function closePicker(apply)
+        PickOverlay.Visible = false
+        PK.drag = nil
+        if apply and PK.onApply then PK.onApply(pickColor()) elseif PK.onCancel then PK.onCancel() end
+        PK.onApply, PK.onCancel, PK.onLive = nil, nil, nil
+    end
+    PickCancel.MouseButton1Click:Connect(function() closePicker(false) end)
     PickApply.MouseButton1Click:Connect(function() closePicker(true) end)
     -- onLive pinta en vivo; Cancelar vuelve al color de antes
     local function openPicker(es, en, current, onLive, onApply, onCancel)
@@ -739,51 +788,4 @@ cel.MouseButton1Click:Connect(function() closePicker(false) end)
     -- texto del paso + cartel de guardado
     local dCaption = dtext(Demo, "", 10, WHITE, { Size = UDim2.new(0.9, 0, 0, 20), AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -8), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.4, Font = Enum.Font.GothamBlack, ZIndex = DZ + 8 })
     corner(dCaption, 999)
-    local dToast = dtext(Demo, "", 11, Color3.fromRGB(50, 28, 6), { Size = UDim2.new(0.5, 0, 0, 22), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.42), BackgroundColor3 = WHITE, BackgroundTransparency = 0, Font = Enum.Font.GothamBlack, Visible = false, ZIndex = DZ + 9 })
-    corner(dToast, 999)
-    goldGradient(dToast, 0)
-    local dToastScale = mk("UIScale", { Parent = dToast, Scale = 1 })
-
-    -- dedo que toca (círculo blanco con onda)
-    local dFinger = dframe({ Size = UDim2.fromOffset(18, 18), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.85, 0.9), BackgroundColor3 = WHITE, BackgroundTransparency = 0.15, ZIndex = DZ + 10 })
-    corner(dFinger, 999)
-    mk("UIStroke", { Parent = dFinger, Color = Color3.new(0, 0, 0), Thickness = 1.5, Transparency = 0.5 })
-    local dFingerScale = mk("UIScale", { Parent = dFinger, Scale = 1 })
-
-    local demoGen = 0
-    local ringTween = nil
-    -- posición (en el cuadrado) del centro de un elemento del mini panel
-    local function centerOf(el)
-        if el.Parent == dPanel then
-            local p = el.Position
-            -- dPanel: x 0.04..0.96, y 0.04..0.34 del cuadrado
-            return UDim2.new(0.04 + p.X.Scale * 0.92, 0, 0.04 + (p.Y.Scale + 0.17) * 0.3, 0)
-        end
-        return el.Position
-    end
-    local function demoReset()
-        if ringTween then ringTween:Cancel() ringTween = nil end
-        dIdText.Text = "ID: "
-        dBase.ImageTransparency, dRing.ImageTransparency, dRing.Rotation = 1, 1, 0
-        dRing.ImageColor3 = WHITE
-        dBtn.BackgroundColor3 = Color3.fromRGB(60, 60, 70)
-        dBtn.Position = UDim2.fromScale(0.5, 0.58)
-        dBtnScale.Scale = 1
-        chipSpin.BackgroundColor3 = Color3.fromRGB(50, 50, 60)
-        dToast.Visible = false
-        dCaption.Text = ""
-    end
-    local function runDemo(gen)
-        local function alive() return demoGen == gen and PSheet.Visible end
-        local function pause(t)
-            task.wait(t)
-            return alive()
-        end
-        local function tap(el)
-            TweenService:Create(dFinger, TweenInfo.new(0.45, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Position = centerOf(el) }):Play()
-            if not pause(0.5) then return false end
-            TweenService:Create(dFingerScale, TweenInfo.new(0.08), { Scale = 0.65 }):Play()
-            -- onda del toque
-            local ring = dframe({ Size = UDim2.fromOffset(16, 16), AnchorPoint = Vector2.new(0.5, 0.5), Position = dFinger.Position, BackgroundTransparency = 1, ZIndex = DZ + 9 })
-            corner(ring, 999)
-            local rs = mk("UIStroke", { Parent = ring
+    local dToast = dtext(Demo, "", 11, Color3.fromRGB(50, 28, 6), { Size = UDim2.new(0.5, 0, 0, 22), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.42), BackgroundColor3 = WHITE, B

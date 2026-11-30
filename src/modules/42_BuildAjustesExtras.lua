@@ -121,9 +121,8 @@ local function BuildAjustesExtras(Window, AutoTabAjustes, getSlidersHidden, setS
     AutoTabAjustes:CreateToggle("Marcos en las esquinas", "Corner frames", SavedConfig.CornerFrames ~= false, function(state)
         SavedConfig.CornerFrames = state
         SaveConfig()
-        local main = Window.ScreenGui:FindFirstChild("Main")
-        local marcos = main and main:FindFirstChild("YinMarcos")
-        if marcos then marcos.Visible = state end
+        local marcos = Window.ScreenGui:FindFirstChild("YinMarcos")
+        if marcos then marcos:SetAttribute("Refresh", (marcos:GetAttribute("Refresh") or 0) + 1) end
     end)
 
     RowKit.SettingsHeader(page, 131461432895733, "Estilo de pestañas", "Tab Style",

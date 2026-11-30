@@ -1,3 +1,64 @@
+(0, 0)
+
+        SpotifyState.Catalog = {}
+        for i, track in ipairs(catalog or {}) do
+            local normalized = normalizeTrack(track, i)
+            if normalized then
+                normalized.IsUserSong = false
+                table.insert(SpotifyState.Catalog, normalized)
+            end
+        end
+
+        SpotifyState.UserSongs = {}
+        for _, track in ipairs(loadUserSongs()) do
+            if type(track) == "table"
+                and type(track.Name) == "string"
+                and type(track.Artist) == "string"
+                and type(track.AudioURL) == "string"
+                and isDirectMp3Url(track.AudioURL) then
+                local preparedTrack = table.clone(track)
+                preparedTrack.AudioURL = normalizeDownloadUrl(preparedTrack.AudioURL)
+                if type(preparedTrack.CoverURL) == "string" then
+                    preparedTrack.CoverURL = normalizeDownloadUrl(preparedTrack.CoverURL)
+                end
+                local normalized = normalizeTrack(preparedTrack, #SpotifyState.Catalog + 1)
+                if normalized then
+                    normalized.IsUserSong = true
+                    table.insert(SpotifyState.UserSongs, normalized)
+                    table.insert(SpotifyState.Catalog, normalized)
+                end
+            end
+        end
+
+        if #SpotifyState.Catalog == 0 then
+            -- Spotify no muestra estado del catálogo en la vista visual.
+            PlayerSongTitle.Text = GetText("Catálogo vacío", "Empty catalog")
+            PlayerSongArtist.Text = GetText("Revisa el repositorio remoto", "Check the remote repository")
+            PlayerMeta.Text = GetText("Sin canciones disponibles", "No songs available")
+            AlbumArt.Image = ""
+            ProgressTimeLeft.Text = "0:00"
+            ProgressTimeRight.Text = "0:00"
+            ProgressFill.Size = UDim2.new(0, 0, 1, 0)
+            syncPlaybackUI()
+            return
+        end
+
+        -- Spotify no muestra el contador del catálogo en la vista visual.
+        loadSpotifyFavorites()
+        renderSongRows()
+        updateSongListCanvas()
+        updateSpotifyCanvas()
+
+        local order = getRenderOrder()
+        selectTrack(order[1] or 1)
+        updateProgress(SpotifyState.Catalog[1], SpotifyState.CurrentSound)
+        syncPlaybackUI()
+    end
+
+    local function loadCatalogFromRemote()
+        destroyAllSpotifySounds()
+        local catalogData = nil
+
         local okRemote, remoteResult = pcall(function()
             local raw = game:HttpGet(SPOTIFY_CATALOG_URL, true)
             local loader = loadstring(raw)

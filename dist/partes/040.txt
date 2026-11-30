@@ -1,4 +1,58 @@
-el campo de IDs al detenerlo.
+                         SpotifyState.CurrentSound:Pause()
+                        end)
+                        PlayerMeta.Text = GetText("Pausado por el temporizador", "Paused by sleep timer")
+                        syncPlaybackUI()
+                    end
+                end
+                if PM.Panel.Visible then refreshSpotifyPlaybackMenu() end
+            end
+            task.wait(1)
+        end
+    end)
+
+    local FloatingPlayer = nil
+    local FP = {mini = false, lastCover = nil, rotation = 0}
+    local function previousTrack()
+        if #SpotifyState.Catalog == 0 then return end
+        local index = SpotifyState.SelectedIndex - 1
+        if index < 1 then index = #SpotifyState.Catalog end
+        if SpotifyState.FavoriteNeighbor then
+            index = SpotifyState.FavoriteNeighbor(SpotifyState.SelectedIndex, -1) or index
+        end
+        playTrack(index)
+    end
+    local function nextTrack()
+        if #SpotifyState.Catalog == 0 then return end
+        local index = SpotifyState.SelectedIndex + 1
+        if index > #SpotifyState.Catalog then index = 1 end
+        if SpotifyState.FavoriteNeighbor then
+            index = SpotifyState.FavoriteNeighbor(SpotifyState.SelectedIndex, 1) or index
+        end
+        playTrack(index)
+    end
+    local function togglePlayback()
+        if SpotifyState.CurrentSound then
+            if SpotifyState.IsPlaying then
+                SpotifyState.IsPlaying = false
+                pcall(function()
+                    SpotifyState.CurrentPausedPosition = math.max(0, tonumber(SpotifyState.CurrentSound.TimePosition) or 0)
+                    SpotifyState.CurrentSound:Pause()
+                end)
+                PlayerMeta.Text = GetText("Reproducción pausada", "Playback paused")
+            else
+                SpotifyState.IsPlaying = true
+                pcall(function()
+                    if SpotifyState.CurrentPausedPosition and SpotifyState.CurrentPausedPosition > 0 then SpotifyState.CurrentSound.TimePosition = SpotifyState.CurrentPausedPosition end
+                    SpotifyState.CurrentSound:Play()
+                end)
+                PlayerMeta.Text = GetText("Reproducción activa", "Playback active")
+            end
+            syncPlaybackUI()
+        elseif SpotifyState.Catalog[SpotifyState.SelectedIndex] then
+            playTrack(SpotifyState.SelectedIndex)
+        end
+    end
+    -- La cabecera comparte el sonido de Spotify y conserva el campo de IDs al detenerlo.
     do
         local B = {active = false, second = -1}
         B.root = mk("Frame", {Name = "BoomboxSpotify", Parent = BoomboxPill,
@@ -838,66 +892,4 @@ el campo de IDs al detenerlo.
             Parent = SongList,
             Size = UDim2.fromOffset(math.floor(coverSize + 20), cardH),
             BackgroundColor3 = Color3.fromRGB(18, 43, 36),
-            BackgroundTransparency = 0,
-            BorderSizePixel = 0,
-            LayoutOrder = layoutOrder or 2,
-            Text = "",
-            AutoButtonColor = false,
-            ClipsDescendants = true,
-            ZIndex = 12,
-        })
-        Card.Name = "SpotifyMySongsTile"
-        corner(Card, 16)
-        local CardStroke = mk("UIStroke", {
-            Parent = Card,
-            Color = Color3.fromRGB(100, 235, 165),
-            Thickness = 1.35,
-            Transparency = 0.18,
-        })
-        local CardStrokeGradient = mk("UIGradient", {
-            Parent = CardStroke,
-            Rotation = 0,
-            Color = ColorSequence.new({
-                ColorSequenceKeypoint.new(0, Color3.fromRGB(42, 145, 92)),
-                ColorSequenceKeypoint.new(0.5, Color3.fromRGB(190, 255, 218)),
-                ColorSequenceKeypoint.new(1, Color3.fromRGB(42, 145, 92)),
-            }),
-        })
-        TweenService:Create(CardStrokeGradient, TweenInfo.new(5, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1), {Rotation = 360}):Play()
-        local CardScale = mk("UIScale", {Parent = Card, Scale = 1})
-        local CardGradient = mk("UIGradient", {
-            Parent = Card,
-            Rotation = 135,
-            Color = ColorSequence.new({
-                ColorSequenceKeypoint.new(0, Color3.fromRGB(26, 94, 67)),
-                ColorSequenceKeypoint.new(0.55, Color3.fromRGB(18, 48, 39)),
-                ColorSequenceKeypoint.new(1, Color3.fromRGB(15, 22, 25)),
-            }),
-        })
-
-        local Glow = mk("Frame", {
-            Parent = Card,
-            Size = UDim2.new(1, 0, 1, 0),
-            BackgroundColor3 = spotifyGreen,
-            BackgroundTransparency = 0.82,
-            BorderSizePixel = 0,
-            ZIndex = 12,
-        })
-        corner(Glow, 16)
-
-        mk("ImageLabel", {
-            Parent = Card,
-            Size = UDim2.fromOffset(math.floor(coverSize * 0.5), math.floor(coverSize * 0.5)),
-            Position = UDim2.new(0.5, -math.floor(coverSize * 0.25), 0, coverPad + math.floor(coverSize * 0.16)),
-            BackgroundTransparency = 1,
-            Image = asset(134397426600888),
-            ImageColor3 = Color3.fromRGB(255, 255, 255),
-            ScaleType = Enum.ScaleType.Fit,
-            ZIndex = 14,
-        })
-
-        mk("TextLabel", {
-            Parent = Card,
-            Size = UDim2.new(1, -22, 0, 22),
-            Position = UDim2.new(0, 11, 1, -48),
-            Backgr
+            BackgroundTranspar
