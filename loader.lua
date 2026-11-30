@@ -1,6 +1,6 @@
 -- Yin UI: descarga concurrente con límite de trabajadores
 -- Versión fija: evita mezclar fragmentos de distintas actualizaciones en caché.
-local base = "https://raw.githubusercontent.com/YinScripts/Yin-UI/0adfda4a955652bf297567f665b361c6709af15f/dist/partes/"
+local base = "https://raw.githubusercontent.com/YinScripts/Yin-UI/2b6274d46eecfb8af8ac1ccb08d0b8e1029d95c5/dist/partes/"
 local total, workers = 43, 6
 local partes, nextIndex, completed, firstError = {}, 1, 0, nil
 for _ = 1, workers do
