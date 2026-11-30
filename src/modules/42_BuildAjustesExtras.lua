@@ -1,5 +1,11 @@
 local function BuildAjustesExtras(Window, AutoTabAjustes, getSlidersHidden, setSlidersHidden, getChatCornerMessagesEnabled, setChatCornerMessagesEnabled)
     local page = AutoTabAjustes._ContentParent or AutoTabAjustes.Page
+    -- Secciones de Ajustes (como Move / Map / Extra): cada grupo marca lo que creó con su sección.
+    local function seccion(id)
+        for _, ch in ipairs(page:GetChildren()) do
+            if ch:IsA("GuiObject") and ch:GetAttribute("YYAjSec") == nil then ch:SetAttribute("YYAjSec", id) end
+        end
+    end
 
     RowKit.SettingsHeader(page, 74530897423840, "Idioma", "Language", "Idioma de toda la interfaz", "Language of the whole interface")
     RowKit.Segmented(page, {
@@ -9,6 +15,7 @@ local function BuildAjustesExtras(Window, AutoTabAjustes, getSlidersHidden, setS
     }, YLang.Mode or "auto", function(mode)
         YLang.SetMode(mode)
     end)
+    seccion("general")
 
     RowKit.SettingsHeader(page, 138141460046805, "Ícono flotante", "Floating icon", "Bloqueá el ícono para que no se mueva", "Lock the icon so it can't be moved")
     AutoTabAjustes:CreateToggle("Freeze Icono", "Freeze Icon", false, function(state)
@@ -20,6 +27,7 @@ local function BuildAjustesExtras(Window, AutoTabAjustes, getSlidersHidden, setS
             AutoTabAjustes:CreateLabel("Icono congelado (No se puede mover)", "Icon frozen (Cannot be moved)", 11)
         end
     end)
+    seccion("interfaz")
 
     RowKit.SettingsHeader(page, 110031536363644, "Chat", "Chat", "Avisos del chat en la esquina de la pantalla", "Chat notices in the screen corner")
     AutoTabAjustes:CreateToggle(
@@ -42,6 +50,7 @@ local function BuildAjustesExtras(Window, AutoTabAjustes, getSlidersHidden, setS
             11
         )
     end)
+    seccion("general")
 
     RowKit.SettingsHeader(page, 76854672555792, "Sliders", "Sliders", "Mostrá u ocultá todos los sliders", "Show or hide every slider")
     AutoTabAjustes:CreateToggle("Ocultar Sliders", "Hide Sliders", getSlidersHidden(), function(state)
@@ -59,6 +68,7 @@ local function BuildAjustesExtras(Window, AutoTabAjustes, getSlidersHidden, setS
         not Window.GetSnowEnabled or Window.GetSnowEnabled(), function(state)
         if Window.SetSnowEnabled then Window.SetSnowEnabled(state) end
     end)
+    seccion("interfaz")
 
     RowKit.SettingsHeader(page, 92038302677245, "Plataforma", "Platform", "Ajusta el tamaño de la ventana al dispositivo", "Fits the window size to your device")
     RowKit.Segmented(page, {
@@ -70,6 +80,7 @@ local function BuildAjustesExtras(Window, AutoTabAjustes, getSlidersHidden, setS
         SaveConfig()
         Window.UpdateWindowSize()
     end)
+    seccion("general")
 
     RowKit.SettingsHeader(page, 91328661401828, "Estilo de Toggle Flotante", "Floating Toggle Style",
         "Se aplica al instante, incluso a los toggles que ya tenés flotando",
@@ -104,6 +115,7 @@ local function BuildAjustesExtras(Window, AutoTabAjustes, getSlidersHidden, setS
             end
         end
     end)
+    seccion("flotantes")
 
     RowKit.SettingsHeader(page, 131461432895733, "Marcos", "Frames", "Marcos en las esquinas de la ventana (toman el color del tema)", "Corner frames on the window (they use the theme colors)")
     AutoTabAjustes:CreateToggle("Marcos en las esquinas", "Corner frames", SavedConfig.CornerFrames ~= false, function(state)
@@ -125,6 +137,7 @@ local function BuildAjustesExtras(Window, AutoTabAjustes, getSlidersHidden, setS
             Window:SetTabIconLayout(layoutValue)
         end
     end)
+    seccion("interfaz")
 
     RowKit.SettingsHeader(page, 81463911885004, "Apariencia", "Appearance")
     RowKit.InfoCard(page, {
@@ -132,6 +145,7 @@ local function BuildAjustesExtras(Window, AutoTabAjustes, getSlidersHidden, setS
         { "Chat Fullscreen", "Chat Fullscreen", "ACTIVO", "ACTIVE" },
         { "Colores Dinámicos", "Dynamic Colors", "ACTIVO", "ACTIVE" },
     })
+    seccion("general")
 
     -- ==================== OPTIMIZACIÓN ====================
     RowKit.SettingsHeader(page, "⚡", "Optimización", "Optimization",
@@ -221,4 +235,22 @@ local function BuildAjustesExtras(Window, AutoTabAjustes, getSlidersHidden, setS
     AutoTabAjustes:CreateButton("Volver todo a la normalidad", "Restore everything to normal", function()
         perfSetAll(false)
     end)
+    seccion("rendimiento")
+
+    -- Barra de secciones arriba de Ajustes. Lo que se agregue después (avisos al tocar algo) va a la sección abierta.
+    if type(AutoTabAjustes.CreateSegments) == "function" then
+        local ok, seg = pcall(AutoTabAjustes.CreateSegments, AutoTabAjustes, {
+            { Id = "general",     Es = "General",     En = "General"     },
+            { Id = "interfaz",    Es = "Interfaz",    En = "Interface"   },
+            { Id = "flotantes",   Es = "Flotantes",   En = "Floating"    },
+            { Id = "rendimiento", Es = "Rendimiento", En = "Performance" },
+        }, function(ch) return ch:GetAttribute("YYAjSec") end)
+        if ok and type(seg) == "table" then
+            page.ChildAdded:Connect(function(ch)
+                if ch:IsA("GuiObject") and ch ~= seg.Bar and ch:GetAttribute("YYAjSec") == nil then
+                    ch:SetAttribute("YYAjSec", seg.GetSelected())
+                end
+            end)
+        end
+    end
 end
