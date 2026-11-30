@@ -1,4 +1,32 @@
-self.BaseExposure or 0
+ansparency = 1})
+        local bandGradient = Instance.new("UIGradient")
+        bandGradient.Rotation = 90
+        bandGradient.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.45, 0.55), NumberSequenceKeypoint.new(0.55, 0.62), NumberSequenceKeypoint.new(1, 1)})
+        bandGradient.Parent = band
+        self.Band = band
+        gui.Parent = playerGui
+        return gui
+    end
+
+    function ShaderFootage:_step(delta)
+        local camera = workspace.CurrentCamera
+        if not camera then return end
+        -- lente abierto (se acerca suave al FOV objetivo)
+        pcall(function() camera.FieldOfView = camera.FieldOfView + (self.TargetFov - camera.FieldOfView) * math.min(1, delta * 4) end)
+        -- desenfoque de movimiento: cuanto más rápido gira la cámara, más borroso
+        local look = camera.CFrame.LookVector
+        local turn = 0
+        if self.LastLook then
+            turn = math.acos(math.clamp(self.LastLook:Dot(look), -1, 1)) / math.max(delta, 1 / 240)
+        end
+        self.LastLook = look
+        local glitchBoost = self.GlitchT and 6 or 0
+        local targetBlur = PerfOpt.Flags.NoPostFX and 0 or (self.BaseBlur + math.min(14, turn * 2.6) + glitchBoost)
+        self.Blur = self.Blur + (targetBlur - self.Blur) * math.min(1, delta * (targetBlur > self.Blur and 18 or 6))
+        local blur = ShaderManager:GetTarget("BlurEffect", false)
+        if blur then pcall(function() blur.Enabled = self.Blur > 0.3; blur.Size = self.Blur end) end
+        -- auto-exposición: mirar hacia los tubos del techo baja la exposición, como una cámara barata
+        local base = self.BaseExposure or 0
         local exposure = base - math.max(0, look.Y) * 0.55 + math.sin(os.clock() * 0.7) * 0.03
         pcall(function()
             ShaderLightingService.ExposureCompensation = ShaderLightingService.ExposureCompensation + (exposure - ShaderLightingService.ExposureCompensation) * math.min(1, delta * 2.2)
@@ -1000,47 +1028,4 @@ self.BaseExposure or 0
         local holder = mk("Frame", {
             Parent = parent,
             Size = UDim2.new(1, 0, 0, 78),
-            BackgroundColor3 = Theme.Background,
-            BackgroundTransparency = 0.12,
-            BorderSizePixel = 0,
-            ZIndex = 313,
-        })
-        holder:SetAttribute("ThemeRole", "Background")
-        holder:SetAttribute("IsShaderCustomSlider", true)
-        corner(holder, 12)
-        stroke(holder, Theme.Stroke, 1.1, 0.62)
-
-        local label = mk("TextLabel", {
-            Parent = holder,
-            Size = UDim2.new(1, -140, 0, 18),
-            Position = UDim2.new(0, 14, 0, 10),
-            BackgroundTransparency = 1,
-            Text = GetText(spec.es, spec.en),
-            TextColor3 = Theme.Text,
-            Font = Enum.Font.GothamBold,
-            TextSize = 12,
-            TextXAlignment = Enum.TextXAlignment.Left,
-            TextTruncate = Enum.TextTruncate.AtEnd,
-            ZIndex = 314,
-        })
-        label:SetAttribute("ThemeTextRole", "Text")
-        label:SetAttribute("TextSpanish", spec.es)
-        label:SetAttribute("TextEnglish", spec.en)
-
-        local valueLabel = mk("TextLabel", {
-            Parent = holder,
-            Size = UDim2.new(0, 0, 0, 22),
-            AutomaticSize = Enum.AutomaticSize.X,
-            AnchorPoint = Vector2.new(1, 0),
-            Position = UDim2.new(1, -46, 0, 8),
-            BackgroundColor3 = Theme.Accent,
-            BackgroundTransparency = 0.82,
-            Text = shaderFormatValue(value),
-            TextColor3 = Theme.Accent,
-            Font = Enum.Font.GothamBlack,
-            TextSize = 11,
-            TextXAlignment = Enum.TextXAlignment.Center,
-            ZIndex = 315,
-        })
-        valueLabel:SetAttribute("ThemeRole", "Accent")
-    
+        

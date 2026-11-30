@@ -1,4 +1,36 @@
-Movement or input.UserInputType == Enum.UserInputType.Touch) then
+lPlayer.UserId) then return end
+        localDeletedKeys[meta.key] = true
+        localReactions[meta.key] = nil
+        if meta.row and meta.row.Parent then meta.row:Destroy() end
+        Chat.renderedKeys[meta.key] = nil
+        hideMessageActions()
+        task.defer(function() renderMessage(meta.name, meta.uid, meta.text, meta.ts, meta.id, nil, {order = meta.order, dn = meta.dn, fbKey = meta.fbKey}) end)
+    end
+    local function bindLongPress(row, meta)
+        row.Active = false
+        local LONG_PRESS_TIME = 1
+        local MOVE_CANCEL_DISTANCE = 12
+        local pressed = false
+        local pressToken = 0
+        local pressStart = nil
+        local swipeStart, swipeLast = nil, nil
+        local pressAt, lastTapAt = 0, 0
+        row.InputBegan:Connect(function(input)
+            if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
+            pressAt = os.clock()
+            pressed = true
+            pressStart = Vector2.new(input.Position.X, input.Position.Y)
+            swipeStart, swipeLast = pressStart, pressStart
+            pressToken += 1
+            local myToken = pressToken
+            task.delay(LONG_PRESS_TIME, function()
+                if pressed and pressToken == myToken and row.Parent then
+                    showMessageActions(meta)
+                end
+            end)
+        end)
+        row.InputChanged:Connect(function(input)
+            if swipeStart and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
                 swipeLast = Vector2.new(input.Position.X, input.Position.Y)
             end
             if not pressed or not pressStart then return end
@@ -937,31 +969,4 @@ Movement or input.UserInputType == Enum.UserInputType.Touch) then
                 Text = "", TextColor3 = THEME.DIM, Font = Enum.Font.GothamMedium, TextSize = 13,
                 TextXAlignment = Enum.TextXAlignment.Left,
             }, inviteCard)
-            local joinBtn = mk("TextButton", {
-                Size = UDim2.new(1, -28, 0, 44), Position = UDim2.fromOffset(14, 216),
-                BackgroundTransparency = 1, BorderSizePixel = 0, Text = "", AutoButtonColor = false, ZIndex = 2,
-            }, inviteCard)
-            local joinBg = mk("Frame", {
-                Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 2,
-            }, joinBtn)
-            corner(joinBg, 14)
-            local joinGrad = mk("UIGradient", {Rotation = 0, Color = ColorSequence.new(UI.C.ownA, UI.C.ownB)}, joinBg)
-            local joinText = mk("TextLabel", {
-                Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "",
-                TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBlack, TextSize = 15, ZIndex = 4,
-            }, joinBtn)
-            local joining = false
-            local function refreshInvite()
-                if joining then return end
-                local left = EXPIRE - (os.time() - tsNum)
-                if here then
-                    statusDot.BackgroundColor3 = UI.C.online
-                    statusLbl.Text = "Ya estás en este servidor"
-                    joinText.Text = "Estás aquí"
-                    joinGrad.Enabled = false
-                    joinBg.BackgroundColor3 = THEME.PANEL2
-                    joinText.TextColor3 = UI.C.online
-                elseif left <= 0 then
-                    statusDot.BackgroundColor3 = THEME.DIM
-                    statusLbl.Text = "La invitación expiró"
-        
+            local joinBtn = mk("TextButton",

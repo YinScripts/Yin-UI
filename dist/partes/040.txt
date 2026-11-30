@@ -1,4 +1,43 @@
- 1)
+ta in pairs(SpotifyState.RowButtons) do
+            updateTrackRow(rowData, i)
+        end
+    end
+
+    renderSongRows = function()
+        -- Reutilizar tarjetas evita destruir y reconstruir todo el catálogo al cambiar de vista.
+        local order = getVisibleRenderOrder()
+        local displayOrder = 1
+        local query = normalizeSearchText(SpotifyState.SearchQuery or "")
+        local showTiles = not SpotifyState.FavoritesView and not SpotifyState.MySongsView and query == ""
+        local visible = {}
+        for _, index in ipairs(order) do visible[index] = true end
+
+        for index, rowData in pairs(SpotifyState.RowButtons) do
+            if rowData.Row and rowData.Row.Parent then
+                local shouldShow = visible[index] == true and not SpotifyState.HiddenRows[index]
+                if rowData.Row.Visible ~= shouldShow then rowData.Row.Visible = shouldShow end
+            end
+        end
+
+        local function tile(key, create, position)
+            local card = SpotifyState[key]
+            if showTiles and (not card or not card.Parent) then
+                local ok, result = pcall(create, position)
+                if ok then
+                    card = result
+                    SpotifyState[key] = card
+                else
+                    warn("[YinYang Spotify] No se pudo crear la tarjeta: " .. tostring(result))
+                end
+            end
+            if card and card.Parent then
+                card.Visible = showTiles
+                if showTiles then card.LayoutOrder = position end
+            end
+            return card
+        end
+
+        tile("_FavoritesTile", createFavoritesTile, 1)
         local mySongsTile = tile("_MySongsTile", createMySongsTile, 2)
         if showTiles then
             displayOrder = 3
@@ -1056,36 +1095,4 @@
             if B.artist.Text ~= PlayerSongArtist.Text then B.artist.Text = PlayerSongArtist.Text end
             if B.cover.Image ~= AlbumArt.Image then B.cover.Image = AlbumArt.Image end
             B.play.Image = SpotifyState.IsPlaying and asset(74873705394436) or asset(135609604299893)
-            local current = math.max(0, tonumber(sound.TimePosition) or 0)
-            local duration = tonumber(sound.TimeLength) or 0
-            if duration <= 0 then duration = durationToSeconds(SpotifyState.CurrentTrack.Duration) end
-            B.time.Text = secondsToClock(current)
-            B.total.Text = secondsToClock(duration)
-            B.fill.Size = UDim2.new(duration > 0 and math.clamp(current / duration, 0, 1) or 0, 0, 1, 0)
-        end
-        SpotifyState.RefreshBoombox()
-    end
-
-    -- Barra compacta y navegación inspiradas en el reproductor móvil.
-    -- Reutilizan el catálogo real y el mismo estado de reproducción.
-    do
-        local N = {lastProgress = -1}
-        -- Botón "Catálogo" (rediseño): chico y sin fondo, con un ecualizador que baila mientras suena una
-        -- canción y un pequeño rebote al tocarlo.
-        N.openCatalog = mk("TextButton", {
-            Parent = NowPlayingCard, Size = UDim2.fromOffset(98, 24),
-            Position = UDim2.fromOffset(12, 7), BackgroundTransparency = 1, BorderSizePixel = 0,
-            Text = "", AutoButtonColor = false, ZIndex = 25,
-        })
-        N.catScale = mk("UIScale", { Scale = 1 }, N.openCatalog)
-        -- ecualizador (3 barras)
-        N.catBars = {}
-        for i = 1, 3 do
-            N.catBars[i] = mk("Frame", {
-                Parent = N.openCatalog, AnchorPoint = Vector2.new(0, 1),
-                Position = UDim2.new(0, 4 + (i - 1) * 4, 0.5, 5), Size = UDim2.fromOffset(2, 3),
-                BackgroundColor3 = spotifyGreen, BorderSizePixel = 0, ZIndex = 27,
-            })
-            corner(N.catBars[i], 2)
-        end
-        N.catLabel = mk("TextLabel",
+            local cu

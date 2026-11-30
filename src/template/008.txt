@@ -444,6 +444,27 @@ do
             end
             painted = keep
         end
+        -- íconos: los mismos que muestra cada pestaña con el tema activo (Kit.Tabs). Si no hay pestaña, el del dato.
+        local function applyIcon(img, g)
+            local tabs = Kit.Tabs and Kit.Tabs() or nil
+            local want = g.Tab or g.Es
+            for _, t in ipairs(tabs or {}) do
+                if (t.NameSpanish == want or t.NameEnglish == want) and t.IconLabel then
+                    local src = t.IconLabel
+                    img.Image = src.Image
+                    img.ImageRectOffset = src.ImageRectOffset
+                    img.ImageRectSize = src.ImageRectSize
+                    img.ImageColor3 = src.ImageColor3
+                    img:SetAttribute("YYThemedIcon", true)
+                    return true
+                end
+            end
+            img.Image = g.Icon or ""
+            img.ImageRectOffset = Vector2.new(0, 0)
+            img.ImageRectSize = Vector2.new(0, 0)
+            img:SetAttribute("YYThemedIcon", false)
+            return false
+        end
         local function plain(parent, text, size, font, color, props)
             local l = new("TextLabel", {BackgroundTransparency = 1, Text = text, TextSize = size, Font = font, TextColor3 = color, ZIndex = 13}, parent)
             l:SetAttribute("IgnoreTextEffect", true)
@@ -834,7 +855,15 @@ do
             local circle = new("Frame", {Size = UDim2.fromOffset(40, 40), Position = UDim2.fromOffset(12, 12), BackgroundColor3 = p.Accent, BackgroundTransparency = 0.15, BorderSizePixel = 0, ZIndex = 12}, f)
             circle:SetAttribute("ThemeRole", "Accent")
             round(circle, 999)
-            local ic = new("ImageLabel", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(24, 24), BackgroundTransparency = 1, Image = g.Icon or "", ImageColor3 = getContrastColor(p.Accent), ScaleType = Enum.ScaleType.Fit, ZIndex = 13}, circle)
+            local ic = new("ImageLabel", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(26, 26), BackgroundTransparency = 1, ImageColor3 = getContrastColor(p.Accent), ScaleType = Enum.ScaleType.Fit, ZIndex = 13}, circle)
+            if applyIcon(ic, g) then
+                -- ícono del tema (ya trae sus colores): círculo suave para no taparlo
+                circle.BackgroundColor3 = p.Background
+                circle.BackgroundTransparency = 0.45
+                circle:SetAttribute("ThemeRole", "Background")
+            else
+                ic.ImageColor3 = getContrastColor(p.Accent)
+            end
             local icScale = new("UIScale", {Scale = still() and 1 or 0.4}, ic)
             if not still() then tw(icScale, 0.5, {Scale = 1}, Enum.EasingStyle.Back) end
             local count = 0
@@ -910,7 +939,7 @@ do
                 if animate and not still() then tw(c.Button, 0.25, goal) else for k, v in pairs(goal) do c.Button[k] = v end end
                 local fg = on and getContrastColor(p.Accent) or p.Text
                 c.Label.TextColor3 = fg
-                c.Icon.ImageColor3 = fg
+                if not c.Icon:GetAttribute("YYThemedIcon") then c.Icon.ImageColor3 = fg end
                 c.Count.TextColor3 = fg
             end
         end
@@ -922,7 +951,8 @@ do
             round(b, 999)
             new("UIPadding", {PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10)}, b)
             new("UIListLayout", {FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, VerticalAlignment = Enum.VerticalAlignment.Center}, b)
-            local icon = new("ImageLabel", {Size = UDim2.fromOffset(16, 16), BackgroundTransparency = 1, Image = g.Icon or "", ScaleType = Enum.ScaleType.Fit, LayoutOrder = 1, ZIndex = 12}, b)
+            local icon = new("ImageLabel", {Size = UDim2.fromOffset(18, 18), BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit, LayoutOrder = 1, ZIndex = 12}, b)
+            applyIcon(icon, g)
             local label = plain(b, T(g.Es, g.En), 12, Enum.Font.GothamBold, p0.Text, {Size = UDim2.fromOffset(0, 32), AutomaticSize = Enum.AutomaticSize.X, LayoutOrder = 2, ZIndex = 12})
             label:SetAttribute("TextSpanish", g.Es)
             label:SetAttribute("TextEnglish", g.En)
@@ -964,9 +994,10 @@ do
                 heroStrokeGrad.Color = ColorSequence.new({ColorSequenceKeypoint.new(0, p.Accent), ColorSequenceKeypoint.new(0.5, p.Text), ColorSequenceKeypoint.new(1, p.Accent)})
                 badgeText.TextColor3 = getContrastColor(p.Accent)
                 setStat()
-                for _, c in pairs(chips) do
+                for key, c in pairs(chips) do
                     local es, en = c.Label:GetAttribute("TextSpanish"), c.Label:GetAttribute("TextEnglish")
                     if es then c.Label.Text = T(es, en) end
+                    for _, g in ipairs(GUIDE) do if g.Key == key then applyIcon(c.Icon, g) end end
                 end
                 paintChips()
                 repaintAll()

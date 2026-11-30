@@ -1,4 +1,24 @@
-ardF (adentro): el contenido en lista (el botón no puede estar dentro de la lista)
+thamBold, TextColor3 = Page.AdaptStatus(c), LayoutOrder = order, ZIndex = 13}, parent)
+            pill:SetAttribute("TextSpanish", def[1])
+            pill:SetAttribute("TextEnglish", def[2])
+            pill:SetAttribute("IgnoreTextEffect", true)
+            round(pill, 999)
+            new("UIPadding", {PaddingLeft = UDim.new(0, 7), PaddingRight = UDim.new(0, 7)}, pill)
+            new("UIStroke", {Color = c, Transparency = 0.5, Thickness = 1}, pill)
+        end
+
+        local function popIn(inst, index)
+            if still() or index > 14 then return end
+            local sc = new("UIScale", {Scale = 0.94}, inst)
+            task.delay(index * 0.035, function()
+                local x = tw(sc, 0.35, {Scale = 1}, Enum.EasingStyle.Back)
+                x.Completed:Connect(function() if sc.Parent then sc:Destroy() end end)
+            end)
+        end
+
+        local function optionCard(parent, item, order, tabName, index)
+            local p = pal()
+            -- outer: fondo + toque; cardF (adentro): el contenido en lista (el botón no puede estar dentro de la lista)
             local outer = new("Frame", {Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = p.Secondary, BackgroundTransparency = 0.35, BorderSizePixel = 0, LayoutOrder = order, ZIndex = 11}, parent)
             outer:SetAttribute("ThemeRole", "Secondary")
             round(outer, 12)
@@ -131,7 +151,15 @@ ardF (adentro): el contenido en lista (el botón no puede estar dentro de la lis
             local circle = new("Frame", {Size = UDim2.fromOffset(40, 40), Position = UDim2.fromOffset(12, 12), BackgroundColor3 = p.Accent, BackgroundTransparency = 0.15, BorderSizePixel = 0, ZIndex = 12}, f)
             circle:SetAttribute("ThemeRole", "Accent")
             round(circle, 999)
-            local ic = new("ImageLabel", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(24, 24), BackgroundTransparency = 1, Image = g.Icon or "", ImageColor3 = getContrastColor(p.Accent), ScaleType = Enum.ScaleType.Fit, ZIndex = 13}, circle)
+            local ic = new("ImageLabel", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(26, 26), BackgroundTransparency = 1, ImageColor3 = getContrastColor(p.Accent), ScaleType = Enum.ScaleType.Fit, ZIndex = 13}, circle)
+            if applyIcon(ic, g) then
+                -- ícono del tema (ya trae sus colores): círculo suave para no taparlo
+                circle.BackgroundColor3 = p.Background
+                circle.BackgroundTransparency = 0.45
+                circle:SetAttribute("ThemeRole", "Background")
+            else
+                ic.ImageColor3 = getContrastColor(p.Accent)
+            end
             local icScale = new("UIScale", {Scale = still() and 1 or 0.4}, ic)
             if not still() then tw(icScale, 0.5, {Scale = 1}, Enum.EasingStyle.Back) end
             local count = 0
@@ -207,7 +235,7 @@ ardF (adentro): el contenido en lista (el botón no puede estar dentro de la lis
                 if animate and not still() then tw(c.Button, 0.25, goal) else for k, v in pairs(goal) do c.Button[k] = v end end
                 local fg = on and getContrastColor(p.Accent) or p.Text
                 c.Label.TextColor3 = fg
-                c.Icon.ImageColor3 = fg
+                if not c.Icon:GetAttribute("YYThemedIcon") then c.Icon.ImageColor3 = fg end
                 c.Count.TextColor3 = fg
             end
         end
@@ -219,7 +247,8 @@ ardF (adentro): el contenido en lista (el botón no puede estar dentro de la lis
             round(b, 999)
             new("UIPadding", {PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10)}, b)
             new("UIListLayout", {FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, VerticalAlignment = Enum.VerticalAlignment.Center}, b)
-            local icon = new("ImageLabel", {Size = UDim2.fromOffset(16, 16), BackgroundTransparency = 1, Image = g.Icon or "", ScaleType = Enum.ScaleType.Fit, LayoutOrder = 1, ZIndex = 12}, b)
+            local icon = new("ImageLabel", {Size = UDim2.fromOffset(18, 18), BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit, LayoutOrder = 1, ZIndex = 12}, b)
+            applyIcon(icon, g)
             local label = plain(b, T(g.Es, g.En), 12, Enum.Font.GothamBold, p0.Text, {Size = UDim2.fromOffset(0, 32), AutomaticSize = Enum.AutomaticSize.X, LayoutOrder = 2, ZIndex = 12})
             label:SetAttribute("TextSpanish", g.Es)
             label:SetAttribute("TextEnglish", g.En)
@@ -261,9 +290,10 @@ ardF (adentro): el contenido en lista (el botón no puede estar dentro de la lis
                 heroStrokeGrad.Color = ColorSequence.new({ColorSequenceKeypoint.new(0, p.Accent), ColorSequenceKeypoint.new(0.5, p.Text), ColorSequenceKeypoint.new(1, p.Accent)})
                 badgeText.TextColor3 = getContrastColor(p.Accent)
                 setStat()
-                for _, c in pairs(chips) do
+                for key, c in pairs(chips) do
                     local es, en = c.Label:GetAttribute("TextSpanish"), c.Label:GetAttribute("TextEnglish")
                     if es then c.Label.Text = T(es, en) end
+                    for _, g in ipairs(GUIDE) do if g.Key == key then applyIcon(c.Icon, g) end end
                 end
                 paintChips()
                 repaintAll()
@@ -847,36 +877,4 @@ function YinYang._BuildChatGlobal(ctx)
             Chat.ownerDelete(meta)
             return
         end
-        if tostring(meta.uid) ~= tostring(LocalPlayer.UserId) then return end
-        localDeletedKeys[meta.key] = true
-        localReactions[meta.key] = nil
-        if meta.row and meta.row.Parent then meta.row:Destroy() end
-        Chat.renderedKeys[meta.key] = nil
-        hideMessageActions()
-        task.defer(function() renderMessage(meta.name, meta.uid, meta.text, meta.ts, meta.id, nil, {order = meta.order, dn = meta.dn, fbKey = meta.fbKey}) end)
-    end
-    local function bindLongPress(row, meta)
-        row.Active = false
-        local LONG_PRESS_TIME = 1
-        local MOVE_CANCEL_DISTANCE = 12
-        local pressed = false
-        local pressToken = 0
-        local pressStart = nil
-        local swipeStart, swipeLast = nil, nil
-        local pressAt, lastTapAt = 0, 0
-        row.InputBegan:Connect(function(input)
-            if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
-            pressAt = os.clock()
-            pressed = true
-            pressStart = Vector2.new(input.Position.X, input.Position.Y)
-            swipeStart, swipeLast = pressStart, pressStart
-            pressToken += 1
-            local myToken = pressToken
-            task.delay(LONG_PRESS_TIME, function()
-                if pressed and pressToken == myToken and row.Parent then
-                    showMessageActions(meta)
-                end
-            end)
-        end)
-        row.InputChanged:Connect(function(input)
-            if swipeStart and (input.UserInputType == Enum.UserInputType.Mouse
+        if tostring(meta.uid) ~= tostring(Loca

@@ -1,4 +1,38 @@
-[part] = record end
+t)
+        if self.TextureOriginal[part] ~= nil then return end
+        local owner = part:FindFirstAncestorOfClass("Model")
+        if owner and owner:FindFirstChildOfClass("Humanoid") then return end
+        local record = {children = {}}
+        local touched = false
+        local okVariant, variant = pcall(function() return part.MaterialVariant end)
+        if okVariant and variant ~= "" then
+            record.variant = variant
+            pcall(function() part.MaterialVariant = "" end)
+            touched = true
+        end
+        if part:IsA("MeshPart") then
+            local okTexture, textureId = pcall(function() return part.TextureID end)
+            if okTexture and textureId ~= "" then
+                record.textureId = textureId
+                pcall(function() part.TextureID = "" end)
+                touched = true
+            end
+        end
+        for _, child in ipairs(part:GetChildren()) do
+            if child:IsA("SurfaceAppearance") then
+                table.insert(record.children, {kind = "appearance", instance = child})
+                pcall(function() child.Parent = nil end)
+                touched = true
+            elseif child:IsA("Texture") or child:IsA("Decal") then
+                local okAlpha, alpha = pcall(function() return child.Transparency end)
+                if okAlpha and alpha < 1 then
+                    table.insert(record.children, {kind = "decal", instance = child, transparency = alpha})
+                    pcall(function() child.Transparency = 1 end)
+                    touched = true
+                end
+            end
+        end
+        if touched then self.TextureOriginal[part] = record end
     end
 
     function ShaderReflections:_restoreTextures()
@@ -931,47 +965,4 @@
                     pcall(function() self.Original[child].Color = child.Color end)
                 end
                 pcall(function() child.Color = Color3.fromRGB(0, 0, 0) end)
-            end
-        end
-    end
-
-    function ShaderSilhouette:_applyClothing(instance)
-        if not self.Enabled or not instance or not instance.Parent then return end
-        local property
-        if instance:IsA("Shirt") then
-            property = "ShirtTemplate"
-        elseif instance:IsA("Pants") then
-            property = "PantsTemplate"
-        elseif instance:IsA("ShirtGraphic") then
-            property = "Graphic"
-        else
-            return
-        end
-
-        if self.ClothingOriginal[instance] == nil then
-            self.ClothingOriginal[instance] = {}
-            pcall(function() self.ClothingOriginal[instance][property] = instance[property] end)
-        end
-        pcall(function() instance[property] = "" end)
-    end
-
-    function ShaderSilhouette:_applyTerrain()
-        if not self.Enabled then return end
-        if self.TerrainWaterColor == nil then
-            pcall(function() self.TerrainWaterColor = ShaderTerrain.WaterColor end)
-        end
-        for _, material in ipairs(Enum.Material:GetEnumItems()) do
-            if self.TerrainOriginal[material] == nil then
-                local ok, color = pcall(function() return ShaderTerrain:GetMaterialColor(material) end)
-                if ok then
-                    self.TerrainOriginal[material] = color
-                end
-            end
-            pcall(function() ShaderTerrain:SetMaterialColor(material, Color3.fromRGB(0, 0, 0)) end)
-        end
-        pcall(function() ShaderTerrain.WaterColor = Color3.fromRGB(0, 0, 0) end)
-    end
-
-    function ShaderSilhouette:_scan()
-        if not self.Enabled then return end
-        self.ScanToken = se
+   
