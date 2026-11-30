@@ -1,4 +1,131 @@
-(0, 0)
+coverSize = math.max(42, cellW - 20)
+        coverSize = math.floor(math.min(coverSize, m.coverMax))
+
+        local Row = mk("Frame", {
+            Parent = SongList,
+            Size = UDim2.fromOffset(math.floor(coverSize + 20), cardH),
+            BackgroundColor3 = Color3.fromRGB(24, 24, 24),
+            BackgroundTransparency = 0.22,
+            BorderSizePixel = 0,
+            LayoutOrder = layoutOrder or (index + 1),
+            ClipsDescendants = true,
+            ZIndex = 11,
+        })
+        Row.Name = "SpotifySongCard_" .. index
+        corner(Row, 12)
+        stroke(Row, Color3.fromRGB(95, 95, 100), 1, 0.78)
+
+        local TapArea = mk("TextButton", {
+            Parent = Row, Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1,
+            Text = "", AutoButtonColor = false, ZIndex = 13,
+        })
+        TapArea.Name = "SongTapArea"
+
+        local Accent = mk("Frame", {
+            Parent = Row, Size = UDim2.new(1, 0, 0, 3), Position = UDim2.new(0, 0, 0, 0),
+            BackgroundColor3 = spotifyGreen, BorderSizePixel = 0,
+            Visible = index == SpotifyState.SelectedIndex, ZIndex = 14,
+        })
+        corner(Accent, 999)
+
+        local Cover = mk("ImageButton", {
+            Parent = Row, Size = UDim2.fromOffset(coverSize, coverSize),
+            Position = UDim2.new(0.5, -(coverSize / 2), 0, coverPad),
+            BackgroundColor3 = Color3.fromRGB(18, 18, 18), BackgroundTransparency = 0,
+            BorderSizePixel = 0, Image = "",
+            ScaleType = Enum.ScaleType.Crop, AutoButtonColor = false, ZIndex = 15,
+        })
+        corner(Cover, 9)
+
+        local Title = mk("TextLabel", {
+            Parent = Row, Size = UDim2.new(1, -22, 0, 20),
+            Position = UDim2.new(0, 11, 0, coverPad + coverSize + 9),
+            BackgroundTransparency = 1, Text = track.Name, Font = Enum.Font.GothamBold,
+            TextSize = m.compact and 12 or 14, TextColor3 = index == SpotifyState.SelectedIndex and spotifyGreen or spotifyText,
+            TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true, TextTruncate = Enum.TextTruncate.None, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 16,
+        })
+        Title.Name = "SongTitle"
+
+        local Artist = mk("TextLabel", {
+            Parent = Row, Size = UDim2.new(1, -22, 0, 16),
+            Position = UDim2.new(0, 11, 0, coverPad + coverSize + 31),
+            BackgroundTransparency = 1, Text = track.Artist, Font = Enum.Font.GothamMedium,
+            TextSize = m.compact and 9 or 10, TextColor3 = index == SpotifyState.SelectedIndex and Color3.fromRGB(100, 220, 120) or spotifyDim,
+            TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 12,
+        })
+        Artist.Name = "SongArtist"
+
+        local Duration = mk("TextLabel", {
+            Parent = Row, Size = UDim2.fromOffset(44, 16), Position = UDim2.new(1, -50, 1, -22),
+            BackgroundTransparency = 1, Text = track.Duration, Font = Enum.Font.GothamMedium, TextSize = 9,
+            TextColor3 = spotifyDim, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 12,
+        })
+        Duration.Name = "SongDuration"
+
+        local Plus = mk("ImageButton", {
+            Parent = Row, Size = UDim2.fromOffset(28, 28), AnchorPoint = Vector2.new(1, 1),
+            Position = UDim2.new(1, -7, 1, -5), BackgroundTransparency = 1, Image = "",
+            ImageColor3 = spotifyText, AutoButtonColor = false, ZIndex = 16, Active = true, Visible = false,
+        })
+        Plus.Name = "SongPlus"
+
+        local Play = mk("ImageButton", {
+            Parent = Row, Size = UDim2.fromOffset(30, 30), AnchorPoint = Vector2.new(1, 1),
+            Position = UDim2.new(1, -8, 0, coverPad + coverSize - 4), BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            BackgroundTransparency = 0, Image = asset(135609604299893), ImageColor3 = Color3.fromRGB(0, 0, 0),
+            AutoButtonColor = false, ZIndex = 17, Active = true,
+        })
+        Play.Name = "SongPlay"
+        corner(Play, 999)
+
+        bindRowTap(TapArea, function() SpotifyState.FavQueue = false playTrack(index) end)
+        Cover.Activated:Connect(function()
+            SpotifyState.FavQueue = false
+            playTrack(index)
+        end)
+
+        local _plusFired = false
+        local _playFired = false
+        local function fireLike()
+            if _plusFired then return end
+            _plusFired = true
+            toggleTrackLike(index)
+            task.defer(function() _plusFired = false end)
+        end
+        local function firePlay()
+            if _playFired then return end
+            _playFired = true
+            SpotifyState.FavQueue = false
+            playTrack(index)
+            task.defer(function() _playFired = false end)
+        end
+        Plus.Activated:Connect(fireLike)
+        Play.Activated:Connect(firePlay)
+
+        SpotifyState.RowButtons[index] = {
+            Row = Row, Accent = Accent, Cover = Cover, Title = Title, Artist = Artist,
+            Duration = Duration, Plus = Plus, Play = Play, TapArea = TapArea,
+        }
+
+        applySpotifyRowLayout(SpotifyState.RowButtons[index])
+        updateTrackRow(SpotifyState.RowButtons[index], index)
+        return Row
+    end
+clearSongRows = function()
+        for _, child in ipairs(SongList:GetChildren()) do
+            if child ~= SongListLayout and not child:IsA("UIPadding") then
+                safeDestroy(child)
+            end
+        end
+        SpotifyState.RowButtons = {}
+        SpotifyState._FavoritesTile = nil
+        SpotifyState._MySongsTile = nil
+        updateSongListCanvas()
+    end
+
+    local function renderCatalog(catalog)
+        clearSongRows()
+        SPage.CanvasPosition = Vector2.new(0, 0)
 
         SpotifyState.Catalog = {}
         for i, track in ipairs(catalog or {}) do
@@ -87,6 +214,15 @@
         SpotifyState.CatalogLoaded = true
         renderCatalog(catalogData)
         updateSpotifyCanvas()
+        -- Arreglo (Nick: "al entrar a Spotify la primera vez se congela medio segundo"): la primera vez que se abría
+        -- la pestaña, el layout veía tarjetas sin medir y re-armaba TODO el catálogo de golpe. Ahora se hace acá,
+        -- en segundo plano y con la pestaña cerrada, así al abrirla ya está listo y no hay nada que rehacer.
+        task.delay(0.5, function()
+            if SPage.Visible then return end
+            local t0 = os.clock()
+            pcall(refreshSpotifyUILayout)
+            SpotifyState._PrewarmMs = math.floor((os.clock() - t0) * 1000)
+        end)
     end
 
     do

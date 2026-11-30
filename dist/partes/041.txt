@@ -1,4 +1,114 @@
-ency = 0,
+cciona una canción"
+        FP.Artist.Text = currentTrack.Artist or "Spotify"
+        local current = SpotifyState.CurrentSound and math.max(0, tonumber(SpotifyState.CurrentSound.TimePosition) or 0) or 0
+        local total = SpotifyState.CurrentSound and tonumber(SpotifyState.CurrentSound.TimeLength) or durationToSeconds(currentTrack.Duration)
+        total = math.max(total or 0, 1)
+        FP.Bar.Size = UDim2.new(clamp(current / total, 0, 1), 0, 1, 0)
+        FP.Time.Text = secondsToClock(current) .. " / " .. (currentTrack.Duration or secondsToClock(total))
+        FP.PlayIcon.Image = SpotifyState.IsPlaying and asset(74873705394436) or asset(135609604299893)
+        local liked = isLiked(SpotifyState.SelectedIndex)
+        FP.LikeIcon.Image = asset(116559368303288)
+        FP.LikeIcon.ImageColor3 = liked and spotifyGreen or Color3.fromRGB(255, 255, 255)
+    end
+    local function openPlaybackMenu()
+        SpotifyState.SettingsMenuVisible = true
+        refreshSpotifyPlaybackMenu()
+        PM.Scale.Scale = 0.94
+        TweenService:Create(PM.Scale, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
+        task.defer(refreshSpotifyPlaybackMenu)
+    end
+    bindRowTap(SettingsClose, function() SpotifyState.SettingsMenuVisible = false; refreshSpotifyPlaybackMenu() end)
+    MoreTopBtn.Activated:Connect(openPlaybackMenu)
+    MoreBtn.Activated:Connect(openPlaybackMenu)
+    refreshSpotifyPlaybackMenu()
+
+
+    createFavoritesTile = function(layoutOrder)
+        local m = getSpotifyMetrics()
+        local cardH = m.cardHeight
+        local coverPad = m.compact and 9 or 11
+        local availableW = math.max(0, spotifyLogicalSize(SongList).X - ((m.gridColumns - 1) * m.gridGapX) - 8)
+        local cellW = math.max(90, math.floor(availableW / m.gridColumns))
+        local coverSize = math.max(42, cellW - 20)
+        coverSize = math.floor(math.min(coverSize, m.coverMax))
+
+        local Card = mk("TextButton", {
+            Parent = SongList,
+            Size = UDim2.fromOffset(math.floor(coverSize + 20), cardH),
+            BackgroundColor3 = Color3.fromRGB(96, 38, 160),
+            BackgroundTransparency = 0,
+            BorderSizePixel = 0,
+            LayoutOrder = layoutOrder or 1,
+            Text = "",
+            AutoButtonColor = false,
+            ClipsDescendants = true,
+            ZIndex = 12,
+        })
+        Card.Name = "SpotifyFavoritesTile"
+        corner(Card, 12)
+
+        local Glow = mk("Frame", {
+            Parent = Card, Size = UDim2.new(1, 0, 1, 0),
+            BackgroundColor3 = Color3.fromRGB(160, 90, 235), BackgroundTransparency = 0.72,
+            BorderSizePixel = 0, ZIndex = 12,
+        })
+        corner(Glow, 12)
+
+        local Heart = mk("ImageLabel", {
+            Parent = Card, Size = UDim2.fromOffset(math.floor(coverSize * 0.42), math.floor(coverSize * 0.42)),
+            Position = UDim2.new(0.5, -math.floor(coverSize * 0.21), 0, coverPad + math.floor(coverSize * 0.20)),
+            BackgroundTransparency = 1, Image = asset(116559368303288),
+            ImageColor3 = Color3.new(1, 1, 1), ScaleType = Enum.ScaleType.Fit, ZIndex = 14,
+        })
+
+        local Title = mk("TextLabel", {
+            Parent = Card, Size = UDim2.new(1, -22, 0, 22),
+            Position = UDim2.new(0, 11, 1, -48), BackgroundTransparency = 1,
+            Text = GetText("Favoritos", "Favorites"), Font = Enum.Font.GothamBold, TextSize = m.compact and 13 or 15,
+            TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 14,
+        })
+        Title:SetAttribute("TextSpanish", "Favoritos")
+        Title:SetAttribute("TextEnglish", "Favorites")
+
+        local Subtitle = mk("TextLabel", {
+            Parent = Card, Size = UDim2.new(1, -22, 0, 16),
+            Position = UDim2.new(0, 11, 1, -27), BackgroundTransparency = 1,
+            Text = GetText("Tus canciones favoritas", "Your favorite songs"), Font = Enum.Font.GothamMedium, TextSize = 9,
+            TextColor3 = Color3.fromRGB(225, 210, 245), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 14,
+        })
+        Subtitle:SetAttribute("TextSpanish", "Tus canciones favoritas")
+        Subtitle:SetAttribute("TextEnglish", "Your favorite songs")
+
+        local TapArea = mk("TextButton", {
+            Parent = Card, Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1,
+            Text = "", AutoButtonColor = false, ZIndex = 16,
+        })
+        TapArea.Name = "FavoritesTapArea"
+        bindRowTap(TapArea, function()
+            FavPage.show()
+        end)
+        TapArea.MouseEnter:Connect(function()
+            TweenService:Create(Card, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {BackgroundColor3 = Color3.fromRGB(112, 46, 184)}):Play()
+        end)
+        TapArea.MouseLeave:Connect(function()
+            TweenService:Create(Card, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {BackgroundColor3 = Color3.fromRGB(96, 38, 160)}):Play()
+        end)
+        return Card
+    end
+
+    createMySongsTile = function(layoutOrder)
+        local m = getSpotifyMetrics()
+        local cardH = m.cardHeight
+        local coverPad = m.compact and 9 or 11
+        local availableW = math.max(0, spotifyLogicalSize(SongList).X - ((m.gridColumns - 1) * m.gridGapX) - 8)
+        local cellW = math.max(90, math.floor(availableW / m.gridColumns))
+        local coverSize = math.floor(math.min(math.max(42, cellW - 20), m.coverMax))
+
+        local Card = mk("TextButton", {
+            Parent = SongList,
+            Size = UDim2.fromOffset(math.floor(coverSize + 20), cardH),
+            BackgroundColor3 = Color3.fromRGB(18, 43, 36),
+            BackgroundTransparency = 0,
             BorderSizePixel = 0,
             LayoutOrder = layoutOrder or 2,
             Text = "",
@@ -1081,131 +1191,4 @@ ency = 0,
         local coverPad = m.compact and 9 or 11
         local availableW = math.max(0, spotifyLogicalSize(SongList).X - ((m.gridColumns - 1) * m.gridGapX) - 8)
         local cellW = math.max(90, math.floor(availableW / m.gridColumns))
-        local coverSize = math.max(42, cellW - 20)
-        coverSize = math.floor(math.min(coverSize, m.coverMax))
-
-        local Row = mk("Frame", {
-            Parent = SongList,
-            Size = UDim2.fromOffset(math.floor(coverSize + 20), cardH),
-            BackgroundColor3 = Color3.fromRGB(24, 24, 24),
-            BackgroundTransparency = 0.22,
-            BorderSizePixel = 0,
-            LayoutOrder = layoutOrder or (index + 1),
-            ClipsDescendants = true,
-            ZIndex = 11,
-        })
-        Row.Name = "SpotifySongCard_" .. index
-        corner(Row, 12)
-        stroke(Row, Color3.fromRGB(95, 95, 100), 1, 0.78)
-
-        local TapArea = mk("TextButton", {
-            Parent = Row, Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1,
-            Text = "", AutoButtonColor = false, ZIndex = 13,
-        })
-        TapArea.Name = "SongTapArea"
-
-        local Accent = mk("Frame", {
-            Parent = Row, Size = UDim2.new(1, 0, 0, 3), Position = UDim2.new(0, 0, 0, 0),
-            BackgroundColor3 = spotifyGreen, BorderSizePixel = 0,
-            Visible = index == SpotifyState.SelectedIndex, ZIndex = 14,
-        })
-        corner(Accent, 999)
-
-        local Cover = mk("ImageButton", {
-            Parent = Row, Size = UDim2.fromOffset(coverSize, coverSize),
-            Position = UDim2.new(0.5, -(coverSize / 2), 0, coverPad),
-            BackgroundColor3 = Color3.fromRGB(18, 18, 18), BackgroundTransparency = 0,
-            BorderSizePixel = 0, Image = "",
-            ScaleType = Enum.ScaleType.Crop, AutoButtonColor = false, ZIndex = 15,
-        })
-        corner(Cover, 9)
-
-        local Title = mk("TextLabel", {
-            Parent = Row, Size = UDim2.new(1, -22, 0, 20),
-            Position = UDim2.new(0, 11, 0, coverPad + coverSize + 9),
-            BackgroundTransparency = 1, Text = track.Name, Font = Enum.Font.GothamBold,
-            TextSize = m.compact and 12 or 14, TextColor3 = index == SpotifyState.SelectedIndex and spotifyGreen or spotifyText,
-            TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true, TextTruncate = Enum.TextTruncate.None, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 16,
-        })
-        Title.Name = "SongTitle"
-
-        local Artist = mk("TextLabel", {
-            Parent = Row, Size = UDim2.new(1, -22, 0, 16),
-            Position = UDim2.new(0, 11, 0, coverPad + coverSize + 31),
-            BackgroundTransparency = 1, Text = track.Artist, Font = Enum.Font.GothamMedium,
-            TextSize = m.compact and 9 or 10, TextColor3 = index == SpotifyState.SelectedIndex and Color3.fromRGB(100, 220, 120) or spotifyDim,
-            TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 12,
-        })
-        Artist.Name = "SongArtist"
-
-        local Duration = mk("TextLabel", {
-            Parent = Row, Size = UDim2.fromOffset(44, 16), Position = UDim2.new(1, -50, 1, -22),
-            BackgroundTransparency = 1, Text = track.Duration, Font = Enum.Font.GothamMedium, TextSize = 9,
-            TextColor3 = spotifyDim, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 12,
-        })
-        Duration.Name = "SongDuration"
-
-        local Plus = mk("ImageButton", {
-            Parent = Row, Size = UDim2.fromOffset(28, 28), AnchorPoint = Vector2.new(1, 1),
-            Position = UDim2.new(1, -7, 1, -5), BackgroundTransparency = 1, Image = "",
-            ImageColor3 = spotifyText, AutoButtonColor = false, ZIndex = 16, Active = true, Visible = false,
-        })
-        Plus.Name = "SongPlus"
-
-        local Play = mk("ImageButton", {
-            Parent = Row, Size = UDim2.fromOffset(30, 30), AnchorPoint = Vector2.new(1, 1),
-            Position = UDim2.new(1, -8, 0, coverPad + coverSize - 4), BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-            BackgroundTransparency = 0, Image = asset(135609604299893), ImageColor3 = Color3.fromRGB(0, 0, 0),
-            AutoButtonColor = false, ZIndex = 17, Active = true,
-        })
-        Play.Name = "SongPlay"
-        corner(Play, 999)
-
-        bindRowTap(TapArea, function() SpotifyState.FavQueue = false playTrack(index) end)
-        Cover.Activated:Connect(function()
-            SpotifyState.FavQueue = false
-            playTrack(index)
-        end)
-
-        local _plusFired = false
-        local _playFired = false
-        local function fireLike()
-            if _plusFired then return end
-            _plusFired = true
-            toggleTrackLike(index)
-            task.defer(function() _plusFired = false end)
-        end
-        local function firePlay()
-            if _playFired then return end
-            _playFired = true
-            SpotifyState.FavQueue = false
-            playTrack(index)
-            task.defer(function() _playFired = false end)
-        end
-        Plus.Activated:Connect(fireLike)
-        Play.Activated:Connect(firePlay)
-
-        SpotifyState.RowButtons[index] = {
-            Row = Row, Accent = Accent, Cover = Cover, Title = Title, Artist = Artist,
-            Duration = Duration, Plus = Plus, Play = Play, TapArea = TapArea,
-        }
-
-        applySpotifyRowLayout(SpotifyState.RowButtons[index])
-        updateTrackRow(SpotifyState.RowButtons[index], index)
-        return Row
-    end
-clearSongRows = function()
-        for _, child in ipairs(SongList:GetChildren()) do
-            if child ~= SongListLayout and not child:IsA("UIPadding") then
-                safeDestroy(child)
-            end
-        end
-        SpotifyState.RowButtons = {}
-        SpotifyState._FavoritesTile = nil
-        SpotifyState._MySongsTile = nil
-        updateSongListCanvas()
-    end
-
-    local function renderCatalog(catalog)
-        clearSongRows()
-        SPage.CanvasPosition = Vector2.new
+        local 
