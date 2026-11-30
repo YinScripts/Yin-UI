@@ -203,6 +203,89 @@ v == "Float" then
 
     buildAnimatedBorder(Main, Theme.Border, UDim.new(0, 10))
 
+    -- Marcos en las esquinas (pedido de Nick): una L en cada esquina con aura, línea interior y rombo en el vértice.
+    -- Todo lleva ThemeRole (Accent / Text): Window:SetTheme los repinta solos, así se adaptan a cualquier tema.
+    -- Se apagan desde Ajustes > Marcos (SavedConfig.CornerFrames). Va en una función aparte: no suma locales a esta.
+    ;(function(M)
+        local holder = mk("Frame", {
+            Name = "YinMarcos",
+            Size = UDim2.fromScale(1, 1),
+            BackgroundTransparency = 1,
+            Visible = SavedConfig.CornerFrames ~= false,
+            ZIndex = 60,
+        }, M)
+        local LARGO, GROSOR, MARGEN = 38, 3, 5
+        local auras = {}
+        for _, e in ipairs({ {0, 0}, {1, 0}, {0, 1}, {1, 1} }) do
+            local ax, ay = e[1], e[2]
+            local sx, sy = (ax == 0) and 1 or -1, (ay == 0) and 1 or -1
+            local box = mk("Frame", {
+                AnchorPoint = Vector2.new(ax, ay),
+                Position = UDim2.new(ax, MARGEN * sx, ay, MARGEN * sy),
+                Size = UDim2.fromOffset(LARGO, LARGO),
+                BackgroundTransparency = 1,
+                ZIndex = 60,
+            }, holder)
+            -- barra de la L: sale del vértice y se desvanece hacia la punta libre
+            local function barra(horiz, grosor, largo, corrimiento, role, transp, z)
+                local b = mk("Frame", {
+                    AnchorPoint = Vector2.new(ax, ay),
+                    Position = horiz and UDim2.new(ax, 0, ay, corrimiento * sy) or UDim2.new(ax, corrimiento * sx, ay, 0),
+                    Size = horiz and UDim2.fromOffset(largo, grosor) or UDim2.fromOffset(grosor, largo),
+                    BackgroundColor3 = Theme[role] or Theme.Accent,
+                    BackgroundTransparency = transp,
+                    BorderSizePixel = 0,
+                    ZIndex = z,
+                }, box)
+                b:SetAttribute("ThemeRole", role)
+                corner(b, 999)
+                mk("UIGradient", {
+                    Rotation = horiz and ((ax == 0) and 0 or 180) or ((ay == 0) and 90 or 270),
+                    Transparency = NumberSequence.new({
+                        NumberSequenceKeypoint.new(0, 0),
+                        NumberSequenceKeypoint.new(0.55, 0.1),
+                        NumberSequenceKeypoint.new(1, 1),
+                    }),
+                }, b)
+                return b
+            end
+            -- aura suave detrás de la L
+            auras[#auras + 1] = barra(true, 9, LARGO + 4, -3, "Accent", 0.78, 60)
+            auras[#auras + 1] = barra(false, 9, LARGO + 4, -3, "Accent", 0.78, 60)
+            -- L principal
+            barra(true, GROSOR, LARGO, 0, "Accent", 0, 62)
+            barra(false, GROSOR, LARGO, 0, "Accent", 0, 62)
+            -- línea interior fina (doble trazo)
+            barra(true, 1, math.floor(LARGO * 0.55), 7, "Text", 0.4, 61)
+            barra(false, 1, math.floor(LARGO * 0.55), 7, "Text", 0.4, 61)
+            -- rombo en el vértice
+            local rombo = mk("Frame", {
+                AnchorPoint = Vector2.new(0.5, 0.5),
+                Position = UDim2.new(ax, sx, ay, sy),
+                Size = UDim2.fromOffset(7, 7),
+                Rotation = 45,
+                BackgroundColor3 = Theme.Text,
+                BorderSizePixel = 0,
+                ZIndex = 63,
+            }, box)
+            rombo:SetAttribute("ThemeRole", "Text")
+            local rStroke = mk("UIStroke", { Color = Theme.Accent, Thickness = 1.5 }, rombo)
+            rStroke:SetAttribute("ThemeRole", "Accent")
+        end
+        -- latido suave del aura (se queda quieto con "Título, banner y vistas previas quietos")
+        task.spawn(function()
+            local t = 0
+            while holder.Parent do
+                if holder.Visible and not (PerfOpt.Flags and PerfOpt.Flags.NoDecorAnim) then
+                    t = t + 0.05
+                    local a = 0.72 + 0.12 * math.sin(t * 2.2)
+                    for _, b in ipairs(auras) do b.BackgroundTransparency = a end
+                end
+                task.wait(0.05)
+            end
+        end)
+    end)(Main)
+
     local BackgroundArt
     local TopBarArt
     local TabListArt

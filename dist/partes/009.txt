@@ -1,4 +1,45 @@
-ocal num = new("TextLabel", {Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, Text = tostring(number), TextColor3 = p.Text,
+", {Size = UDim2.fromOffset(20, 20), Position = UDim2.new(1, -30, 0, 10), BackgroundTransparency = 1, Text = "✦",
+            TextColor3 = p.Accent, TextSize = 16, Font = Enum.Font.GothamBold, ZIndex = 12}, header)
+        spark:SetAttribute("ThemeTextRole", "Accent")
+        spark:SetAttribute("IgnoreTextEffect", true)
+        local desc = Page.Label(header, {Text = o.Desc, Es = o.DescEs, En = o.DescEn, TextSize = 11, Font = Enum.Font.GothamMedium, Role = "TextDim",
+            Position = UDim2.fromOffset(74, 34), Size = UDim2.new(1, -88, 0, 36)})
+        desc.ZIndex = 11
+        if o.DescName then desc.Name = o.DescName end
+        if o.IconFn then
+            -- al cambiar de tema se repintan estos colores: se relee el ícono del tema ya aplicado
+            local function refreshIcon()
+                task.defer(function()
+                    if icon and icon.Parent then icon.Image = o.IconFn() end
+                end)
+            end
+            header:GetPropertyChangedSignal("BackgroundColor3"):Connect(refreshIcon)
+            bar:GetPropertyChangedSignal("BackgroundColor3"):Connect(refreshIcon)
+            desc:GetPropertyChangedSignal("TextColor3"):Connect(refreshIcon)
+        end
+        return header, {Bar = bar, IconBox = iconBox, Icon = icon, Title = title, Spark = spark, Desc = desc}
+    end
+
+    -- campo con número: o = {Name, Number (nil = siguiente según los campos que ya hay), Caption, CaptionEs, CaptionEn,
+    --                        Placeholder, PlaceholderEs, PlaceholderEn}; devuelve el TextBox
+    function Page.Field(parent, o)
+        o = o or {}
+        local p = Kit.Palette()
+        local name = o.Name or "PageField"
+        local number = o.Number
+        if not number then
+            number = 1
+            for _, child in ipairs(parent:GetChildren()) do
+                if child.Name == name then number = number + 1 end
+            end
+        end
+        local card, stroke = Page.Card(parent, {Name = name, Height = 58, Transparency = 0.7})
+        stroke.Transparency = 0.45
+        local badge = new("Frame", {Size = UDim2.fromOffset(28, 28), Position = UDim2.fromOffset(12, 15), BackgroundColor3 = p.AccentOff,
+            BorderSizePixel = 0, ZIndex = 11}, card)
+        badge:SetAttribute("ThemeRole", "AccentOff")
+        Kit.Corner(badge, 8)
+        local num = new("TextLabel", {Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, Text = tostring(number), TextColor3 = p.Text,
             TextSize = 13, Font = Enum.Font.GothamBlack, ZIndex = 12}, badge)
         num:SetAttribute("ThemeTextRole", "Text")
         num:SetAttribute("IgnoreTextEffect", true)
@@ -716,48 +757,4 @@ function YinYang._BuildChatGlobal(ctx)
         return o
     end
     UI.iconButton = function(parent, id, size, iconSize, props)
-        local b = mk("TextButton", {
-            Size = UDim2.fromOffset(size, size), BackgroundColor3 = THEME.PANEL2,
-            BackgroundTransparency = 1, BorderSizePixel = 0, Text = "", AutoButtonColor = false,
-        }, parent)
-        corner(b, math.floor(size / 2))
-        for k, v in pairs(props or {}) do if k == "ZIndex" then v = v + ZB end b[k] = v end -- v15: ZIndex con el mismo desplazamiento que mk (antes los botones del encabezado quedaban tapados)
-        local img = UI.icon(b, id, iconSize or math.floor(size * 0.58), THEME.TXT, {
-            AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-            ZIndex = b.ZIndex + 1 - ZB,
-        })
-        return b, img
-    end
-    UI.storyRing = function(target, thickness)
-        local s = mk("UIStroke", {Thickness = thickness or 2.5, Color = Color3.new(1, 1, 1), ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, target)
-        mk("UIGradient", {
-            Rotation = 45,
-            Color = ColorSequence.new({
-                ColorSequenceKeypoint.new(0, Color3.fromRGB(254, 218, 117)),
-                ColorSequenceKeypoint.new(0.35, Color3.fromRGB(250, 126, 30)),
-                ColorSequenceKeypoint.new(0.65, Color3.fromRGB(214, 41, 118)),
-                ColorSequenceKeypoint.new(1, Color3.fromRGB(150, 47, 191)),
-            }),
-        }, s)
-        return s
-    end
-    local function getRequest()
-        return (syn and syn.request)
-            or (http and http.request)
-            or fluxus_request
-            or http_request
-            or request
-            or function(opts)
-                local method = string.upper(opts.Method or "GET")
-                local ok, result = pcall(function()
-                    if method == "POST" then
-                        return HttpService:PostAsync(opts.Url, opts.Body or "", Enum.HttpContentType.ApplicationJson)
-                    elseif method ~= "GET" then
-                        return HttpService:RequestAsync({
-                            Url = opts.Url,
-                            Method = method,
-                            Headers = opts.Headers or { ["Content-Type"] = "application/json" },
-                            Body = opts.Body or "",
-                        }).Body
-                    else
-                        return HttpService:GetAsync(opts.Url)
+        local b = mk

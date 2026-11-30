@@ -22,6 +22,8 @@ local function SaveConfig()
             "floatStyle:" .. tostring(SavedConfig.FloatingToggleStyle or "Pill"),
             "tabIconLayout:" .. tostring(SavedConfig.TabIconLayout or "Original"),
             "chatCorner:" .. tostring(SavedConfig.ChatCornerMessages ~= false),
+            "floatScale:" .. tostring(SavedConfig.FloatingToggleScale or 1),
+            "cornerFrames:" .. tostring(SavedConfig.CornerFrames ~= false),
             "keybinds:" .. table.concat(keybindParts, ","),
             "time:" .. tostring(os.time()),
         }, "|")

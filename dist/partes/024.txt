@@ -1,4 +1,140 @@
-= tostring(text or "")
+e.Position
+                                local fov = (tonumber(Camera.FieldOfView) or 70)
+                                local d = camPos.Z - z
+                                local x = camPos.X + 0.38 * d * math.tan(math.rad(fov / 2)) * aspect
+                                local pos = Vector3.new(x, floorY - feetFromPivot, z)
+                                -- mira hacia la cámara
+                                local place = CFrame.new(pos, Vector3.new(camPos.X, pos.Y, camPos.Z))
+                                HomeAnim.OwnerEnv.home = place
+                                if HomeAnim.OwnerCtl then
+                                    HomeAnim.OwnerCtl.SetHome(place) -- si lo están moviendo, solo cambia a dónde vuelve
+                                    return
+                                end
+                                owner:PivotTo(place)
+                                -- sombra en el piso (un disco oscuro), corrida hacia donde quedan las piernas
+                                local legsAhead = place.LookVector * (H * 0.18)
+                                shadow.CFrame = CFrame.new(Vector3.new(x + legsAhead.X, floorY + 0.03, z + legsAhead.Z)) * CFrame.Angles(0, 0, math.rad(90))
+                            end
+                            placeOwner()
+                            track(Viewport:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+                                if owner.Parent then pcall(placeOwner) end
+                            end))
+                        end)
+                        local okRig, rig = pcall(HomeAnim.Rig, owner)
+                        if okRig and rig and rig.count >= 4 then
+                            local env = HomeAnim.OwnerEnv
+                            local ctl = HomeAnim.Owner(rig, env and env.home and env or nil)
+                            HomeAnim.OwnerCtl = ctl
+                            ctl.Step(0)
+                            startAnimLoop()
+                            if env and env.home then
+                                pcall(HomeAnim.SetupOwnerGrab, ctl, env)
+                            end
+                        end
+                    end)
+
+                    task.defer(function()
+                        -- animación propia; si el modelo no tiene las articulaciones, queda el idle de Roblox de antes
+                        local okRig, rig = pcall(HomeAnim.Rig, model)
+                        if okRig and rig and rig.count >= 4 then
+                            HomeAnim.PlayerCtl = HomeAnim.Player(rig)
+                            startAnimLoop()
+                            return
+                        end
+                        pcall(function()
+                            local humanoid = model:FindFirstChildOfClass("Humanoid")
+                            if not humanoid then return end
+                            local animator = humanoid:FindFirstChildOfClass("Animator")
+                            if not animator then
+                                animator = Instance.new("Animator")
+                                animator.Parent = humanoid
+                            end
+                            local animIds = {
+                                "rbxassetid://616010382",
+                                "rbxassetid://507766388",
+                                "rbxassetid://180435571",
+                            }
+                            local loaded = false
+                            for _, animId in ipairs(animIds) do
+                                if loaded then break end
+                                local ok, result = pcall(function()
+                                    local anim = Instance.new("Animation")
+                                    anim.AnimationId = animId
+                                    local track = animator:LoadAnimation(anim)
+                                    track.Priority = Enum.AnimationPriority.Action4
+                                    track.Looped = true
+                                    track:Play()
+                                    loaded = true
+                                end)
+                                if not ok then
+                                    warn("[YinYang Home] Animación no cargó: " .. animId .. " | " .. tostring(result))
+                                end
+                            end
+                        end)
+                    end)
+                else
+                    local fallback = mk("TextLabel", {
+                        Parent = ViewportWrap,
+                        Size = UDim2.new(1, 0, 1, 0),
+                        BackgroundTransparency = 1,
+                        Text = GetText("Cargando avatar...", "Loading avatar..."),
+                        Font = Enum.Font.GothamBold,
+                        TextSize = 14,
+                        TextColor3 = Theme.TextDim,
+                        ZIndex = 12,
+                    })
+                    fallback:SetAttribute("ThemeTextRole", "TextDim")
+                end
+
+                if model then
+                    local Spin = mk("TextButton", {
+                        Parent = ViewportWrap,
+                        Size = UDim2.new(0.7, 0, 0.75, 0),
+                        AnchorPoint = Vector2.new(0.5, 0),
+                        Position = UDim2.new(0.5, 0, 0.2, 0),
+                        BackgroundTransparency = 1,
+                        Text = "",
+                        AutoButtonColor = false,
+                        ZIndex = 12,
+                    })
+                    local spinInput, spinLastX, spinAngle = nil, nil, 0
+                    local spinMoved = 0
+                    Spin.InputBegan:Connect(function(input)
+                        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                            if HomeAnim.OwnerHit and HomeAnim.OwnerHit(input.Position) then return end -- es el owner
+                            spinInput, spinLastX = input, input.Position.X
+                            spinMoved = 0
+                        end
+                    end)
+                    track(UserInputService.InputChanged:Connect(function(input)
+                        if not spinInput or not spinLastX then return end
+                        if input ~= spinInput and input.UserInputType ~= Enum.UserInputType.MouseMovement then return end
+                        local dx = input.Position.X - spinLastX
+                        spinLastX = input.Position.X
+                        spinMoved += math.abs(dx)
+                        if dx ~= 0 and model.Parent then
+                            spinAngle = spinAngle + dx * 0.012
+                            pcall(function()
+                                model:PivotTo(CFrame.new(0, 0, 0) * CFrame.Angles(0, math.rad(180) + spinAngle, 0))
+                            end)
+                        end
+                    end))
+                    track(UserInputService.InputEnded:Connect(function(input)
+                        if spinInput and (input == spinInput or input.UserInputType == Enum.UserInputType.MouseButton1) then
+                            spinInput, spinLastX = nil, nil
+                            -- un toque (sin arrastrar) hace que tu personaje salude
+                            if spinMoved < 6 and HomeAnim.PlayerCtl then
+                                HomeAnim.PlayerCtl.Trigger("wave")
+                            end
+                        end
+                    end))
+                end
+
+                return ViewportWrap
+            end
+
+            local function shorten(text)
+                text = tostring(text or "")
                 if #text <= 14 then
                     return text
                 end
@@ -808,208 +944,4 @@
                         math.floor(255 - 255 * t),
                         math.floor(255 - 255 * t)
                     )
-                end
-                
-                applyTextColorToAll(color)
-            end))
-
-        elseif mode == "ShylfieRainbow" then
-            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
-                local cycle = (elapsed * 0.4) % 1
-
-                local color
-                if cycle < 0.5 then
-                    local t = cycle * 2
-                    color = Color3.fromRGB(
-                        255,
-                        math.floor(215 + (255 - 215) * t),
-                        math.floor(0 + 255 * t)
-                    )
-                else
-                    local t = (cycle - 0.5) * 2
-                    color = Color3.fromRGB(
-                        255,
-                        math.floor(255 - (255 - 215) * t),
-                        math.floor(255 - 255 * t)
-                    )
-                end
-
-                applyTextColorToAll(color)
-            end))
-
-        elseif mode == "SukunaRainbow" then
-            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
-                local cycle = (elapsed * 0.4) % 1
-
-                local color
-                if cycle < 0.5 then
-                    local t = cycle * 2
-                    color = Color3.fromRGB(
-                        math.floor(200 * t),
-                        math.floor(20 * t),
-                        math.floor(25 * t)
-                    )
-                else
-                    local t = (cycle - 0.5) * 2
-                    color = Color3.fromRGB(
-                        math.floor(200 - 200 * t),
-                        math.floor(20 - 20 * t),
-                        math.floor(25 - 25 * t)
-                    )
-                end
-
-                applyTextColorToAll(color)
-            end))
-
-        elseif mode == "NeonPulse" then
-            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
-                local pulse = (math.sin(elapsed * 3.5) + 1) / 2
-                local color = Color3.fromRGB(
-                    math.floor(0 + 100 * (1 - pulse)),
-                    math.floor(200 + 55 * pulse),
-                    math.floor(180 + 75 * pulse)
-                )
-                applyTextColorToAll(color)
-            end))
-
-        elseif mode == "GoldenShine" then
-            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
-                local shine = (math.sin(elapsed * 1.2) + 1) / 2
-                local color = Color3.fromRGB(
-                    255,
-                    math.floor(180 + 75 * shine),
-                    math.floor(0 + 120 * shine)
-                )
-                applyTextColorToAll(color)
-            end))
-
-        elseif mode == "FireEffect" then
-            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
-                local cycle = (elapsed * 2.2) % 1
-                local color
-                if cycle < 0.33 then
-                    local t = cycle / 0.33
-                    color = Color3.fromRGB(255, math.floor(60 * t), 0)
-                elseif cycle < 0.66 then
-                    local t = (cycle - 0.33) / 0.33
-                    color = Color3.fromRGB(255, math.floor(60 + 120 * t), 0)
-                else
-                    local t = (cycle - 0.66) / 0.34
-                    color = Color3.fromRGB(255, math.floor(180 + 75 * t), math.floor(100 * t))
-                end
-                applyTextColorToAll(color)
-            end))
-
-        elseif mode == "IceBlue" then
-            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
-                local t = (math.sin(elapsed * 0.9) + 1) / 2
-                local color = Color3.fromRGB(
-                    math.floor(140 + 115 * t),
-                    math.floor(200 + 55 * t),
-                    255
-                )
-                applyTextColorToAll(color)
-            end))
-
-        elseif mode == "PurpleGlow" then
-            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
-                local t = (math.sin(elapsed * 0.7) + 1) / 2
-                local color = Color3.fromRGB(
-                    math.floor(140 + 80 * t),
-                    math.floor(40 + 40 * t),
-                    math.floor(220 + 35 * t)
-                )
-                applyTextColorToAll(color)
-            end))
-
-        elseif mode == "MatrixGreen" then
-            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
-                local flicker = (math.sin(elapsed * 6.0) + 1) / 2
-                local bright = (math.sin(elapsed * 1.4) + 1) / 2
-                local color = Color3.fromRGB(
-                    math.floor(0 + 30 * flicker),
-                    math.floor(180 + 75 * bright),
-                    math.floor(30 + 50 * flicker)
-                )
-                applyTextColorToAll(color)
-            end))
-
-        elseif mode == "RainbowFast" then
-            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
-                local hue = (elapsed * 0.45) % 1
-                applyTextColorToAll(Color3.fromHSV(hue, 1, 1))
-            end))
-
-        elseif mode == "Sunset" then
-            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
-                local cycle = (elapsed * 0.28) % 1
-                local color
-                if cycle < 0.5 then
-                    local t = cycle * 2
-                    color = Color3.fromRGB(255, math.floor(80 + 80 * t), math.floor(50 * (1 - t)))
-                else
-                    local t = (cycle - 0.5) * 2
-                    color = Color3.fromRGB(255, math.floor(160 - 80 * t), math.floor(50 * t))
-                end
-                applyTextColorToAll(color)
-            end))
-
-        elseif Window._TextEffectExtra[mode] then
-            local fn = Window._TextEffectExtra[mode]
-            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
-                applyTextColorToAll(fn(elapsed))
-            end))
-
-        else
-            warn("Efecto de texto no reconocido: " .. tostring(mode))
-        end
-    end
-
-    function Window:Hide()
-        if not uiHidden then
-            hideUI()
-        end
-    end
-
-    function Window:Show()
-        if uiHidden then
-            hideUI()
-        end
-    end
-
-    function Window:Destroy()
-        shutdownUI()
-    end
-
-    function Window:CreateStatsSection(tab)
-        local TabPage = tab.Page
-
-        local function setBilingual(obj, es, en)
-            obj:SetAttribute("TextSpanish", es)
-            obj:SetAttribute("TextEnglish", en)
-        end
-
-        local function buildIdMap()
-            local seen, list = {}, {}
-            for _, entry in ipairs(Window._GlobalOptionRegistry) do
-                if entry.Kind == "Slider"
-                    and type(entry.GetValue) == "function"
-                    and type(entry.SetValue) == "function" then
-                    local base = tostring(entry.Id)
-                    seen[base] = (seen[base] or 0) + 1
-                    local id = base
-                    if seen[base] > 1 then id = base .. "#" .. seen[base] end
-                    table.insert(list, {
-                        id = id,
-        
+          

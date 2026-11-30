@@ -53,6 +53,10 @@ local function LoadConfig()
                         result.tabIconLayout = value
                     elseif key == "chatCorner" then
                         result.chatCorner = (value == "true")
+                    elseif key == "floatScale" then
+                        result.floatScale = tonumber(value)
+                    elseif key == "cornerFrames" then
+                        result.cornerFrames = (value == "true")
                     elseif key == "keybinds" then
                         for pair in value:gmatch("([^,]+)") do
                             local id, keyName = pair:match("^(.-)~([^~]+)$")

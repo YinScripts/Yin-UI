@@ -1,4 +1,239 @@
-kgroundTransparency = 1,
+8)
+            }):Play()
+            TweenService:Create(CardScale, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Scale = 1.025}):Play()
+        end)
+        Card.MouseLeave:Connect(function()
+            TweenService:Create(Card, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                BackgroundColor3 = Color3.fromRGB(18, 43, 36)
+            }):Play()
+            TweenService:Create(CardScale, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Scale = 1}):Play()
+        end)
+        return Card
+    end
+
+    FavPage.HEART_ON = asset(116559368303288)
+    FavPage.HEART_OFF = asset(116559368303288)
+    FavPage.PLAY = asset(135609604299893)
+    FavPage.PAUSE = asset(74873705394436)
+    FavPage.SEARCH = asset(121018724060431)
+    FavPage.HERO_H = 216
+    FavPage.covers = {}
+    FavPage.rows = {}
+    FavPage.history = {}
+    FavPage.signature = nil
+    FavPage.open = false
+    FavPage.query = ""
+
+    FavPage.text = function(label, es, en)
+        label:SetAttribute("TextSpanish", es)
+        label:SetAttribute("TextEnglish", en)
+        label.Text = GetText(es, en)
+    end
+
+    FavPage.tween = function(obj, t, props)
+        TweenService:Create(obj, TweenInfo.new(t, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), props):Play()
+    end
+
+    FavPage.likedList = function()
+        local list = {}
+        for i = 1, #SpotifyState.Catalog do
+            if isLiked(i) then
+                list[#list + 1] = i
+            end
+        end
+        return list
+    end
+
+    FavPage.randomFrom = function(list, exclude)
+        if #list == 0 then
+            return nil
+        end
+        if #list == 1 then
+            return list[1]
+        end
+        local pick = exclude
+        local guard = 0
+        while pick == exclude and guard < 20 do
+            pick = list[math.random(1, #list)]
+            guard = guard + 1
+        end
+        return pick
+    end
+
+    FavPage.neighbor = function(fromIndex, dir)
+        local list
+        if SpotifyState.FavQueue then
+            list = FavPage.likedList()
+        elseif SpotifyState.Shuffle then
+            list = {}
+            for i = 1, #SpotifyState.Catalog do
+                list[i] = i
+            end
+        else
+            return nil
+        end
+        if #list == 0 then
+            return nil
+        end
+        if SpotifyState.Shuffle then
+            if dir < 0 then
+                local back = table.remove(FavPage.history)
+                if back and SpotifyState.Catalog[back] then
+                    return back
+                end
+            else
+                FavPage.remember(fromIndex)
+            end
+            return FavPage.randomFrom(list, fromIndex)
+        end
+        local pos = nil
+        for p, idx in ipairs(list) do
+            if idx == fromIndex then
+                pos = p
+                break
+            end
+        end
+        if not pos then
+            return list[dir > 0 and 1 or #list]
+        end
+        pos = pos + dir
+        if pos > #list then pos = 1 end
+        if pos < 1 then pos = #list end
+        return list[pos]
+    end
+
+    FavPage.remember = function(index)
+        if index and SpotifyState.Catalog[index] then
+            table.insert(FavPage.history, index)
+            if #FavPage.history > 50 then
+                table.remove(FavPage.history, 1)
+            end
+        end
+    end
+
+    FavPage.play = function(index)
+        if SpotifyState.CurrentTrack and SpotifyState.SelectedIndex ~= index then
+            FavPage.remember(SpotifyState.SelectedIndex)
+        end
+        SpotifyState.FavQueue = true
+        playTrack(index)
+    end
+
+    FavPage.totalText = function(list)
+        local seconds = 0
+        for _, index in ipairs(list) do
+            local song = SpotifyState.Catalog[index]
+            if song then
+                seconds = seconds + durationToSeconds(song.Duration)
+            end
+        end
+        local minutes = math.max(1, math.floor(seconds / 60 + 0.5))
+        if minutes >= 60 then
+            local h, m = math.floor(minutes / 60), minutes % 60
+            return string.format("%d h %d min", h, m), string.format("%d hr %d min", h, m)
+        end
+        return string.format("%d min", minutes), string.format("%d min", minutes)
+    end
+
+    FavPage.Root = mk("Frame", {
+        Parent = CatalogPage,
+        Size = UDim2.new(1, 0, 1, -90),
+        Position = UDim2.new(1, 0, 0, 0),
+        BackgroundColor3 = Color3.fromRGB(18, 18, 18),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ClipsDescendants = true,
+        Visible = false,
+        Active = true,
+        ZIndex = 40,
+    })
+    FavPage.Root.Name = "SpotifyFavoritesPage"
+
+    FavPage.Scroll = mk("ScrollingFrame", {
+        Parent = FavPage.Root,
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        CanvasSize = UDim2.new(0, 0, 0, 0),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        ScrollingDirection = Enum.ScrollingDirection.Y,
+        ScrollBarThickness = 3,
+        ScrollBarImageColor3 = Color3.fromRGB(130, 130, 130),
+        ZIndex = 41,
+    })
+    mk("UIListLayout", {
+        Parent = FavPage.Scroll,
+        SortOrder = Enum.SortOrder.LayoutOrder,
+    })
+
+    FavPage.Hero = mk("Frame", {
+        Parent = FavPage.Scroll,
+        Size = UDim2.new(1, 0, 0, FavPage.HERO_H),
+        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+        BackgroundTransparency = 0.72,
+        BorderSizePixel = 0,
+        LayoutOrder = 1,
+        ZIndex = 41,
+    })
+    mk("UIGradient", {
+        Parent = FavPage.Hero,
+        Rotation = 90,
+        Color = ColorSequence.new(Color3.fromRGB(80, 56, 160), Color3.fromRGB(40, 28, 82)),
+    })
+
+    FavPage.Cover = mk("Frame", {
+        Parent = FavPage.Hero,
+        Size = UDim2.fromOffset(136, 136),
+        AnchorPoint = Vector2.new(0, 1),
+        Position = UDim2.new(0, 20, 1, -18),
+        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+        BorderSizePixel = 0,
+        ZIndex = 42,
+    })
+    corner(FavPage.Cover, 6)
+    mk("UIGradient", {
+        Parent = FavPage.Cover,
+        Rotation = 135,
+        Color = ColorSequence.new(Color3.fromRGB(69, 10, 245), Color3.fromRGB(196, 239, 217)),
+    })
+    mk("UIStroke", {Parent = FavPage.Cover, Color = Color3.fromRGB(0, 0, 0), Thickness = 1, Transparency = 0.75})
+    FavPage.CoverHeart = mk("ImageLabel", {
+        Parent = FavPage.Cover,
+        Size = UDim2.new(0.42, 0, 0.42, 0),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.new(0.5, 0, 0.5, 0),
+        BackgroundTransparency = 1,
+        Image = FavPage.HEART_ON,
+        ScaleType = Enum.ScaleType.Fit,
+        ZIndex = 43,
+    })
+
+    FavPage.Info = mk("Frame", {
+        Parent = FavPage.Hero,
+        Size = UDim2.new(1, -190, 0, 136),
+        AnchorPoint = Vector2.new(0, 1),
+        Position = UDim2.new(0, 172, 1, -18),
+        BackgroundTransparency = 1,
+        ZIndex = 42,
+    })
+    FavPage.Kind = mk("TextLabel", {
+        Parent = FavPage.Info,
+        Size = UDim2.new(1, 0, 0, 16),
+        Position = UDim2.new(0, 0, 0, 14),
+        BackgroundTransparency = 1,
+        Text = "",
+        Font = Enum.Font.GothamMedium,
+        TextSize = 12,
+        TextColor3 = Color3.fromRGB(255, 255, 255),
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 43,
+    })
+    FavPage.text(FavPage.Kind, "Playlist", "Playlist")
+    FavPage.Title = mk("TextLabel", {
+        Parent = FavPage.Info,
+        Size = UDim2.new(1, 0, 0, 72),
+        Position = UDim2.new(0, 0, 0, 32),
+        BackgroundTransparency = 1,
         Text = "",
         Font = Enum.Font.GothamBlack,
         TextSize = 34,
@@ -983,178 +1218,3 @@ clearSongRows = function()
 
     table.insert(YLang.Listeners, function()
         local titleSpanish, titleEnglish = "Selecciona una canción", "Select a song"
-        if PlayerSongTitle.Text == titleSpanish or PlayerSongTitle.Text == titleEnglish then
-            PlayerSongTitle.Text = GetText(titleSpanish, titleEnglish)
-        end
-        local artistSpanish, artistEnglish = "El catálogo se carga desde GitHub", "The catalog loads from GitHub"
-        if PlayerSongArtist.Text == artistSpanish or PlayerSongArtist.Text == artistEnglish then
-            PlayerSongArtist.Text = GetText(artistSpanish, artistEnglish)
-        end
-        local metaPairs = {
-            {"Esperando canción", "Waiting for a song"},
-            {"Pausado por el temporizador", "Paused by sleep timer"},
-            {"Reproducción pausada", "Playback paused"},
-            {"Reproducción activa", "Playback active"},
-        }
-        for _, pair in ipairs(metaPairs) do
-            if PlayerMeta.Text == pair[1] or PlayerMeta.Text == pair[2] then
-                PlayerMeta.Text = GetText(pair[1], pair[2])
-                break
-            end
-        end
-        if FP.Title and (FP.Title.Text == titleSpanish or FP.Title.Text == titleEnglish) then
-            FP.Title.Text = GetText(titleSpanish, titleEnglish)
-        end
-    end)
-
-    SpotifyPages:JumpTo(PlayerPage)
-    refreshSpotifyCatalogMode()
-    syncPlaybackUI()
-    pcall(refreshSpotifyUILayout)
-    updateSongListCanvas()
-    updateSpotifyCanvas()
-    task.defer(function()
-        pcall(updateSongListCanvas)
-        pcall(updateSpotifyCanvas)
-    end)
-    task.spawn(loadCatalogFromRemote)
-
-    RepeatBtn.MouseButton1Click:Connect(function()
-        SpotifyState.IsRepeat = not SpotifyState.IsRepeat
-        if SpotifyState.CurrentSound then
-            pcall(function()
-                SpotifyState.CurrentSound.Looped = SpotifyState.IsRepeat
-                if SpotifyState.IsRepeat and SpotifyState.CurrentSound.TimePosition > 0 then
-                    local len = SpotifyState.CurrentSound.TimeLength
-                    if len > 0 and (len - SpotifyState.CurrentSound.TimePosition) < 0.5 then
-                        SpotifyState.CurrentSound.TimePosition = 0
-                        SpotifyState.CurrentSound:Play()
-                    end
-                end
-            end)
-        end
-        syncPlaybackUI()
-    end)
-
-    LikeBtn.MouseButton1Click:Connect(function()
-        toggleTrackLike(SpotifyState.SelectedIndex)
-    end)
-
-    PlayPauseBtnOuter.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.Touch or
-           input.UserInputType == Enum.UserInputType.MouseButton1 then
-            PlayPauseBtn.MouseButton1Click:Fire()
-        end
-    end)
-
-    PlayPauseBtn.MouseButton1Click:Connect(function()
-        if SpotifyState.CurrentSound then
-            if SpotifyState.IsPlaying then
-                SpotifyState.IsPlaying = false
-                pcall(function()
-                    SpotifyState.CurrentPausedPosition = math.max(0, tonumber(SpotifyState.CurrentSound.TimePosition) or 0)
-                    SpotifyState.CurrentSound:Pause()
-                end)
-                PlayerMeta.Text = GetText("Reproducción pausada", "Playback paused")
-            else
-                SpotifyState.IsPlaying = true
-                pcall(function()
-                    if SpotifyState.CurrentSound and SpotifyState.CurrentPausedPosition and SpotifyState.CurrentPausedPosition > 0 then
-                        SpotifyState.CurrentSound.TimePosition = math.max(0, SpotifyState.CurrentPausedPosition)
-                    end
-                    SpotifyState.CurrentSound:Play()
-                    task.defer(function()
-                        if SpotifyState.CurrentSound and SpotifyState.IsPlaying and SpotifyState.CurrentPausedPosition and SpotifyState.CurrentPausedPosition > 0 then
-                            pcall(function()
-                                SpotifyState.CurrentSound.TimePosition = math.max(0, SpotifyState.CurrentPausedPosition)
-                            end)
-                        end
-                    end)
-                end)
-                PlayerMeta.Text = GetText("Reproducción activa", "Playback active")
-            end
-            syncPlaybackUI()
-            return
-        end
-
-        if SpotifyState.Catalog[SpotifyState.SelectedIndex] then
-            playTrack(SpotifyState.SelectedIndex)
-        end
-    end)
-
-    PrevBtn.MouseButton1Click:Connect(previousTrack)
-
-    NextBtn.MouseButton1Click:Connect(function()
-        if #SpotifyState.Catalog == 0 then
-            return
-        end
-
-        local nextIndex = SpotifyState.SelectedIndex + 1
-        if nextIndex > #SpotifyState.Catalog then
-            nextIndex = 1
-        end
-        playTrack(nextIndex)
-    end)
-
-    MoreBtn.MouseButton1Click:Connect(function()
-        PlayerMeta.Text = "Menú de opciones abierto"
-    end)
-    end
-
-    function Window:CreateFanArtTab()
-        if self.FanArtTab and self.FanArtTab.Page and self.FanArtTab.Page.Parent then
-            return self.FanArtTab
-        end
-        local TabFanArt = Window:CreateTab("Fan Art", "Fan Art", "rbxassetid://91504176503119")
-        self.FanArtTab = TabFanArt
-        local FanArtPage = TabFanArt.Page
-
-        local FanArt_Items = {
-            { name = "YYFanArt1.png", url = "https://raw.githubusercontent.com/yinyangGPX/Beta/main/file_000000001704820a8cdf28c046004a14.png" },
-        }
-
-        local fanArtExecutorOk = type(game.HttpGet) == "function"
-            and type(writefile) == "function"
-            and type(isfile) == "function"
-            and type(getcustomasset) == "function"
-
-        local function fanArtLooksLikeImage(data)
-            if type(data) ~= "string" or #data < 10 then return false end
-            return data:sub(1, 4) == "\137PNG" or data:sub(1, 3) == "\255\216\255"
-        end
-
-        local FA = {}
-
-        -- Cabecera de la galeria
-        FA.hero = mk("Frame", {
-            Parent = FanArtPage,
-            Size = UDim2.new(1, 0, 0, 74),
-            BackgroundColor3 = Theme.Secondary,
-            BackgroundTransparency = 0.35,
-            BorderSizePixel = 0,
-            ZIndex = 9,
-        })
-        FA.hero:SetAttribute("ThemeRole", "Secondary")
-        corner(FA.hero, 16)
-        stroke(FA.hero, Theme.Stroke, 1, 0.55)
-        local heroIcon = mk("Frame", {
-            Parent = FA.hero, Size = UDim2.fromOffset(46, 46), Position = UDim2.new(0, 14, 0.5, -23),
-            BackgroundColor3 = Theme.Accent, BackgroundTransparency = 0.8, BorderSizePixel = 0, ZIndex = 10,
-        })
-        heroIcon:SetAttribute("ThemeRole", "Accent")
-        corner(heroIcon, 14)
-        RowKit.Icon(heroIcon, 118538685614420, 24, 11, "Accent")
-        local heroTitle = mk("TextLabel", {
-            Parent = FA.hero, Size = UDim2.new(1, -170, 0, 24), Position = UDim2.new(0, 72, 0, 14), BackgroundTransparency = 1,
-            Text = "Fan Art", TextColor3 = Theme.Text, Font = Enum.Font.GothamBlack, TextSize = 20,
-            TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 10,
-        })
-        heroTitle:SetAttribute("ThemeTextRole", "Text")
-        local heroSub = mk("TextLabel", {
-            Parent = FA.hero, Size = UDim2.new(1, -170, 0, 14), Position = UDim2.new(0, 72, 0, 40), BackgroundTransparency = 1,
-            Text = GetText("Arte de la comunidad de Yin Yang", "Art from the Yin Yang community"), TextColor3 = Theme.TextDim,
-            Font = Enum.Font.GothamMedium, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Left,
-            TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 10,
-        })
-        heroSub:SetAttribute("ThemeTextRole", "TextDim")
-        heroSub:SetAttribute("TextSpanish", "Arte de la comunidad de Yin Ya

@@ -1,4 +1,177 @@
-         end
+             BorderSizePixel = 0,
+                ZIndex = 52
+            })
+            ThumbGlow:SetAttribute("ThemeRole", "SliderThumb")
+            corner(ThumbGlow, 12)
+
+            local function UpdateSlider(percentage, commit, animate)
+                percentage = math.clamp(percentage, 0, 1)
+                pendingValue = min + (max - min) * percentage
+                if commit then
+                    value = pendingValue
+                end
+
+                local barWidth = SliderBackground.AbsoluteSize.X
+                local targetSize = UDim2.new(percentage, 0, 1, 0)
+                local thumbTarget = UDim2.new(0, 18 + barWidth * percentage - 9, 0, 57)
+
+                if animate then
+                    TweenService:Create(SliderFill, TweenInfo.new(0.05), {Size = targetSize}):Play()
+                    TweenService:Create(
+                        SliderThumb,
+                        TweenInfo.new(0.04, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+                        {Position = thumbTarget}
+                    ):Play()
+                    TweenService:Create(
+                        ThumbGlow,
+                        TweenInfo.new(0.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
+                        {BackgroundTransparency = 0.4}
+                    ):Play()
+                else
+                    SliderFill.Size = targetSize
+                    SliderThumb.Position = thumbTarget
+                    ThumbGlow.BackgroundTransparency = 0.4
+                end
+
+                ValueLabel.Text = tostring(math.floor(pendingValue * 100) / 100)
+
+                if commit then
+                    task.spawn(function()
+                        pcall(callback, value)
+                    end)
+                end
+            end
+
+            local function isThisCardActive()
+                for i, cardData in ipairs(Carousel.Cards) do
+                    if cardData.Holder == Holder then
+                        return i == Carousel.ActiveIndex
+                    end
+                end
+                return false
+            end
+
+            local function OnSliderClick(input)
+                if not isThisCardActive() then return end
+                if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                    isDragging = true
+                    TweenService:Create(
+                        SliderThumb,
+                        TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+                        {Size = UDim2.new(0, 21, 0, 30)}
+                    ):Play()
+                end
+            end
+
+            local function OnSliderRelease(input)
+                if isDragging and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
+                    local percentage = math.clamp((pendingValue - min) / (max - min), 0, 1)
+                    isDragging = false
+                    UpdateSlider(percentage, true, true)
+                    TweenService:Create(
+                        SliderThumb,
+                        TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+                        {Size = UDim2.new(0, 18, 0, 26)}
+                    ):Play()
+
+                    playSound(Sounds.Click, 0.5)
+
+                    TweenService:Create(
+                        ThumbGlow,
+                        TweenInfo.new(0.3, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
+                        {BackgroundTransparency = 0.76}
+                    ):Play()
+                end
+            end
+
+            SliderBackground.InputBegan:Connect(OnSliderClick)
+            SliderThumb.InputBegan:Connect(OnSliderClick)
+
+            track(UserInputService.InputChanged:Connect(function(input)
+                if isDragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+                    local currentTime = tick()
+                    if currentTime - lastUpdateTime >= UPDATE_THROTTLE then
+                        lastUpdateTime = currentTime
+
+                        local relativeX = input.Position.X - SliderBackground.AbsolutePosition.X
+                        local barWidth = SliderBackground.AbsoluteSize.X
+                        local percentage = math.clamp(relativeX / barWidth, 0, 1)
+
+                        UpdateSlider(percentage, false, false)
+                    end
+                end
+            end))
+
+            track(UserInputService.InputEnded:Connect(OnSliderRelease))
+
+            track(SliderBackground:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+                local currentPercentage = math.clamp((value - min) / (max - min), 0, 1)
+                local barWidth = SliderBackground.AbsoluteSize.X
+                local thumbTargetX = 18 + barWidth * currentPercentage - 9
+                SliderThumb.Position = UDim2.new(0, thumbTargetX, 0, 57)
+            end))
+
+            local initialPercentage = (value - min) / (max - min)
+            task.defer(function()
+                if Holder.Parent then
+                    UpdateSlider(initialPercentage)
+                end
+            end)
+
+            local resetRotation = 0
+            local ResetBtn = nil
+            local function doReset()
+                value = default or min
+                UpdateSlider((value - min) / (max - min))
+                if ResetBtn then
+                    playSound(Sounds.Click, 0.5)
+                    resetRotation = resetRotation + 360
+                    TweenService:Create(
+                        ResetBtn,
+                        TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+                        {Rotation = resetRotation}
+                    ):Play()
+                end
+            end
+
+            if not isMirror then
+                ResetBtn = mk("ImageButton", {
+                    Parent = Holder,
+                    Size = UDim2.new(0, 18, 0, 18),
+                    Position = UDim2.new(1, -82, 0, 12),
+                    BackgroundTransparency = 1,
+                    Image = "rbxassetid://98954218682855",
+                    ScaleType = Enum.ScaleType.Fit,
+                    ZIndex = 20
+                })
+                ResetBtn.MouseButton1Click:Connect(doReset)
+
+                local favId = nameSpanish .. "::" .. text
+                local isFavorite = SavedFavoriteIds[favId] or false
+                local FavBtn = mk("ImageButton", {
+                    Parent = Holder,
+                    Size = UDim2.new(0, 22, 0, 22),
+                    Position = UDim2.new(1, -52, 0, 10),
+                    BackgroundTransparency = 1,
+                    Image = isFavorite and "rbxassetid://113655648685815" or "rbxassetid://90877976276431",
+                    ScaleType = Enum.ScaleType.Fit,
+                    ZIndex = 20
+                })
+
+                local favRow = nil
+                local function syncFavoriteRow()
+                    if favRow then
+                        pcall(function() favRow.Holder:Destroy() end)
+                        favRow = nil
+                    end
+                    if isFavorite and AutoTabFavoritosRef then
+                        favRow = AutoTabFavoritosRef:CreateSlider(text, min, max, value, function(newVal)
+                            value = newVal
+                            UpdateSlider((value - min) / (max - min))
+                            pcall(callback, newVal)
+                        end, true)
+                    end
+                end
                 syncFavoriteRow()
 
                 FavBtn.MouseButton1Click:Connect(function()
@@ -845,170 +1018,4 @@
                 end
                 local edges = {}
                 for i = 1, 6 do
-                    local edge = mk("Frame", {Parent = Card, AnchorPoint = Vector2.new(0.5, 0.5),
-                        BackgroundColor3 = Theme.Accent, BackgroundTransparency = 0.24,
-                        BorderSizePixel = 0, ZIndex = 10})
-                    edge:SetAttribute("ThemeRole", "Accent")
-                    edges[i] = edge
-                end
-                local function layoutHex()
-                    local w, ht = Card.AbsoluteSize.X, Card.AbsoluteSize.Y
-                    if w <= 0 or ht <= 0 then return end
-                    local cut = math.min(ht / 2, w / 2)
-                    middle.Position = UDim2.fromOffset(cut, 0)
-                    middle.Size = UDim2.fromOffset(math.max(0, w - 2 * cut), ht)
-                    for i, wedge in ipairs(wedges) do
-                        local left = i == 1
-                        wedge.clip.Position = UDim2.fromOffset(left and 0 or w - cut, 0)
-                        wedge.clip.Size = UDim2.fromOffset(cut, ht)
-                        wedge.fill.Position = UDim2.fromOffset(left and cut or 0, ht / 2)
-                        wedge.fill.Size = UDim2.fromOffset(ht / math.sqrt(2), ht / math.sqrt(2))
-                    end
-                    local points = {{cut, 0}, {w-cut, 0}, {w, ht/2},
-                        {w-cut, ht}, {cut, ht}, {0, ht/2}}
-                    for i, edge in ipairs(edges) do
-                        local a, b = points[i], points[i % 6 + 1]
-                        local dx, dy = b[1]-a[1], b[2]-a[2]
-                        edge.Size = UDim2.fromOffset(math.sqrt(dx*dx + dy*dy) + 1, 1)
-                        edge.Position = UDim2.fromOffset((a[1]+b[1])/2, (a[2]+b[2])/2)
-                        edge.Rotation = math.deg(math.atan2(dy, dx))
-                    end
-                end
-                track(Card:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutHex))
-                layoutHex()
-
-                local Badge = mk("Frame", {
-                    Parent = Card,
-                    Size = UDim2.new(0, 24, 0, 24),
-                    Position = UDim2.new(0, 10, 0.5, -12),
-                    BackgroundColor3 = Theme.Accent,
-                    BackgroundTransparency = 1,
-                    BorderSizePixel = 0,
-                    ZIndex = 10,
-                })
-                Badge:SetAttribute("ThemeRole", "Accent")
-                corner(Badge, 11)
-                local StatIcon = mk("ImageLabel", {
-                    Parent = Badge,
-                    Size = UDim2.new(1, 0, 1, 0),
-                    AnchorPoint = Vector2.new(0.5, 0.5),
-                    Position = UDim2.new(0.5, 0, 0.5, 0),
-                    BackgroundTransparency = 1,
-                    Image = iconId and ("rbxassetid://" .. tostring(iconId)) or "",
-                    ScaleType = Enum.ScaleType.Fit,
-                    ZIndex = 11,
-                })
-
-                if Window and Window._NavidadIcons then
-                    table.insert(Window._NavidadIcons, StatIcon)
-                    Window._ApplyNavidadIcon(StatIcon)
-                end
-
-                local Title = mk("TextLabel", {
-                    Parent = Card,
-                    Size = UDim2.new(1, -46, 0, 15),
-                    Position = UDim2.new(0, 38, 0, 5),
-                    BackgroundTransparency = 1,
-                    Text = GetText(titleES, titleEN),
-                    Font = Enum.Font.GothamBold,
-                    TextSize = 11,
-                    TextWrapped = false,
-                    TextTruncate = Enum.TextTruncate.AtEnd,
-                    TextColor3 = Theme.TextDim,
-                    TextXAlignment = Enum.TextXAlignment.Left,
-                    ZIndex = 10,
-                })
-                Title:SetAttribute("ThemeTextRole", "TextDim")
-                Title:SetAttribute("TextSpanish", titleES)
-                Title:SetAttribute("TextEnglish", titleEN)
-
-                local Value = mk("TextLabel", {
-                    Parent = Card,
-                    Size = UDim2.new(1, -46, 0, 19),
-                    Position = UDim2.new(0, 38, 0, 21),
-                    BackgroundTransparency = 1,
-                    Text = valueText or "...",
-                    Font = Enum.Font.GothamBlack,
-                    TextSize = 14,
-                    TextWrapped = false,
-                    TextColor3 = Theme.Text,
-                    TextXAlignment = Enum.TextXAlignment.Left,
-                    TextTruncate = Enum.TextTruncate.AtEnd,
-                    ZIndex = 10,
-                })
-                Value:SetAttribute("ThemeTextRole", "Text")
-
-                local Dot = mk("Frame", {
-                    Parent = Card,
-                    Size = UDim2.fromOffset(6, 6),
-                    AnchorPoint = Vector2.new(0, 0.5),
-                    Position = UDim2.new(0, 38, 1, -8),
-                    BackgroundColor3 = Color3.fromRGB(46, 213, 115),
-                    BorderSizePixel = 0,
-                    Visible = false,
-                    ZIndex = 11,
-                })
-                corner(Dot, 999)
-
-                local Subtitle = mk("TextLabel", {
-                    Parent = Card,
-                    Size = UDim2.new(1, -20, 0, 24),
-                    Position = UDim2.new(0, 10, 1, -26),
-                    BackgroundTransparency = 1,
-                    Text = GetText(subES, subEN),
-                    Font = Enum.Font.GothamMedium,
-                    TextSize = 10,
-                    TextWrapped = true,
-                    TextColor3 = Theme.TextDim,
-                    TextXAlignment = Enum.TextXAlignment.Left,
-                    TextYAlignment = Enum.TextYAlignment.Bottom,
-                    Visible = false,
-                    ZIndex = 10,
-                })
-                Subtitle:SetAttribute("ThemeTextRole", "TextDim")
-                Subtitle:SetAttribute("TextSpanish", subES)
-                Subtitle:SetAttribute("TextEnglish", subEN)
-
-                return Card, Value, Subtitle, Dot
-            end
-
-            local function createViewport(parent)
-                local ViewportWrap = mk("Frame", {
-                    Parent = parent,
-                    Size = UDim2.new(0.44, 0, 0, 190),
-                    Position = UDim2.new(0.5, 0, 0, 23),
-                    AnchorPoint = Vector2.new(0.5, 0),
-                    BackgroundTransparency = 1,
-                    BorderSizePixel = 0,
-                    ClipsDescendants = false,
-                    ZIndex = 10,
-                })
-
-
-                local Halo = mk("Frame", {
-                    Parent = ViewportWrap,
-                    Size = UDim2.new(0, 170, 0, 170),
-                    AnchorPoint = Vector2.new(0.5, 0.5),
-                    Position = UDim2.new(0.5, 0, 0.55, 0),
-                    BackgroundColor3 = Theme.Accent,
-                    BackgroundTransparency = 1,
-                    BorderSizePixel = 0,
-                    ZIndex = 10,
-                })
-                Halo:SetAttribute("ThemeRole", "Accent")
-                corner(Halo, 999)
-                mk("UIGradient", {
-                    Parent = Halo,
-                    Rotation = 90,
-                    Transparency = NumberSequence.new({
-                        NumberSequenceKeypoint.new(0, 0.35),
-                        NumberSequenceKeypoint.new(1, 1),
-                    }),
-                })
-
-                local Viewport = Instance.new("ViewportFrame")
-                Viewport.Name = "HomeAvatarViewport"
-                Viewport.Parent = ViewportWrap
-                Viewport.Size = UDim2.new(1, 0, 1, 0)
-                Viewport.Position = UDim2.new(0, 0, 0, 0)
-                Viewport.BackgroundTranspar
+                    local edge = mk("Frame", {Parent = Card, An

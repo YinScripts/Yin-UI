@@ -1,4 +1,241 @@
-Alignment.Left,
+rMax = math.max(32, cardHeight - 46)
+
+        return {
+            compact = compact,
+            playerHeight = compact and 200 or 220,
+            albumSize = compact and 130 or 150,
+            albumTop = compact and 32 or 36,
+            infoLeft = compact and 154 or 174,
+            infoWidth = compact and -172 or -192,
+            titleSize = compact and 20 or 22,
+            artistSize = compact and 13 or 14,
+            metaSize = compact and 10 or 11,
+            progressBottom = compact and -30 or -34,
+            controlsBottom = compact and -46 or -52,
+            controlsHeight = compact and 40 or 44,
+            repeatX = compact and 0.06 or 0.05,
+            likeX = compact and 0.15 or 0.14,
+            playX = compact and 0.59 or 0.58,
+            nextX = compact and 0.85 or 0.87,
+            moreX = compact and 0.95 or 0.96,
+            playSize = compact and 30 or 34,
+            rowHeight = compact and 64 or 70,
+            rowCover = compact and 44 or 50,
+            rowTitleSize = compact and 14 or 15,
+            rowArtistSize = compact and 10 or 11,
+            rowDurationSize = compact and 10 or 11,
+            rowTitleRight = compact and -154 or -184,
+            rowDurationX = compact and -128 or -150,
+            rowPlusX = compact and -76 or -92,
+            rowPlayX = compact and -34 or -42,
+            gridColumns = gridColumns,
+            cardHeight = cardHeight,
+            coverMax = coverMax,
+            gridGapY = gridGapY,
+            gridGapX = gridGapX,
+        }
+    end
+
+
+    local SpotifyRoot = mk("Frame", {
+        Parent = SPage,
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ClipsDescendants = false,
+        LayoutOrder = 1,
+        AutomaticSize = Enum.AutomaticSize.None,
+        ZIndex = 10,
+    })
+
+    mk("UIPadding", {
+        Parent = SpotifyRoot,
+        PaddingTop = UDim.new(0, 0),
+        PaddingLeft = UDim.new(0, 0),
+        PaddingRight = UDim.new(0, 0),
+        PaddingBottom = UDim.new(0, 0),
+    })
+
+    local SpotifyRootLayout = mk("UIListLayout", {
+        Parent = SpotifyRoot,
+        Padding = UDim.new(0, 0),
+        SortOrder = Enum.SortOrder.LayoutOrder,
+    })
+
+    local SongList, SongListLayout
+
+    local function updateSpotifyCanvas()
+        SPage.CanvasSize = UDim2.new(0, 0, 0, 0)
+    end
+
+    local function updateSongListCanvas()
+        local contentY = 0
+        pcall(function()
+            contentY = SongListLayout.AbsoluteContentSize.Y
+        end)
+
+        local rowCount = #SpotifyState.RowButtons
+        if contentY <= 0 and rowCount > 0 then
+            local m = getSpotifyMetrics()
+            local columns = m.gridColumns
+            local rows = math.ceil(rowCount / columns)
+            contentY = (rows * m.cardHeight) + math.max(0, (rows - 1) * m.gridGapY)
+        end
+
+        SongList.CanvasSize = UDim2.new(0, 0, 0, math.max(0, math.floor(contentY + 16)))
+    end
+
+
+    local SpotifyShell = mk("Frame", {
+        Parent = SpotifyRoot,
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundColor3 = spotifyPanel,
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        LayoutOrder = 1,
+        ClipsDescendants = true,
+        ZIndex = 10,
+    })
+    corner(SpotifyShell, 18)
+    -- El fondo continuo ya separa el contenido: sin borde divisorio en Spotify.
+
+    local SpotifyPages = mk("UIPageLayout", {
+        Parent = SpotifyShell,
+        FillDirection = Enum.FillDirection.Horizontal,
+        SortOrder = Enum.SortOrder.LayoutOrder,
+        Animated = true,
+        TweenTime = 0.28,
+        EasingStyle = Enum.EasingStyle.Quart,
+        EasingDirection = Enum.EasingDirection.Out,
+        TouchInputEnabled = false,
+        GamepadInputEnabled = false,
+        ScrollWheelInputEnabled = false,
+        Circular = false,
+    })
+
+    local PlayerPage = mk("Frame", {
+        Parent = SpotifyShell,
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        LayoutOrder = 1,
+        ClipsDescendants = true,
+        ZIndex = 10,
+    })
+
+    local CatalogPage = mk("Frame", {
+        Parent = SpotifyShell,
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        LayoutOrder = 2,
+        ClipsDescendants = true,
+        ZIndex = 10,
+    })
+
+    local NowPlayingCard = mk("Frame", {
+        Parent = PlayerPage,
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundColor3 = spotifyPanel,
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        LayoutOrder = 1,
+        ZIndex = 11,
+    })
+    corner(NowPlayingCard, 16)
+    stroke(NowPlayingCard, Color3.fromRGB(90, 90, 96), 1, 0.45)
+
+    local NowPlayingBackdrop = mk("ImageLabel", {
+        Parent = NowPlayingCard,
+        Size = UDim2.new(1, 0, 1, 0),
+        Position = UDim2.new(0, 0, 0, 0),
+        BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+        BackgroundTransparency = 0.05,
+        BorderSizePixel = 0,
+        Image = "",
+        ImageTransparency = 1,
+        Visible = false,
+        ScaleType = Enum.ScaleType.Crop,
+        ZIndex = 11,
+    })
+    corner(NowPlayingBackdrop, 16)
+
+    local NowPlayingShade = mk("Frame", {
+        Parent = NowPlayingCard,
+        Size = UDim2.new(1, 0, 1, 0),
+        Visible = false, -- el oscurecimiento uniforme pertenece al fondo de toda la ventana
+        BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+        BackgroundTransparency = 0.45,
+        BorderSizePixel = 0,
+        ZIndex = 12,
+    })
+    corner(NowPlayingShade, 16)
+
+    local MoreTopBtn = mk("ImageButton", {
+        Parent = NowPlayingCard,
+        Size = UDim2.new(0, 18, 0, 18),
+        Position = UDim2.new(1, -26, 0, 10),
+        AnchorPoint = Vector2.new(0, 0),
+        BackgroundTransparency = 1,
+        Image = asset(117978708573781),
+        ImageColor3 = spotifyText,
+        AutoButtonColor = false,
+        ZIndex = 13,
+    })
+
+    local AlbumArt = mk("ImageLabel", {
+        Parent = NowPlayingCard,
+        Size = UDim2.new(0, 176, 0, 176),
+        Position = UDim2.new(0.5, -88, 0, 14),
+        BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+        BackgroundTransparency = 0.82,
+        BorderSizePixel = 0,
+        Image = "",
+        ScaleType = Enum.ScaleType.Crop,
+        ZIndex = 12,
+    })
+    corner(AlbumArt, 16)
+    stroke(AlbumArt, spotifyGreen, 2.5, 0.10)
+    buildAnimatedBorder(AlbumArt, spotifyGreen, UDim.new(0, 16), true)
+
+    local AlbumFallback = mk("Frame", {
+        Parent = AlbumArt,
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundTransparency = 1,
+        ZIndex = 13,
+    })
+
+    local AlbumFallbackText = mk("TextLabel", {
+        Parent = AlbumFallback,
+        Size = UDim2.new(1, -12, 1, -12),
+        Position = UDim2.new(0, 6, 0, 6),
+        BackgroundTransparency = 1,
+        Text = "♪",
+        Font = Enum.Font.GothamBlack,
+        TextSize = 56,
+        TextColor3 = spotifyGreen,
+        ZIndex = 13,
+    })
+
+    local InfoFrame = mk("Frame", {
+        Parent = NowPlayingCard,
+        Size = UDim2.new(1, -28, 0, 80),
+        Position = UDim2.new(0, 14, 0, 212),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ZIndex = 20,
+    })
+
+    local PlayerSongTitle = mk("TextLabel", {
+        Parent = InfoFrame,
+        Size = UDim2.new(1, 0, 0, 30),
+        Position = UDim2.new(0, 0, 0, 0),
+        BackgroundTransparency = 1,
+        Text = GetText("Selecciona una canción", "Select a song"),
+        Font = Enum.Font.GothamBlack,
+        TextSize = 22,
+        TextColor3 = spotifyText,
+        TextXAlignment = Enum.TextXAlignment.Left,
         TextTruncate = Enum.TextTruncate.AtEnd,
         ZIndex = 12,
     })
@@ -976,175 +1213,4 @@ Alignment.Left,
             AlbumArt.Size = UDim2.new(0, sideAlbum, 0, sideAlbum)
             AlbumArt.Position = UDim2.new(0, 14, 0, math.max(8, math.floor((cardH - sideAlbum) / 2)))
 
-            InfoFrame.Size = UDim2.new(1, -rightW, 0, 62)
-            InfoFrame.Position = UDim2.new(0, leftX, 0, top)
-
-            ProgressTrack.Size = UDim2.new(1, -rightW, 0, 5)
-            ProgressTrack.Position = UDim2.new(0, leftX, 0, progressTopC)
-            SeekHitbox.Size = UDim2.new(1, -rightW, 0, 28)
-            SeekHitbox.Position = UDim2.new(0, leftX, 0, progressTopC - 14)
-            ProgressTimeLeft.Position = UDim2.new(0, leftX, 0, progressTopC + 11)
-            ProgressTimeRight.Position = UDim2.new(1, -86, 0, progressTopC + 11)
-
-            Controls.Size = UDim2.new(1, -rightW, 0, 44)
-            Controls.Position = UDim2.new(0, leftX, 0, progressTopC + 34)
-        end
-    end
-
-    local function applySpotifyRowLayout(rowData)
-        if not rowData or not rowData.Row then
-            return
-        end
-
-        local m = getSpotifyMetrics()
-        local cardH = m.cardHeight
-        local coverPad = m.compact and 6 or 8
-        local availableW = math.max(0, spotifyLogicalSize(SongList).X - ((m.gridColumns - 1) * m.gridGapX) - 8)
-        local cellW = math.max(90, math.floor(availableW / m.gridColumns))
-        local coverSize = math.max(42, cellW - 20)
-        coverSize = math.floor(math.min(coverSize, m.coverMax))
-
-        rowData.Row.Size = UDim2.fromOffset(math.floor(coverSize + 20), cardH)
-        rowData.Row.BackgroundColor3 = Color3.fromRGB(24, 24, 24)
-        rowData.Row.BackgroundTransparency = 0.22
-
-        if rowData.Accent then
-            rowData.Accent.Size = UDim2.new(1, 0, 0, 3)
-            rowData.Accent.Position = UDim2.new(0, 0, 0, 0)
-        end
-
-        if rowData.Cover then
-            rowData.Cover.Size = UDim2.fromOffset(coverSize, coverSize)
-            rowData.Cover.Position = UDim2.new(0.5, -(coverSize / 2), 0, coverPad)
-        end
-
-        local titleTop = coverPad + coverSize + 4
-        local sidePad = m.compact and 7 or 9
-        local textW = math.max(40, cellW - sidePad * 2)
-
-        if rowData.Title then
-            rowData.Title.Size = UDim2.fromOffset(textW, 24)
-            rowData.Title.Position = UDim2.new(0, sidePad, 0, titleTop)
-            rowData.Title.TextSize = m.compact and 11 or 13
-        end
-
-        if rowData.Artist then
-            rowData.Artist.Size = UDim2.fromOffset(textW, 12)
-            rowData.Artist.Position = UDim2.new(0, sidePad, 0, titleTop + 24)
-            rowData.Artist.TextSize = m.compact and 9 or 10
-        end
-
-        if rowData.Duration then
-            rowData.Duration.Visible = m.cardHeight >= 125
-            rowData.Duration.Size = UDim2.fromOffset(44, 16)
-            rowData.Duration.Position = UDim2.new(0, sidePad, 0, titleTop + 24 + 16)
-            rowData.Duration.TextSize = 9
-            rowData.Duration.TextXAlignment = Enum.TextXAlignment.Left
-        end
-
-        if rowData.Plus then
-            rowData.Plus.AnchorPoint = Vector2.new(1, 1)
-            rowData.Plus.Size = UDim2.fromOffset(28, 28)
-            rowData.Plus.Position = UDim2.new(1, -7, 1, -5)
-        end
-
-        if rowData.Play then
-            rowData.Play.AnchorPoint = Vector2.new(1, 1)
-            rowData.Play.Size = UDim2.fromOffset(20, 20)
-            rowData.Play.Position = UDim2.new(1, -8, 0, coverPad + coverSize - 4)
-        end
-
-        if rowData.TapArea then
-            rowData.TapArea.Size = UDim2.new(1, 0, 1, 0)
-            rowData.TapArea.ZIndex = 14
-        end
-    end
-
-    local function refreshSpotifyUILayout()
-        applySpotifyNowPlayingLayout()
-        local width = spotifyLogicalSize(SongList).X
-        local columns = 3
-        local gapX = width < 420 and 8 or 12
-        local gapY = width < 420 and 12 or 16
-        local side = 4
-        local availableW = math.max(0, width - (side * 2) - (gapX * (columns - 1)))
-        local cellW = math.max(90, math.floor(availableW / columns))
-        local logicalHeight = spotifyLogicalSize(SongList).Y
-        if logicalHeight > 0 then
-            SpotifyState._CatalogCardHeight = math.clamp(math.floor((logicalHeight - gapY - 8) / 2), 84, 164)
-        end
-        local m = getSpotifyMetrics()
-        local rowAvailW = math.max(0, width - ((m.gridColumns - 1) * m.gridGapX) - 8)
-        local rowCoverSize = math.floor(math.min(math.max(42, math.floor(rowAvailW / m.gridColumns) - 20), m.coverMax))
-        local cellH = m.cardHeight
-        if SongListLayout then
-            SongListLayout.FillDirectionMaxCells = columns
-            SongListLayout.CellPadding = UDim2.fromOffset(gapX, gapY)
-            SongListLayout.CellSize = UDim2.fromOffset(cellW, cellH)
-        end
-        if SpotifyState.CatalogLoaded then
-            -- anti-lag: las tarjetas solo se re-arman si cambió el layout (mover la ventana no cambia nada)
-            local layoutKey = table.concat({ columns, gapX, gapY, cellW, cellH, rowCoverSize, tostring(m.compact) }, "|")
-            if SpotifyState._LayoutKey ~= layoutKey then
-                SpotifyState._LayoutKey = layoutKey
-                for _, rowData in pairs(SpotifyState.RowButtons) do
-                    local background = rowData.Row.BackgroundColor3
-                    applySpotifyRowLayout(rowData)
-                    rowData.Row.BackgroundColor3 = background
-                end
-                -- Las tarjetas especiales dependen del tamaño de la ventana.
-                if SpotifyState._FavoritesTile then safeDestroy(SpotifyState._FavoritesTile) SpotifyState._FavoritesTile = nil end
-                if SpotifyState._MySongsTile then safeDestroy(SpotifyState._MySongsTile) SpotifyState._MySongsTile = nil end
-                renderSongRows()
-            end
-        end
-        updateSpotifyCanvas()
-    end
-
-    local layoutRefreshQueued = false
-    local function queueSpotifyLayoutRefresh()
-        -- anti-lag: durante la animación de abrir/cerrar (MainScale distinto de 1) el tamaño real no cambia
-        if MainScale.Scale ~= 1 or not Main.Visible or not SPage.Visible then
-            return
-        end
-        if layoutRefreshQueued then
-            return
-        end
-        layoutRefreshQueued = true
-        task.defer(function()
-            task.wait()
-            layoutRefreshQueued = false
-            if Main.Visible and SPage.Visible and MainScale.Scale == 1 then
-                pcall(refreshSpotifyUILayout)
-            end
-        end)
-    end
-
-    SPage:GetPropertyChangedSignal("Visible"):Connect(queueSpotifyLayoutRefresh)
-    Main:GetPropertyChangedSignal("Visible"):Connect(queueSpotifyLayoutRefresh)
-    SPage:GetPropertyChangedSignal("AbsoluteSize"):Connect(queueSpotifyLayoutRefresh)
-    SongList:GetPropertyChangedSignal("AbsoluteSize"):Connect(queueSpotifyLayoutRefresh)
-    ContentArea:GetPropertyChangedSignal("AbsoluteSize"):Connect(queueSpotifyLayoutRefresh)
-
-    local function isLiked(index)
-        return SpotifyState.CurrentLiked[index] == true
-    end
-
-    local function loadSpotifyFavorites()
-        SpotifyState.CurrentLiked = {}
-        local savedFavorites = type(SavedConfig.SpotifyFavorites) == "table" and SavedConfig.SpotifyFavorites or {}
-        for index, track in ipairs(SpotifyState.Catalog) do
-            if savedFavorites[tostring(track.Id)] == true then
-                SpotifyState.CurrentLiked[index] = true
-            end
-        end
-    end
-
-    local function saveSpotifyFavorite(index)
-        local track = SpotifyState.Catalog[index]
-        if not track then
-            return
-        end
-        SavedConfig.SpotifyFavorites = type(SavedConfig.SpotifyFavorites) == "table" and SavedConfig.SpotifyFavorites or {}
-        local id = tostring(track.Id)
-        if SpotifyState.CurrentLiked[index] == 
+        

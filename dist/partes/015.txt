@@ -1,4 +1,54 @@
-t) ~= "table" then return nil end
+   end
+        Tr.lang, Tr.locale = Tr.detect()
+        Tr.uiOn = Tr.base(Tr.lang) ~= "es"
+        Tr.file = "YinYang_ChatLang_" .. Tr.lang .. ".json"
+        pcall(function()
+            if Tr.uiOn and isfile(Tr.file) then
+                local d = HttpService:JSONDecode(readfile(Tr.file))
+                if type(d) == "table" then
+                    for k, v in pairs(d) do
+                        if type(k) == "string" and type(v) == "string" then Tr.cache[k] = v end
+                    end
+                end
+            end
+        end)
+        Tr.save = function()
+            if Tr.saving then return end
+            Tr.saving = true
+            task.delay(3, function()
+                Tr.saving = false
+                pcall(function() writefile(Tr.file, HttpService:JSONEncode(Tr.cache)) end)
+            end)
+        end
+        Tr.google = function(text, tl)
+            local ok, res = pcall(function()
+                return request({
+                    Url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=" .. HttpService:UrlEncode(tl)
+                        .. "&dt=t&q=" .. HttpService:UrlEncode(text),
+                    Method = "GET",
+                })
+            end)
+            if not ok or type(res) ~= "table" or type(res.Body) ~= "string" or res.Body == "" then return nil end
+            local okD, data = pcall(HttpService.JSONDecode, HttpService, res.Body)
+            if not okD or type(data) ~= "table" or type(data[1]) ~= "table" then return nil end
+            local out = {}
+            for _, seg in ipairs(data[1]) do
+                if type(seg) == "table" and type(seg[1]) == "string" then out[#out + 1] = seg[1] end
+            end
+            if #out == 0 then return nil end
+            local from = type(data[3]) == "string" and data[3] or nil
+            if not from then
+                for i, v in pairs(data) do
+                    if i ~= 1 and type(v) == "string" then from = v break end
+                end
+            end
+            return table.concat(out), from
+        end
+        Tr.roblox = function(text, tl)
+            local ok, out = pcall(function()
+                local r = TextService:FilterAndTranslateStringAsync(text, LocalPlayer.UserId, {tl})
+                local t = r:GetTranslations()
+                if type(t) ~= "table" then return nil end
                 local v = t[tl] or t[Tr.locale]
                 if v == nil then for _, x in pairs(t) do v = x break end end
                 return type(v) == "string" and v or nil
@@ -329,6 +379,12 @@ function YinYang:CreateWindow(title_text, startTheme, options)
         end
         if ConfigCargada.chatCorner ~= nil then
             SavedConfig.ChatCornerMessages = ConfigCargada.chatCorner
+        end
+        if type(ConfigCargada.floatScale) == "number" then
+            SavedConfig.FloatingToggleScale = math.clamp(ConfigCargada.floatScale, 0.6, 1.6)
+        end
+        if ConfigCargada.cornerFrames ~= nil then
+            SavedConfig.CornerFrames = ConfigCargada.cornerFrames
         end
         if ConfigCargada.keybinds then
             SavedConfig.Keybinds = ConfigCargada.keybinds
@@ -1008,90 +1064,4 @@ function YinYang:CreateWindow(title_text, startTheme, options)
     corner(Main, 10)
     stroke(Main, Theme.Border, 1.5)
 
-    local MainScale = mk("UIScale", {
-        Scale = 1,
-    }, Main)
-
-    buildAnimatedBorder(Main, Theme.Border, UDim.new(0, 10))
-
-    local BackgroundArt
-    local TopBarArt
-    local TabListArt
-
-    local function updateShadowPos()
-        ShadowFrame.Size = UDim2.new(Main.Size.X.Scale, Main.Size.X.Offset + 4, Main.Size.Y.Scale, Main.Size.Y.Offset + 4)
-        ShadowFrame.Position = UDim2.new(Main.Position.X.Scale, Main.Position.X.Offset - 2, Main.Position.Y.Scale, Main.Position.Y.Offset - 2)
-    end
-    Main:GetPropertyChangedSignal("Size"):Connect(updateShadowPos)
-    Main:GetPropertyChangedSignal("Position"):Connect(updateShadowPos)
-    updateShadowPos()
-
-    local uiVisible = true
-    local windowTweenBusy = false
-    local activeWindowTween = nil
-
-    local function pauseMainGlowOnly(key)
-        local tweens = ActiveGlowTweens[key]
-        if tweens then
-            for _, tw in ipairs(tweens) do
-                pcall(function() tw:Cancel() end)
-            end
-        end
-    end
-
-    local function setMainGlowEnabled(enabled)
-        local key = tostring(Main)
-        if enabled then
-            local tweens = ActiveGlowTweens[key]
-            if tweens then
-                for _, tw in ipairs(tweens) do
-                    pcall(function() tw:Play() end)
-                end
-            else
-                buildAnimatedBorder(Main, Theme.Border, UDim.new(0, 10))
-            end
-        else
-            pauseMainGlowOnly(key)
-        end
-    end
-
-    local function showMainWindow()
-        if windowTweenBusy or uiVisible then
-            return
-        end
-
-        windowTweenBusy = true
-        uiVisible = true
-
-        if activeWindowTween then
-            pcall(function()
-                activeWindowTween:Cancel()
-            end)
-            activeWindowTween = nil
-        end
-
-        setMainGlowEnabled(true)
-        ShadowFrame.Visible = false
-        Main.Visible = true
-        -- Evita recalcular el tamaño de todos los controles durante la apertura.
-        MainScale.Scale = 1
-        Main.BackgroundTransparency = 0
-
-        local tw = TweenService:Create(
-            MainScale,
-            TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-            { Scale = 1 }
-        )
-        activeWindowTween = tw
-        tw:Play()
-        tw.Completed:Once(function()
-            if activeWindowTween == tw then
-                activeWindowTween = nil
-            end
-            ShadowFrame.Visible = true
-            windowTweenBusy = false
-        end)
-
-        local turboEnd = os.clock() + 4
-        for _, entry in ipairs(logoLayers) do
-            if entry
+    local MainScale = 

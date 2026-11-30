@@ -1,4 +1,49 @@
-.new(-0.5, 0)}, label)
+and #hashes <= 3 then
+            return (#hashes == 1 and "h1") or (#hashes == 2 and "h2") or "h3", rest
+        end
+        local sub = line:match("^%-#%s+(.+)$")
+        if sub then return "sub", sub end
+        return nil, line
+    end
+    Chat.formatMessage = function(text, baseSize, baseFont, maxWidth)
+        local rich, w, h = {}, 0, 0
+        for line in (tostring(text) .. "\n"):gmatch("([^\n]*)\n") do
+            local style, body = Chat.mdLine(line)
+            local st = style and Chat.MD_STYLES[style]
+            local size = st and st.size or baseSize
+            local font = st and st.font or baseFont
+            local inner = Chat.mdInline(Chat.esc(body))
+            if st then
+                if style ~= "sub" then inner = "<b>" .. inner .. "</b>" end
+                inner = '<font size="' .. size .. '"' .. (st.color and (' color="' .. st.color .. '"') or "") .. ">" .. inner .. "</font>"
+            end
+            rich[#rich + 1] = inner
+            local plain = Chat.mdStrip(body)
+            if plain == "" then plain = " " end
+            local b = TextService:GetTextSize(plain, size, font, Vector2.new(maxWidth, 10000))
+            local extra = (font ~= baseFont or inner:find("<b>", 1, true)) and 1.07 or 1
+            w = math.max(w, b.X * extra)
+            h += b.Y + (st and 4 or 0)
+        end
+        return table.concat(rich, "\n"), math.ceil(w) + 2, math.ceil(h)
+    end
+    Chat.rainbowBody = function(text)
+        local body = tostring(text or ""):match("^%+%s*(.+)$")
+        if body and body:match("%a") then return body end
+        return nil
+    end
+    Chat.RAINBOW = ColorSequence.new({
+        ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 70, 70)),
+        ColorSequenceKeypoint.new(0.17, Color3.fromRGB(255, 165, 40)),
+        ColorSequenceKeypoint.new(0.33, Color3.fromRGB(255, 235, 60)),
+        ColorSequenceKeypoint.new(0.50, Color3.fromRGB(70, 230, 110)),
+        ColorSequenceKeypoint.new(0.67, Color3.fromRGB(60, 170, 255)),
+        ColorSequenceKeypoint.new(0.83, Color3.fromRGB(170, 90, 255)),
+        ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 70, 70)),
+    })
+    Chat.applyRainbow = function(label)
+        label.TextColor3 = Color3.new(1, 1, 1)
+        local g = mk("UIGradient", {Color = Chat.RAINBOW, Rotation = 0, Offset = Vector2.new(-0.5, 0)}, label)
         task.spawn(function()
             local t = 0
             while label.Parent do
@@ -808,53 +853,4 @@
             end
         end)
     end
-    Chat.pinMessage = function(meta)
-        if not (Chat.meIsOwner and meta and meta.fbKey) then return end
-        local room = Chat.room
-        local text = tostring(meta.text or "")
-        if text:match("^%[%[STICKER:") then text = "[Sticker]" end
-        local pin = {key = meta.fbKey, uid = meta.uid, user = meta.name, dn = meta.dn or meta.name, text = Chat.clip(text, 120)}
-        task.spawn(function()
-            local ok, _, code = Chat.fbCall("PUT", "chat/" .. room .. "/pin", pin)
-            if ok then
-                if room == Chat.room then
-                    Chat.pin = pin
-                    Chat.refreshPin()
-                end
-            else
-                Chat.flash("No se pudo fijar (código " .. tostring(code) .. ")")
-            end
-        end)
-    end
-    Chat.applySearch = function(meta)
-        if not meta or not meta.row then return end
-        local q = Chat.searchQuery
-        meta.row.Visible = q == "" or string.find(meta.searchText or "", q, 1, true) ~= nil
-    end
-    Chat.applySearchAll = function()
-        for _, meta in pairs(messageRows) do Chat.applySearch(meta) end
-    end
-    Chat.maskName = function(name)
-        name = tostring(name or "?"):gsub("[%c%z]", "")
-        local first = name:sub(1, 2)
-        if first == "" then first = "??" end
-        return first .. string.rep("*", math.clamp(#name - 2, 3, 8))
-    end
-    Chat.rememberDM = function(uid, name, user, bump)
-        uid = tonumber(uid)
-        if not uid or uid == LocalPlayer.UserId then return end
-        local list = Chat.settings.RecentDMs
-        local found
-        for i, e in ipairs(list) do
-            if type(e) == "table" and tonumber(e.uid) == uid then found = i break end
-        end
-        local entry = found and list[found] or {uid = uid}
-        local changed = not found
-        if name and tostring(name) ~= "" and entry.name ~= tostring(name) then entry.name = tostring(name) changed = true end
-        if user and tostring(user) ~= "" and entry.user ~= tostring(user) then entry.user = tostring(user) changed = true end
-        entry.name = entry.name or entry.user or tostring(uid)
-        if bump or not found then
-            if found then table.remove(list, found) end
-            table.insert(list, 1, entry)
-            entry.ts = os.time()
-            while #list > 12 do t
+    Chat.p

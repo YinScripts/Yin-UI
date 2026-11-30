@@ -1,4 +1,143 @@
-sparentTabs and 1 or 0)}):Play()
+ar)
+            mk("UIListLayout", {
+                FillDirection = Enum.FillDirection.Horizontal,
+                Padding = UDim.new(0, 4),
+                SortOrder = Enum.SortOrder.LayoutOrder,
+                VerticalAlignment = Enum.VerticalAlignment.Center,
+            }, Scroll)
+
+            local buttons, selected, applying = {}, nil, false
+            local count = #segments
+            local function apply()
+                if not selected or applying then return end
+                applying = true
+                local pool = {}
+                for _, ch in ipairs(TabPage:GetChildren()) do pool[#pool + 1] = ch end
+                for _, ch in ipairs(parked:GetChildren()) do pool[#pool + 1] = ch end
+                for _, ch in ipairs(pool) do
+                    if ch ~= Bar and ch:IsA("GuiObject") then
+                        local ok, id = pcall(assign, ch)
+                        local show = (not ok) or id == nil or id == selected
+                        local target = show and TabPage or parked
+                        if ch.Parent ~= target then ch.Parent = target end
+                    end
+                end
+                applying = false
+            end
+            local function paint()
+                for id, b in pairs(buttons) do
+                    local on = id == selected
+                    TweenService:Create(b, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+                        { BackgroundTransparency = on and 0.05 or 1, TextTransparency = on and 0 or 0.4 }):Play()
+                end
+            end
+            local function choose(id)
+                selected = id
+                paint()
+                apply()
+                TabPage.CanvasPosition = Vector2.new(0, 0)
+            end
+            for i, seg in ipairs(segments) do
+                local fits = count > 0 and count <= 4
+                local b = mk("TextButton", {
+                    Name = "Seg_" .. tostring(seg.Id),
+                    LayoutOrder = i,
+                    AutoButtonColor = false,
+                    Size = fits and UDim2.new(1 / count, -4 + 4 / count, 1, 0) or UDim2.new(0, 104, 1, 0),
+                    BackgroundColor3 = Theme.Background,
+                    BackgroundTransparency = 1,
+                    BorderSizePixel = 0,
+                    Text = GetText(seg.Es or tostring(seg.Id), seg.En or seg.Es or tostring(seg.Id)),
+                    TextColor3 = Theme.Text,
+                    TextTransparency = 0.4,
+                    TextScaled = true,
+                    Font = Enum.Font.GothamBold,
+                    ZIndex = 10,
+                }, Scroll)
+                b:SetAttribute("ThemeRole", "Background")
+                b:SetAttribute("ThemeTextRole", "Text")
+                if seg.Es then b:SetAttribute("TextSpanish", seg.Es) end
+                if seg.En then b:SetAttribute("TextEnglish", seg.En) end
+                mk("UITextSizeConstraint", { MaxTextSize = 14, MinTextSize = 9 }, b)
+                mk("UIPadding", {
+                    PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8),
+                    PaddingTop = UDim.new(0, 7), PaddingBottom = UDim.new(0, 7),
+                }, b)
+                corner(b, 18)
+                stroke(b, Theme.Stroke, 1, 0.75)
+                buttons[seg.Id] = b
+                b.MouseButton1Click:Connect(function() choose(seg.Id) end)
+            end
+            -- lo que se agregue después a la pestaña también se ordena por sección
+            TabPage.ChildAdded:Connect(function(ch)
+                if selected and not applying and ch ~= Bar then task.defer(apply) end
+            end)
+            self._Segments = { Assign = assign, Parked = parked, Bar = Bar }
+            if segments[1] then choose(segments[1].Id) end
+            return {
+                Select = choose,
+                Refresh = apply,
+                GetSelected = function() return selected end,
+                Bar = Bar,
+            }
+        end
+
+        local function Select()
+            TabIconCarousel.ActiveTab = Tab
+            for _, t in pairs(Window.Tabs) do
+                t.Page.Visible = false
+                t.Button.TextColor3 = Theme.Text
+                t.Button.BackgroundColor3 = Theme.Background
+                t.Button.BackgroundTransparency = Theme.TransparentTabs and 1 or 0
+            end
+            TabButton.BackgroundTransparency = 0
+            TabPage.Visible = true
+            TabPage.CanvasPosition = Vector2.new(0, 0)
+            task.defer(function()
+                if TabPage and TabPage.Parent then
+                    TabPage.CanvasPosition = Vector2.new(0, 0)
+                end
+            end)
+            TabButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+            TabButton.BackgroundColor3 = Theme.TabActive
+            if Window._RefreshCompactNavigation then Window._RefreshCompactNavigation() end
+        end
+
+        TabButton.MouseButton1Click:Connect(function()
+            if not TabIconCarousel.Enabled then
+                Select()
+            end
+        end)
+
+        TabButton.MouseEnter:Connect(function()
+            local isActive = (TabPage.Visible)
+            if not isActive then
+                TweenService:Create(TabButton, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+                    {BackgroundTransparency = 0.30}):Play()
+            end
+        end)
+        TabButton.MouseLeave:Connect(function()
+            local isActive = (TabPage.Visible)
+            if not isActive then
+                TweenService:Create(TabButton, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+                    {BackgroundTransparency = (Window._SpotifyAmbient and Window._SpotifyAmbient.Active) and 1 or (Theme.TransparentTabs and 1 or 0)}):Play()
+            end
+        end)
+        TabButton.InputBegan:Connect(function(inp)
+            if inp.UserInputType == Enum.UserInputType.Touch then
+                local isActive = (TabPage.Visible)
+                if not isActive then
+                    TweenService:Create(TabButton, TweenInfo.new(0.10, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+                        {BackgroundTransparency = 0.35}):Play()
+                end
+            end
+        end)
+        TabButton.InputEnded:Connect(function(inp)
+            if inp.UserInputType == Enum.UserInputType.Touch then
+                local isActive = (TabPage.Visible)
+                if not isActive then
+                    TweenService:Create(TabButton, TweenInfo.new(0.20, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+                        {BackgroundTransparency = (Window._SpotifyAmbient and Window._SpotifyAmbient.Active) and 1 or (Theme.TransparentTabs and 1 or 0)}):Play()
                 end
             end
         end)
@@ -448,6 +587,8 @@ sparentTabs and 1 or 0)}):Play()
                     ZIndex = 3
                 })
                 corner(FloatingGlow, 999)
+                FloatingGlow:SetAttribute("YYFloatScale", true)
+                mk("UIScale", {Scale = FloatingPillV5.ScaleBase()}, FloatingGlow)
 
                 FloatingWindow = mk("Frame", {
                     Parent = Window.ScreenGui,
@@ -471,6 +612,7 @@ sparentTabs and 1 or 0)}):Play()
                     FloatingWindow:SetAttribute("YYPillV5", true)
                 end
                 FloatingWindow:SetAttribute("SupportsFloatStyle", true)
+                FloatingWindow:SetAttribute("YYFloatScale", true)
                 FloatingWindow:SetAttribute("HasLinkedSlider", hasLinkedSlider)
                 if hasDial then FloatingWindow:SetAttribute("YYDialExtraPad", 12) end
                 corner(FloatingWindow, 999)
@@ -662,7 +804,7 @@ sparentTabs and 1 or 0)}):Play()
 
                 -- mantener 1 s: abre la rueda de la sección (el clic de ese toque no cambia el toggle)
                 local holdToken, radialFired = 0, false
-                local holdScale = mk("UIScale", { Scale = 1 }, FloatingWindow)
+                local holdScale = mk("UIScale", { Scale = FloatingPillV5.ScaleBase() }, FloatingWindow)
                 FloatClick.InputBegan:Connect(function(input)
                     if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
                     holdToken = holdToken + 1
@@ -671,10 +813,10 @@ sparentTabs and 1 or 0)}):Play()
                     task.spawn(function()
                         while holdToken == token and os.clock() - t0 < 1 do
                             local held = math.clamp((os.clock() - t0) / 1, 0, 1)
-                            holdScale.Scale = 1 - 0.08 * held
+                            holdScale.Scale = FloatingPillV5.ScaleBase() * (1 - 0.08 * held)
                             RunService.RenderStepped:Wait()
                         end
-                        holdScale.Scale = 1
+                        holdScale.Scale = FloatingPillV5.ScaleBase()
                         if holdToken == token and not dragMoved and Window._OpenRadial then
                             radialFired = true
                             pcall(Window._OpenRadial, FloatingWindow, Holder)
@@ -748,167 +890,4 @@ sparentTabs and 1 or 0)}):Play()
                     if dragStart and not isLocked and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
                         local delta = input.Position - dragStart
                         if delta.Magnitude > 4 then
-                            dragging = true
-                            dragMoved = true
-                            FloatingWindow.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
-                            clampFloatingWindow()
-                        end
-                    end
-                end))
-
-                track(UserInputService.InputEnded:Connect(function(input)
-                    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-                        task.defer(function() dragging = false end)
-                        dragStart = nil
-                    end
-                end))
-
-                table.insert(Window.FloatingToggles, {
-                    Window = FloatingWindow,
-                    Name = displayText,
-                    RefreshVisual = updateFloatVisual,
-                    ClampPosition = clampFloatingWindow,
-                })
-                FloatingPillV5.Studio.Attach(FloatingWindow, FloatingGlow, FloatLabel, favId, function() return state end, {
-                    Refresh = function() updateFloatVisual(true) end,
-                })
-            end
-            
-            
-            toggleFloating = function()
-                playSound(Sounds.Click, 0.6)
-                if not isFloating then
-                    isFloating = true
-                    createFloatingWindow()
-                    DetachBtn.Text = "←"
-                else
-                    isFloating = false
-                    if animationConnection then
-                        animationConnection:Disconnect()
-                        animationConnection = nil
-                    end
-                    if FloatingWindow then
-                        FloatingWindow:Destroy()
-                        FloatingWindow = nil
-                    end
-                    if FloatingGlow then
-                        FloatingGlow:Destroy()
-                        FloatingGlow = nil
-                    end
-                    DetachBtn.Text = "↗"
-                    isLocked = false
-                    PinBtn.Image = "rbxassetid://83537941312438"
-                end
-                for _, refresh in ipairs(favoriteControlRefreshers) do pcall(refresh) end
-            end
-            
-            toggleLock = function()
-                if not isFloating then return end
-                playSound(Sounds.Click, 0.5)
-                isLocked = not isLocked
-                if isLocked then FloatPos.Save(favId, FloatingWindow, Window.ScreenGui) else FloatPos.SetLocked(favId, false) end
-                PinBtn.Image = isLocked
-                    and "rbxassetid://91959170037380"
-                    or  "rbxassetid://83537941312438"
-                for _, refresh in ipairs(favoriteControlRefreshers) do pcall(refresh) end
-            end
-            DetachBtn.MouseButton1Click:Connect(toggleFloating)
-            PinBtn.MouseButton1Click:Connect(toggleLock)
-
-            syncFavoriteRow()
-
-            resetScrollTop(TabPage)
-
-            return {
-                SetValue = function(value)
-                    state = value
-                    tog.SetValue(value)
-                    if favRow and favRow.SetValue then
-                        favRow.SetValue(value)
-                    end
-                    if FloatingWindow then
-                        for _, ft in ipairs(Window.FloatingToggles) do
-                            if ft.Window == FloatingWindow then
-                                pcall(ft.RefreshVisual)
-                            end
-                        end
-                    end
-                end,
-                GetValue = function()
-                    return state
-                end,
-                -- Tambor de valores en la pildora: entries = { { Slider = <CreateSlider>, Tag = "VEL" }, ... }
-                -- Si ya esta flotando, se rehace la pildora en el mismo lugar para mostrar el tambor.
-                LinkDial = function(entries)
-                    _dialList = (type(entries) == "table" and #entries > 0) and entries or nil
-                    if isFloating and FloatingWindow then
-                        local keepPos = FloatingWindow.Position
-                        if animationConnection then
-                            animationConnection:Disconnect()
-                            animationConnection = nil
-                        end
-                        FloatingWindow:Destroy()
-                        FloatingWindow = nil
-                        if FloatingGlow then
-                            FloatingGlow:Destroy()
-                            FloatingGlow = nil
-                        end
-                        createFloatingWindow()
-                        if FloatingWindow then
-                            FloatingWindow.Position = keepPos
-                        end
-                    end
-                end,
-                Holder = Holder,
-                Switch = HolderSwitch,
-                Click = HolderClick,
-            }
-        end
-
-
-        function Tab:CreateCombinedToggle(textSpanish, textEnglishOrDefault)
-            local textEnglish = type(textEnglishOrDefault) == "string" and textEnglishOrDefault or textSpanish
-            FloatingPillV5.Studio.Register("combo::" .. nameSpanish .. "::" .. textSpanish, textSpanish, textEnglish, nameSpanish, "Combo")
-            local displayText = GetText(textSpanish, textEnglish)
-            local state = false
-            local isFloating = false
-            local isLocked = false
-
-            local Holder = mk("Frame", {
-                Parent = TabPage,
-                Size = UDim2.new(1, 0, 0, 80),
-                BackgroundColor3 = Theme.Secondary,
-                BackgroundTransparency = 0.7,
-                ZIndex = 9
-            })
-            Holder:SetAttribute("ThemeRole", "Secondary")
-            corner(Holder, 10)
-            local ComboStroke = stroke(Holder, Theme.Accent, 1.5, 0.15)
-            RowKit.Card(Holder)
-            ComboStroke:SetAttribute("ThemeRole", "Accent")
-
-            local AccentBar = mk("Frame", {
-                Parent = Holder,
-                Size = UDim2.new(0, 4, 0, 56),
-                Position = UDim2.new(0, 10, 0.5, -28),
-                BackgroundColor3 = Theme.Accent,
-                ZIndex = 10
-            })
-            AccentBar:SetAttribute("ThemeRole", "Accent")
-            corner(AccentBar, 999)
-
-            local BadgeIcon = mk("ImageLabel", {
-                Parent = Holder,
-                Size = UDim2.new(0, 14, 0, 14),
-                Position = UDim2.new(0, 24, 0, 10),
-                BackgroundTransparency = 1,
-                Image = "rbxassetid://114334068728895",
-                ImageColor3 = Theme.Accent,
-                ScaleType = Enum.ScaleType.Fit,
-                ZIndex = 10
-            })
-            BadgeIcon:SetAttribute("ThemeImageRole", "Accent")
-
-            local LabelTxt = mk("TextLabel", {
-                Parent = Holder,
-              
+             

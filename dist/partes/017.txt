@@ -1,4 +1,165 @@
-Color3.new(
+ result = mk("TextButton", {
+                Parent = GlobalSearch.Results,
+                Size = UDim2.new(1, -4, 0, 62),
+                BackgroundColor3 = Theme.Secondary,
+                BackgroundTransparency = 0.12,
+                Text = "",
+                AutoButtonColor = false,
+                LayoutOrder = index,
+                ZIndex = 1003,
+            })
+            result:SetAttribute("ThemeRole", "Secondary")
+            corner(result, 9)
+            stroke(result, Theme.Stroke, 1, 0.62)
+
+            local resultIconFrame = mk("Frame", {
+                Parent = result,
+                Size = UDim2.fromOffset(38, 38),
+                Position = UDim2.fromOffset(10, 12),
+                BackgroundColor3 = Theme.Background,
+                BackgroundTransparency = 0.10,
+                BorderSizePixel = 0,
+                ZIndex = 1004,
+            })
+            resultIconFrame:SetAttribute("ThemeRole", "Background")
+            corner(resultIconFrame, 10)
+            stroke(resultIconFrame, Theme.Stroke, 1, 0.68)
+
+            local resultIcon = mk("ImageLabel", {
+                Parent = resultIconFrame,
+                Size = UDim2.fromOffset(20, 20),
+                Position = UDim2.fromOffset(9, 9),
+                BackgroundTransparency = 1,
+                Image = entry.Icon or (entry.Tab and entry.Tab.IconAsset) or "rbxassetid://83456197177232",
+                ImageColor3 = Theme.Text,
+                ScaleType = Enum.ScaleType.Fit,
+                ZIndex = 1005,
+            })
+
+            local resultTitle = mk("TextLabel", {
+                Parent = result,
+                Size = UDim2.new(1, -116, 0, 22),
+                Position = UDim2.fromOffset(60, 8),
+                BackgroundTransparency = 1,
+                Text = GetText(entry.NameSpanish, entry.NameEnglish),
+                TextColor3 = Theme.Text,
+                Font = Enum.Font.GothamBold,
+                TextSize = 13,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                TextTruncate = Enum.TextTruncate.AtEnd,
+                ZIndex = 1004,
+            })
+            resultTitle:SetAttribute("ThemeTextRole", "Text")
+
+            local tabName = entry.Tab and GetText(entry.Tab.NameSpanish, entry.Tab.NameEnglish) or GetText("General", "General")
+            local resultMeta = mk("TextLabel", {
+                Parent = result,
+                Size = UDim2.new(1, -116, 0, 16),
+                Position = UDim2.fromOffset(60, 32),
+                BackgroundTransparency = 1,
+                Text = tabName .. "  ·  " .. tostring(entry.Kind or "Feature"),
+                TextColor3 = Theme.TextDim,
+                Font = Enum.Font.GothamMedium,
+                TextSize = 10,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                TextTruncate = Enum.TextTruncate.AtEnd,
+                ZIndex = 1004,
+            })
+            resultMeta:SetAttribute("ThemeTextRole", "TextDim")
+
+            local resultArrow = mk("TextLabel", {
+                Parent = result,
+                Size = UDim2.fromOffset(30, 62),
+                Position = UDim2.new(1, -38, 0, 0),
+                BackgroundTransparency = 1,
+                Text = "›",
+                TextColor3 = Theme.TextDim,
+                Font = Enum.Font.GothamBold,
+                TextSize = 24,
+                TextXAlignment = Enum.TextXAlignment.Center,
+                TextYAlignment = Enum.TextYAlignment.Center,
+                ZIndex = 1004,
+            })
+            resultArrow:SetAttribute("ThemeTextRole", "TextDim")
+
+            result.MouseEnter:Connect(function()
+                TweenService:Create(result, TweenInfo.new(0.12), {BackgroundTransparency = 0.02}):Play()
+                TweenService:Create(resultArrow, TweenInfo.new(0.12), {TextColor3 = Theme.Accent}):Play()
+            end)
+            result.MouseLeave:Connect(function()
+                TweenService:Create(result, TweenInfo.new(0.15), {BackgroundTransparency = 0.12}):Play()
+                TweenService:Create(resultArrow, TweenInfo.new(0.15), {TextColor3 = Theme.TextDim}):Play()
+            end)
+            result.MouseButton1Click:Connect(function()
+                if entry.Tab and entry.Tab.Select then
+                    GlobalSearch.SetOpen(false)
+                    entry.Tab.Select()
+                    task.defer(function()
+                        if entry.Holder and entry.Holder.Parent and entry.Tab.Page then
+                            local y = entry.Holder.AbsolutePosition.Y - entry.Tab.Page.AbsolutePosition.Y + entry.Tab.Page.CanvasPosition.Y - 8
+                            entry.Tab.Page.CanvasPosition = Vector2.new(0, math.max(0, y))
+                        end
+                    end)
+                end
+            end)
+        end
+    end
+
+    function GlobalSearch.SetOpen(open)
+        GlobalSearch.Open = open
+        GlobalSearch.Overlay.Visible = open
+        if open then
+            GlobalSearch.UpdateSize()
+            GlobalSearch.Refresh()
+            task.defer(function()
+                pcall(function() GlobalSearch.Box:CaptureFocus() end)
+            end)
+        else
+            GlobalSearch.Box:ReleaseFocus()
+        end
+    end
+
+    GlobalSearch.Backdrop.MouseButton1Click:Connect(function()
+        GlobalSearch.SetOpen(false)
+    end)
+    GlobalSearch.Close.MouseButton1Click:Connect(function()
+        GlobalSearch.SetOpen(false)
+    end)
+    GlobalSearch.Box:GetPropertyChangedSignal("Text"):Connect(GlobalSearch.Refresh)
+    GlobalSearch.Button.MouseButton1Click:Connect(function()
+        playSound(Sounds.Click, 0.6)
+        GlobalSearch.SetOpen(not GlobalSearch.Open)
+    end)
+
+    MinimizeButton.MouseButton1Click:Connect(function()
+        playSound(Sounds.Click, 0.6)
+        if isMaximized then applyMaximizedState(false) end
+        hideMainWindow()
+    end)
+
+    MaximizeButton.MouseButton1Click:Connect(function()
+        playSound(Sounds.Click, 0.6)
+        applyMaximizedState(not isMaximized)
+    end)
+
+    CloseButton.MouseButton1Click:Connect(function()
+        playSound(Sounds.Click, 0.6)
+        shutdownUI()
+    end)
+
+    if title_text and (string.find(title_text, "Yin") or string.find(title_text, "Yang")) then
+        local animValue = 0
+        local animSpeed = 0.3
+        local origColor = TitleLabel.TextColor3
+        
+        track(RunService.RenderStepped:Connect(function()
+            if PerfOpt.Flags.NoDecorAnim then return end
+            animValue = (animValue + animSpeed) % 360
+            
+            local sine = 0.6 + 0.4 * ((math.sin(math.rad(animValue)) + 1) / 2)
+            
+            if string.find(title_text, "Yin Yang") or string.find(title_text, "yin yang") then
+                TitleLabel.TextColor3 = Color3.new(
                     (Theme.TitleText or Theme.Accent).R * sine,
                     (Theme.TitleText or Theme.Accent).G * sine,
                     (Theme.TitleText or Theme.Accent).B * sine
@@ -835,162 +996,4 @@ Color3.new(
         local capture = Window._keybindCapture
         if capture then
             if input.UserInputType == Enum.UserInputType.Keyboard then
-                if input.KeyCode == Enum.KeyCode.Escape then
-                    capture.Capturing = false
-                    Window._keybindCapture = nil
-                    updateKeybindButton(capture)
-                elseif input.KeyCode ~= Enum.KeyCode.Unknown then
-                    capture.SetKey(input.KeyCode.Name)
-                end
-            end
-            return
-        end
-
-        if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
-        if input.KeyCode == Enum.KeyCode.Unknown then return end
-
-        local focusedTextBox = nil
-        pcall(function()
-            focusedTextBox = UserInputService:GetFocusedTextBox()
-        end)
-        if focusedTextBox then return end
-
-        local keyName = input.KeyCode.Name
-        for _, entry in pairs(Window.Keybinds) do
-            if entry.KeyName == keyName and type(entry.Activate) == "function" then
-                task.spawn(function()
-                    pcall(entry.Activate)
-                end)
-                break
-            end
-        end
-    end))
-
-    pcall(function()
-        Window.BackgroundVideo = mk("VideoFrame", {
-            Name = "BackgroundVideo",
-            Parent = ContentArea,
-            AnchorPoint = Vector2.new(0, 0.5),
-            Position = UDim2.new(0, 0, 0.5, 0),
-            Size = UDim2.new(1, 15, 1, 30),
-            BackgroundTransparency = 1,
-            Video = "",
-            Looped = true,
-            Playing = false,
-            Volume = 0,
-            Visible = false,
-            Active = false,
-            ZIndex = 5,
-        })
-        corner(Window.BackgroundVideo, 8)
-    end)
-    Window.VideoBackgroundSupported = Window.BackgroundVideo ~= nil
-
-    Window.ApplyFloatingStyle = function()
-        local isCircleStyle = (SavedConfig.FloatingToggleStyle or "Pill") == "Circle"
-        local floatW = isCircleStyle and 64 or 200
-        local floatH = isCircleStyle and 64 or 36
-
-        for _, floatData in ipairs(Window.FloatingToggles or {}) do
-            local win = floatData and floatData.Window
-            if win and win.Parent and win:GetAttribute("SupportsFloatStyle") and not win:GetAttribute("YYPillV5") then
-                local winHasLinkedSlider = win:GetAttribute("HasLinkedSlider")
-                local thisFloatW = winHasLinkedSlider and 200 or floatW
-                local thisFloatH = winHasLinkedSlider and (36 + 40) or floatH
-                local thisIsCircle = isCircleStyle and not winHasLinkedSlider
-
-                local curCenterX = win.Position.X.Offset + win.Size.X.Offset / 2
-                local curCenterY = win.Position.Y.Offset + win.Size.Y.Offset / 2
-
-                win.Size = UDim2.fromOffset(thisFloatW, thisFloatH)
-                win.Position = UDim2.new(
-                    win.Position.X.Scale, curCenterX - thisFloatW / 2,
-                    win.Position.Y.Scale, curCenterY - thisFloatH / 2
-                )
-                win.BackgroundTransparency = thisIsCircle and 0.55 or 0.30
-
-                local existingGradient = win:FindFirstChildOfClass("UIGradient")
-                if thisIsCircle then
-                    if existingGradient then existingGradient:Destroy() end
-                elseif not existingGradient then
-                    mk("UIGradient", {
-                        Color = ColorSequence.new({
-                            ColorSequenceKeypoint.new(0,   Color3.fromRGB(180, 185, 200)),
-                            ColorSequenceKeypoint.new(0.5, Color3.fromRGB(240, 243, 250)),
-                            ColorSequenceKeypoint.new(1,   Color3.fromRGB(180, 185, 200)),
-                        }),
-                        Transparency = NumberSequence.new({
-                            NumberSequenceKeypoint.new(0,   0.45),
-                            NumberSequenceKeypoint.new(0.5, 0.15),
-                            NumberSequenceKeypoint.new(1,   0.45),
-                        }),
-                        Rotation = 90,
-                    }, win)
-                end
-
-                local existingStroke = win:FindFirstChildOfClass("UIStroke")
-                if existingStroke then
-                    existingStroke.Thickness = thisIsCircle and 3 or 2.5
-                end
-
-                local label = win:FindFirstChildOfClass("TextLabel")
-                if label and not winHasLinkedSlider then
-                    label.Size = thisIsCircle and UDim2.new(1, -24, 1, -24) or UDim2.new(1, -24, 1, 0)
-                    label.Position = thisIsCircle and UDim2.new(0, 12, 0, 12) or UDim2.new(0, 12, 0, 0)
-                    label.TextSize = thisIsCircle and 11 or 21
-                    label.TextWrapped = thisIsCircle
-                    label.TextTruncate = thisIsCircle and Enum.TextTruncate.None or Enum.TextTruncate.AtEnd
-                end
-                if floatData.ClampPosition then
-                    pcall(floatData.ClampPosition)
-                end
-            end
-        end
-    end
-    Window.TopBarArt     = TopBarArt
-    Window.TabListArt    = TabListArt
-
-    local LibrarySizePresets = {
-        Small  = { Width = 500,  Height = 430 },
-        Large  = { Width = 760,  Height = 720 },
-        PC     = { Width = 920,  Height = 620 },
-    }
-
-    local LibrarySizeMode = ((SavedConfig.LibrarySizeMode or "Small") == "Large") and "Large" or "Small"
-
-    local function getCurrentLibraryPreset()
-        return LibrarySizePresets[LibrarySizeMode] or LibrarySizePresets.Small
-    end
-
-    Window.DetectPlatformType = function()
-        local preferredInput = nil
-        pcall(function()
-            local preferred = UserInputService.PreferredInput
-            if preferred == Enum.PreferredInput.KeyboardAndMouse then
-                preferredInput = "PC"
-            elseif preferred == Enum.PreferredInput.Touch then
-                preferredInput = "Mobile"
-            end
-        end)
-        if preferredInput then return preferredInput end
-
-        local hasKeyboard, hasMouse, hasTouch = false, false, false
-        pcall(function() hasKeyboard = UserInputService.KeyboardEnabled end)
-        pcall(function() hasMouse    = UserInputService.MouseEnabled    end)
-        pcall(function() hasTouch    = UserInputService.TouchEnabled    end)
-
-        local screenX = 0
-        pcall(function()
-            screenX = workspace.CurrentCamera.ViewportSize.X
-        end)
-
-        if hasKeyboard and hasMouse and not hasTouch then return "PC"     end
-        if hasTouch and not hasMouse and not hasKeyboard then return "Mobile" end
-        return (screenX >= 1080) and "PC" or "Mobile"
-    end
-
-    Window.UpdateWindowSize = function()
-        local effectiveMode = LibrarySizeMode
-
-        local platformMode = SavedConfig.PlatformMode or "Auto"
-        if platformMode == "Auto" then
+            

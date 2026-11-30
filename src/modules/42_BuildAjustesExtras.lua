@@ -84,6 +84,36 @@ local function BuildAjustesExtras(Window, AutoTabAjustes, getSlidersHidden, setS
     end)
     FloatingPillV5.Studio.BuildEntry(page, Window)
 
+    RowKit.SettingsHeader(page, 91328661401828, "Tamaño de los toggles flotantes", "Floating toggle size",
+        "Más chicos o más grandes; se aplica al instante a los que ya tenés afuera",
+        "Smaller or bigger; applies instantly to the ones already out")
+    RowKit.Segmented(page, {
+        { key = "0.8", es = "Chico",  en = "Small"  },
+        { key = "1",   es = "Normal", en = "Normal" },
+        { key = "1.2", es = "Grande", en = "Large"  },
+        { key = "1.4", es = "Enorme", en = "Huge"   },
+    }, tostring(SavedConfig.FloatingToggleScale or 1), function(value)
+        SavedConfig.FloatingToggleScale = tonumber(value) or 1
+        SaveConfig()
+        local base = FloatingPillV5.ScaleBase()
+        for _, child in ipairs(Window.ScreenGui:GetChildren()) do
+            if child:GetAttribute("YYFloatScale") then
+                for _, s in ipairs(child:GetChildren()) do
+                    if s:IsA("UIScale") then s.Scale = base end
+                end
+            end
+        end
+    end)
+
+    RowKit.SettingsHeader(page, 131461432895733, "Marcos", "Frames", "Marcos en las esquinas de la ventana (toman el color del tema)", "Corner frames on the window (they use the theme colors)")
+    AutoTabAjustes:CreateToggle("Marcos en las esquinas", "Corner frames", SavedConfig.CornerFrames ~= false, function(state)
+        SavedConfig.CornerFrames = state
+        SaveConfig()
+        local main = Window.ScreenGui:FindFirstChild("Main")
+        local marcos = main and main:FindFirstChild("YinMarcos")
+        if marcos then marcos.Visible = state end
+    end)
+
     RowKit.SettingsHeader(page, 131461432895733, "Estilo de pestañas", "Tab Style",
         "Por defecto usa la pestaña original. El carrusel es opcional.",
         "The original tab layout is the default. The carousel is optional.")

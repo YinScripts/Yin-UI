@@ -1,4 +1,26 @@
-e]
+nd
+
+    local imageRole = obj:GetAttribute("ThemeImageRole")
+    if imageRole and palette[imageRole] then
+        if obj:IsA("ImageLabel") or obj:IsA("ImageButton") then
+            obj.ImageColor3 = palette[imageRole]
+        end
+    end
+end
+
+ThemePalettes["ShylfieV1"] = ThemePalettes["ShylfieV1"] or {
+    Background = Color3.fromRGB(35, 40, 28),
+    Secondary = Color3.fromRGB(58, 65, 42),
+    AccentOff = Color3.fromRGB(85, 90, 58),
+    Text = Color3.fromRGB(250, 245, 230),
+    TextDim = Color3.fromRGB(200, 190, 155),
+    Stroke = Color3.fromRGB(180, 165, 115),
+    Accent = Color3.fromRGB(230, 195, 130),
+    ToggleOn = Color3.fromRGB(255, 215, 145),
+}
+
+local function setActiveTheme(name)
+    local palette = ThemePalettes[name]
     if not palette then return false end
     Theme = table.clone(palette)
     Theme.AccentText = getContrastColor(Theme.Accent)
@@ -349,6 +371,36 @@ local function BuildAjustesExtras(Window, AutoTabAjustes, getSlidersHidden, setS
         Window.ApplyFloatingStyle()
     end)
     FloatingPillV5.Studio.BuildEntry(page, Window)
+
+    RowKit.SettingsHeader(page, 91328661401828, "Tamaño de los toggles flotantes", "Floating toggle size",
+        "Más chicos o más grandes; se aplica al instante a los que ya tenés afuera",
+        "Smaller or bigger; applies instantly to the ones already out")
+    RowKit.Segmented(page, {
+        { key = "0.8", es = "Chico",  en = "Small"  },
+        { key = "1",   es = "Normal", en = "Normal" },
+        { key = "1.2", es = "Grande", en = "Large"  },
+        { key = "1.4", es = "Enorme", en = "Huge"   },
+    }, tostring(SavedConfig.FloatingToggleScale or 1), function(value)
+        SavedConfig.FloatingToggleScale = tonumber(value) or 1
+        SaveConfig()
+        local base = FloatingPillV5.ScaleBase()
+        for _, child in ipairs(Window.ScreenGui:GetChildren()) do
+            if child:GetAttribute("YYFloatScale") then
+                for _, s in ipairs(child:GetChildren()) do
+                    if s:IsA("UIScale") then s.Scale = base end
+                end
+            end
+        end
+    end)
+
+    RowKit.SettingsHeader(page, 131461432895733, "Marcos", "Frames", "Marcos en las esquinas de la ventana (toman el color del tema)", "Corner frames on the window (they use the theme colors)")
+    AutoTabAjustes:CreateToggle("Marcos en las esquinas", "Corner frames", SavedConfig.CornerFrames ~= false, function(state)
+        SavedConfig.CornerFrames = state
+        SaveConfig()
+        local main = Window.ScreenGui:FindFirstChild("Main")
+        local marcos = main and main:FindFirstChild("YinMarcos")
+        if marcos then marcos.Visible = state end
+    end)
 
     RowKit.SettingsHeader(page, 131461432895733, "Estilo de pestañas", "Tab Style",
         "Por defecto usa la pestaña original. El carrusel es opcional.",
@@ -865,39 +917,4 @@ do
             Kit.Corner(t, 12)
             Kit.New("ImageLabel", {Position = UDim2.fromOffset(8, 8), Size = UDim2.fromOffset(16, 16), BackgroundTransparency = 1,
                 Image = d.Icon or "", ImageColor3 = d.Color or Color3.new(1, 1, 1)}, t, d.Color == nil and {image = "Accent"} or nil)
-            local value = Kit.New("TextLabel", {Position = UDim2.fromOffset(28, 6), Size = UDim2.new(1, -32, 0, 20), BackgroundTransparency = 1,
-                Font = Enum.Font.GothamBlack, TextSize = 14, TextColor3 = d.Color or Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Left,
-                TextTruncate = Enum.TextTruncate.AtEnd, Text = "0"}, t, d.Color == nil and {text = "Accent"} or nil)
-            Label(t, {Position = UDim2.fromOffset(8, 30), Size = UDim2.new(1, -12, 0, 14), Font = Enum.Font.GothamMedium, TextSize = 10,
-                TextXAlignment = Enum.TextXAlignment.Left, Text = d.Label or ""}, "TextDim")
-            local pop = Kit.New("TextLabel", {AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -6, 0, 30), Size = UDim2.fromOffset(50, 14),
-                BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 10, TextColor3 = Color3.fromRGB(110, 255, 140),
-                TextXAlignment = Enum.TextXAlignment.Right, TextTransparency = 1, Text = ""}, t)
-            T.Items[d.Key] = {Value = value, Pop = pop}
-        end
-        function T:Set(key, text, delta)
-            local it = T.Items[key]
-            if not it then return end
-            it.Value.Text = text
-            if delta and delta ~= "" then
-                it.Pop.Text = delta
-                it.Pop.TextTransparency = 0
-                Kit.Tween(it.Pop, 1.6, {TextTransparency = 1}, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-            end
-        end
-        return T
-    end
-    -- caja de búsqueda
-    function Widgets:Search(placeholder)
-        local box = Kit.New("TextBox", {LayoutOrder = self:_next(), Size = UDim2.new(1, 0, 0, 32), BorderSizePixel = 0, Text = "",
-            PlaceholderText = placeholder or "", PlaceholderColor3 = Kit.Palette().TextDim, Font = Enum.Font.GothamMedium, TextSize = 13,
-            ClearTextOnFocus = false, TextXAlignment = Enum.TextXAlignment.Left}, self.Frame, {bg = "Secondary", text = "Text"})
-        Kit.Corner(box, 10)
-        Kit.Pad(box, 0, 0, 0, 12)
-        return box
-    end
-    -- grilla de opciones elegibles: G:Set({{Key, Text}}, elegido, alElegir)
-    function Widgets:Grid(o)
-        o = o or {}
-        local list = Kit.New("ScrollingFrame", {LayoutOrder = self:_next(), Size = UDim2.new(1, 0, 0, o.Height or 120), BackgroundTransparency = 0.4,
-            BorderSizePi
+            local value = Kit.New("TextLabel", {Pos
