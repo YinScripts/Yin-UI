@@ -1,4 +1,55 @@
-nction()
+tion = durationToSeconds(SpotifyState.CurrentTrack.Duration) end
+            B.time.Text = secondsToClock(current)
+            B.total.Text = secondsToClock(duration)
+            B.fill.Size = UDim2.new(duration > 0 and math.clamp(current / duration, 0, 1) or 0, 0, 1, 0)
+        end
+        SpotifyState.RefreshBoombox()
+    end
+
+    -- Barra compacta y navegación inspiradas en el reproductor móvil.
+    -- Reutilizan el catálogo real y el mismo estado de reproducción.
+    do
+        local N = {lastProgress = -1}
+        -- Botón "Catálogo" (rediseño): chico y sin fondo, con un ecualizador que baila mientras suena una
+        -- canción y un pequeño rebote al tocarlo.
+        N.openCatalog = mk("TextButton", {
+            Parent = NowPlayingCard, Size = UDim2.fromOffset(98, 24),
+            Position = UDim2.fromOffset(12, 7), BackgroundTransparency = 1, BorderSizePixel = 0,
+            Text = "", AutoButtonColor = false, ZIndex = 25,
+        })
+        N.catScale = mk("UIScale", { Scale = 1 }, N.openCatalog)
+        -- ecualizador (3 barras)
+        N.catBars = {}
+        for i = 1, 3 do
+            N.catBars[i] = mk("Frame", {
+                Parent = N.openCatalog, AnchorPoint = Vector2.new(0, 1),
+                Position = UDim2.new(0, 4 + (i - 1) * 4, 0.5, 5), Size = UDim2.fromOffset(2, 3),
+                BackgroundColor3 = spotifyGreen, BorderSizePixel = 0, ZIndex = 27,
+            })
+            corner(N.catBars[i], 2)
+        end
+        N.catLabel = mk("TextLabel", {
+            Parent = N.openCatalog, Size = UDim2.new(1, -36, 1, 0), Position = UDim2.fromOffset(20, 0),
+            BackgroundTransparency = 1, Text = GetText("Catálogo", "Catalog"), Font = Enum.Font.GothamBold,
+            TextColor3 = spotifyText, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 27,
+        })
+        N.catLabel:SetAttribute("TextSpanish", "Catálogo")
+        N.catLabel:SetAttribute("TextEnglish", "Catalog")
+        N.catArrow = mk("TextLabel", {
+            Parent = N.openCatalog, AnchorPoint = Vector2.new(1, 0.5), Size = UDim2.fromOffset(12, 18),
+            Position = UDim2.new(1, -2, 0.5, -1), BackgroundTransparency = 1, Text = "›", Font = Enum.Font.GothamBold,
+            TextColor3 = spotifyText, TextSize = 15, ZIndex = 27,
+        })
+        if Window._SpotifyAmbient then
+            Window._SpotifyAmbient.LayoutPlayer = function(compact)
+                N.openCatalog.Position = UDim2.fromOffset(compact and 72 or 12, 7)
+            end
+            Window._SpotifyAmbient.LayoutPlayer(Window.CompactNavigation == true)
+        end
+        N.openCatalog.MouseButton1Down:Connect(function()
+            TweenService:Create(N.catScale, TweenInfo.new(0.08, Enum.EasingStyle.Quad), { Scale = 0.93 }):Play()
+        end)
+        N.soltarCatalogo = function()
             TweenService:Create(N.catScale, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
         end
         N.openCatalog.MouseButton1Up:Connect(N.soltarCatalogo)
@@ -928,89 +979,4 @@ nction()
             return string.format("%d h %d min", h, m), string.format("%d hr %d min", h, m)
         end
         return string.format("%d min", minutes), string.format("%d min", minutes)
-    end
-
-    FavPage.Root = mk("Frame", {
-        Parent = CatalogPage,
-        Size = UDim2.new(1, 0, 1, -90),
-        Position = UDim2.new(1, 0, 0, 0),
-        BackgroundColor3 = Color3.fromRGB(18, 18, 18),
-        BackgroundTransparency = 1,
-        BorderSizePixel = 0,
-        ClipsDescendants = true,
-        Visible = false,
-        Active = true,
-        ZIndex = 40,
-    })
-    FavPage.Root.Name = "SpotifyFavoritesPage"
-
-    FavPage.Scroll = mk("ScrollingFrame", {
-        Parent = FavPage.Root,
-        Size = UDim2.new(1, 0, 1, 0),
-        BackgroundTransparency = 1,
-        BorderSizePixel = 0,
-        CanvasSize = UDim2.new(0, 0, 0, 0),
-        AutomaticCanvasSize = Enum.AutomaticSize.Y,
-        ScrollingDirection = Enum.ScrollingDirection.Y,
-        ScrollBarThickness = 3,
-        ScrollBarImageColor3 = Color3.fromRGB(130, 130, 130),
-        ZIndex = 41,
-    })
-    mk("UIListLayout", {
-        Parent = FavPage.Scroll,
-        SortOrder = Enum.SortOrder.LayoutOrder,
-    })
-
-    FavPage.Hero = mk("Frame", {
-        Parent = FavPage.Scroll,
-        Size = UDim2.new(1, 0, 0, FavPage.HERO_H),
-        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-        BackgroundTransparency = 0.72,
-        BorderSizePixel = 0,
-        LayoutOrder = 1,
-        ZIndex = 41,
-    })
-    mk("UIGradient", {
-        Parent = FavPage.Hero,
-        Rotation = 90,
-        Color = ColorSequence.new(Color3.fromRGB(80, 56, 160), Color3.fromRGB(40, 28, 82)),
-    })
-
-    FavPage.Cover = mk("Frame", {
-        Parent = FavPage.Hero,
-        Size = UDim2.fromOffset(136, 136),
-        AnchorPoint = Vector2.new(0, 1),
-        Position = UDim2.new(0, 20, 1, -18),
-        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-        BorderSizePixel = 0,
-        ZIndex = 42,
-    })
-    corner(FavPage.Cover, 6)
-    mk("UIGradient", {
-        Parent = FavPage.Cover,
-        Rotation = 135,
-        Color = ColorSequence.new(Color3.fromRGB(69, 10, 245), Color3.fromRGB(196, 239, 217)),
-    })
-    mk("UIStroke", {Parent = FavPage.Cover, Color = Color3.fromRGB(0, 0, 0), Thickness = 1, Transparency = 0.75})
-    FavPage.CoverHeart = mk("ImageLabel", {
-        Parent = FavPage.Cover,
-        Size = UDim2.new(0.42, 0, 0.42, 0),
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.new(0.5, 0, 0.5, 0),
-        BackgroundTransparency = 1,
-        Image = FavPage.HEART_ON,
-        ScaleType = Enum.ScaleType.Fit,
-        ZIndex = 43,
-    })
-
-    FavPage.Info = mk("Frame", {
-        Parent = FavPage.Hero,
-        Size = UDim2.new(1, -190, 0, 136),
-        AnchorPoint = Vector2.new(0, 1),
-        Position = UDim2.new(0, 172, 1, -18),
-        BackgroundTransparency = 1,
-        ZIndex = 42,
-    })
-    FavPage.Kind = mk("TextLabel", {
-        Parent = FavPage.Info,
-        Size = UDim2.new
+   

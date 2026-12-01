@@ -1,4 +1,64 @@
-cVisuals()
+           if self.Lines then
+                self.Lines.Position = UDim2.new(0, 0, 0, -((os.clock() * 9) % 8))
+            end
+        end
+        if self.Flicker then self.Flicker.BackgroundTransparency = self.Rng:NextNumber(0.9, 0.985) end
+        -- tirón de tracking cada 6-14 s: una banda clara baja por la pantalla y todo se borronea un instante
+        local now = os.clock()
+        if not self.GlitchT and now >= self.NextGlitch then
+            self.GlitchT = now
+            self.NextGlitch = now + self.Rng:NextNumber(6, 14)
+        end
+        if self.GlitchT and self.Band then
+            local t = (now - self.GlitchT) / 0.45
+            if t >= 1 then
+                self.GlitchT = nil
+                self.Band.BackgroundTransparency = 1
+            else
+                self.Band.Position = UDim2.new(0, 0, -0.1 + t * 1.2, 0)
+                self.Band.BackgroundTransparency = 0.2 + t * 0.5
+            end
+        end
+    end
+
+    function ShaderFootage:SetEnabled(enabled)
+        enabled = enabled == true
+        if enabled == self.Enabled then return end
+        self.Enabled = enabled
+        local camera = workspace.CurrentCamera
+        if enabled then
+            if camera then self.SavedFov = camera.FieldOfView end
+            -- base propia (la del preset): así la auto-exposición no se "acumula" con otros ajustes
+            local preset = ShaderManager.Presets.Level0
+            self.BaseExposure = preset and preset.Lighting and preset.Lighting.ExposureCompensation or 0.25
+            self.LastLook, self.Blur, self.Acc, self.GlitchT = nil, self.BaseBlur, 0, nil
+            self.NextGlitch = os.clock() + 4
+            self.Gui = self:_buildGui()
+            self:_muteAll()
+            self:_startAmbient()
+            self.Connection = RunService.RenderStepped:Connect(function(delta)
+                local ok = pcall(self._step, self, delta)
+                if not ok then return end
+            end)
+            return
+        end
+        if self.Connection then self.Connection:Disconnect(); self.Connection = nil end
+        self:_unmuteAll()
+        self:_stopAmbient()
+        if self.Gui then pcall(function() self.Gui:Destroy() end) end
+        self.Gui, self.Lines, self.Flicker, self.Band, self.Grain = nil, nil, nil, nil, {}
+        if camera and self.SavedFov then pcall(function() camera.FieldOfView = self.SavedFov end) end
+        self.SavedFov = nil
+        -- la exposición no se toca acá: la pone el modo siguiente (o "Restaurar original")
+    end
+
+    local shaderQueuePersistence = function() end
+
+    local function shaderSetQuality(name)
+        if not ShaderQualityProfiles[name] then return false end
+        ShaderSceneQuality = name
+        if ShaderReflections.Enabled then ShaderReflections:Refresh() end
+        ShaderRain:_syncVisuals()
         shaderQueuePersistence()
         return true
     end
@@ -987,81 +1047,4 @@ cVisuals()
         })
         resetButton:SetAttribute("ThemeRole", "AccentOff")
         corner(resetButton, 999)
-        RowKit.Icon(resetButton, 125802172782007, 13, 316, "Text")
-
-        local bar = mk("Frame", {
-            Parent = holder,
-            Size = UDim2.new(1, -36, 0, 8),
-            Position = UDim2.new(0, 18, 0, 44),
-            BackgroundColor3 = Theme.AccentOff,
-            BorderSizePixel = 0,
-            ZIndex = 314,
-        })
-        bar:SetAttribute("ThemeRole", "AccentOff")
-        corner(bar, 99)
-
-        local fill = mk("Frame", {
-            Parent = bar,
-            Size = UDim2.new(0, 0, 1, 0),
-            BackgroundColor3 = Theme.Accent,
-            BorderSizePixel = 0,
-            ZIndex = 315,
-        })
-        fill:SetAttribute("ThemeRole", "Accent")
-        corner(fill, 99)
-        mk("UIGradient", {
-            Parent = fill,
-            Color = ColorSequence.new(Color3.fromRGB(190, 190, 190), Color3.new(1, 1, 1)),
-        })
-
-        local defaultPercent = (spec.max - spec.min) == 0 and 0 or math.clamp((spec.default - spec.min) / (spec.max - spec.min), 0, 1)
-        local defaultTick = mk("Frame", {
-            Parent = bar,
-            Size = UDim2.fromOffset(2, 14),
-            AnchorPoint = Vector2.new(0.5, 0.5),
-            Position = UDim2.new(defaultPercent, 0, 0.5, 0),
-            BackgroundColor3 = Theme.TextDim,
-            BackgroundTransparency = 0.3,
-            BorderSizePixel = 0,
-            ZIndex = 315,
-        })
-        defaultTick:SetAttribute("ThemeRole", "TextDim")
-
-        local thumb = mk("Frame", {
-            Parent = bar,
-            Size = UDim2.fromOffset(18, 18),
-            AnchorPoint = Vector2.new(0.5, 0.5),
-            Position = UDim2.new(0, 0, 0.5, 0),
-            BackgroundColor3 = Color3.new(1, 1, 1),
-            BorderSizePixel = 0,
-            ZIndex = 316,
-        })
-        corner(thumb, 99)
-        local thumbRing = stroke(thumb, Theme.Accent, 3, 0)
-        thumbRing:SetAttribute("ThemeRole", "Accent")
-
-        local minLabel = mk("TextLabel", {
-            Parent = holder,
-            Size = UDim2.new(0, 60, 0, 12),
-            Position = UDim2.new(0, 14, 1, -18),
-            BackgroundTransparency = 1,
-            Text = shaderFormatValue(spec.min),
-            TextColor3 = Theme.TextDim,
-            Font = Enum.Font.GothamMedium,
-            TextSize = 9,
-            TextXAlignment = Enum.TextXAlignment.Left,
-            ZIndex = 314,
-        })
-        minLabel:SetAttribute("ThemeTextRole", "TextDim")
-
-        local maxLabel = mk("TextLabel", {
-            Parent = holder,
-            Size = UDim2.new(0, 60, 0, 12),
-            Position = UDim2.new(1, -74, 1, -18),
-            BackgroundTransparency = 1,
-            Text = shaderFormatValue(spec.max),
-            TextColor3 = Theme.TextDim,
-            Font = Enum.Font.GothamMedium,
-            TextSize = 9,
-            TextXAlignment = Enum.TextXAlignment.Right,
-            ZIn
+        RowKit.Icon(resetButton, 125802172782007, 13,

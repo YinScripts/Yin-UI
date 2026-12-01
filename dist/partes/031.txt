@@ -1,4 +1,57 @@
-ue
+        end
+            end
+        end
+        self.TextureOriginal = {}
+    end
+
+    function ShaderReflections:_applyWetPart(part)
+        if not part or not part.Parent or not part:IsA("BasePart") then return false end
+        if part.Transparency >= 0.96 or part.Size.Magnitude < 1.2 then return false end
+        local ancestor = part
+        while ancestor do
+            if string.sub(ancestor.Name or "", 1, 14) == "YinYangShader_" then return false end
+            ancestor = ancestor.Parent
+        end
+        local ownerModel = part:FindFirstAncestorOfClass("Model")
+        local isLocalCharacter = ownerModel == (LocalPlayer and LocalPlayer.Character)
+        if isLocalCharacter and (self.ExcludeLocalAvatar or not self.CharacterSpecularEnabled) then return false end
+        local inModel = ownerModel ~= nil
+        if inModel and not self.ModelDetailEnabled then return false end
+        local floorOnly = self.SurfaceMode == "Floors"
+        if floorOnly and math.abs(part.CFrame.UpVector.Y) < 0.42 then return false end
+        local multiplier = self:_surfaceMultiplier(part)
+        if not multiplier then return false end
+        if self.StripTextures then self:_stripPartTextures(part) end
+        local ok, current = pcall(function() return part.Reflectance end)
+        if not ok then return false end
+        if self.Original[part] == nil then self.Original[part] = current end
+        if inModel then multiplier = multiplier * 0.92 end
+        local skyMirrorFloor = self:_isSkyMirrorFloor(part, inModel)
+        if skyMirrorFloor then self:_applySkyMirrorSurface(part) end
+        local applied = pcall(function()
+            local wetReflectance = self.Original[part] + self.Intensity * self.Wetness * multiplier
+            if skyMirrorFloor then wetReflectance = math.max(wetReflectance, self.SkyMirrorStrength) end
+            part.Reflectance = math.clamp(wetReflectance, 0, 0.90)
+        end)
+        if applied then
+            self.Applied[part] = true
+            if inModel then self.ModelApplied[part] = true end
+            if isLocalCharacter then self.CharacterApplied[part] = true end
+        end
+        return applied
+    end
+
+    function ShaderReflections:QueueSceneCoverage()
+        if self.SceneBuilding or self.SceneComplete or not self.SceneCoverage then return end
+        self.SceneBuilding, self.SceneQueue, self.SceneCursor = true, {}, 1
+        task.spawn(function()
+            local descendants = workspace:GetDescendants()
+            for index, instance in ipairs(descendants) do
+                if self.Enabled and instance:IsA("BasePart") then table.insert(self.SceneQueue, instance) end
+                if index % 240 == 0 then task.wait() end
+            end
+            self.SceneBuilding = false
+            self.SceneComplete = true
         end)
     end
 
@@ -926,89 +979,4 @@ ue
 
     function ShaderSilhouette:_restore()
         self.ScanToken = self.ScanToken + 1
-        for instance, original in pairs(self.Original) do
-            if instance and instance.Parent and original then
-                if original.Color ~= nil then pcall(function() instance.Color = original.Color end) end
-                if original.Reflectance ~= nil then pcall(function() instance.Reflectance = original.Reflectance end) end
-            end
-        end
-        self.Original = {}
-
-        for instance, original in pairs(self.ClothingOriginal) do
-            if instance and instance.Parent and original then
-                for property, value in pairs(original) do
-                    if value ~= nil then pcall(function() instance[property] = value end) end
-                end
-            end
-        end
-        self.ClothingOriginal = {}
-
-        for material, color in pairs(self.TerrainOriginal) do
-            pcall(function() ShaderTerrain:SetMaterialColor(material, color) end)
-        end
-        if self.TerrainWaterColor ~= nil then
-            pcall(function() ShaderTerrain.WaterColor = self.TerrainWaterColor end)
-        end
-        self.TerrainOriginal = {}
-        self.TerrainWaterColor = nil
-    end
-
-    function ShaderSilhouette:SetEnabled(enabled)
-        enabled = enabled == true
-        if self.Enabled == enabled then
-            if enabled then self:_scan() end
-            return
-        end
-
-        self.Enabled = enabled
-        if self.Connection then
-            self.Connection:Disconnect()
-            self.Connection = nil
-        end
-
-        if not enabled then
-            self:_restore()
-            return
-        end
-
-        self:_scan()
-        self.Connection = workspace.DescendantAdded:Connect(function(instance)
-            if self.Enabled and (instance:IsA("BasePart") or instance:IsA("Shirt") or instance:IsA("Pants") or instance:IsA("ShirtGraphic")) then
-                task.defer(function()
-                    if not self.Enabled then return end
-                    if instance:IsA("BasePart") then
-                        self:_applyPart(instance)
-                    else
-                        self:_applyClothing(instance)
-                    end
-                end)
-            end
-        end)
-    end
-
-    function ShaderSilhouette:Destroy()
-        self.Enabled = false
-        if self.Connection then
-            self.Connection:Disconnect()
-            self.Connection = nil
-        end
-        self:_restore()
-    end
-
-    local ShaderRain = {
-        Enabled = false,
-        StormEnabled = false,
-        Intensity = 0.72,
-        Rig = nil,
-        Emitter = nil,
-        Drops = {},
-        Random = Random.new(),
-        Sound = nil,
-        SoundEnabled = true,
-        SoundVolume = 0.34,
-        RespectShelter = false,
-        FollowConnection = nil,
-        StormToken = 0,
-        Splashes = {},
-        SplashCursor = 1,
-        SplashSpa
+        for instance, original in pairs(s

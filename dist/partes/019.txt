@@ -1,4 +1,58 @@
- and not Snow.Layer then
+k("ImageLabel", {
+        Name = "BackgroundArt",
+        Parent = ContentArea,
+        AnchorPoint = Vector2.new(0, 0.5),
+        Position = UDim2.new(0, 0, 0.5, 0),
+        Size = UDim2.new(1, 15, 1, 30),
+        BackgroundTransparency = 1,
+        Image = ThemeBackgroundImages[startTheme] or "",
+        ImageTransparency = 0.1,
+        ScaleType = Enum.ScaleType.Crop,
+        ZIndex = 5
+    })
+    corner(BackgroundArt, 8)
+    Window.BackgroundArt = BackgroundArt
+
+    -- Fondo completo, EXCLUSIVO del tema Navidad (ver setActiveTheme): la imagen cubre toda la ventana, también
+    -- la barra superior y las pestañas. Con cualquier otro tema queda como siempre (fondo solo en el área de contenido).
+    -- Iconos EXCLUSIVOS del tema Navidad: icono original -> icono navideño. Con cualquier otro tema vuelve el original.
+    Window._NavidadIconMap = {
+        ["rbxassetid://99086270459218"]  = "rbxassetid://71325091134162",  -- disco de la boombox
+        ["rbxassetid://90955646581059"]  = "rbxassetid://85040129377925",  -- Players
+        ["rbxassetid://80031485123484"]  = "rbxassetid://131034550856605", -- Ping
+        ["rbxassetid://126144525731859"] = "rbxassetid://138261713959809", -- Server ID
+        ["rbxassetid://128054256171328"] = "rbxassetid://116894523843499", -- Time
+        ["rbxassetid://84609306530754"]  = "rbxassetid://134133702100421", -- Region
+        ["rbxassetid://88363727246005"]  = "rbxassetid://111652786637018", -- Status
+    }
+    Window._NavidadIcons = {}
+    function Window._ApplyNavidadIcon(img)
+        local base = img:GetAttribute("NavidadIconBase")
+        if base == nil then
+            base = img.Image
+            img:SetAttribute("NavidadIconBase", base)
+        end
+        local nav = Theme.ThemeName == "Navidad" and Window._NavidadIconMap[base] or nil
+        img.Image = nav or base
+        if Theme.ThemeName ~= "Navidad" then YinIcons.apply(img, YinIcons.stats[base]) end
+        return nav ~= nil
+    end
+
+    -- Nieve (solo con el tema Navidad): pocos copos cayendo dentro de la ventana. No reciben toques.
+    local Snow = { Layer = nil, Conn = nil, Flakes = {}, Enabled = true }
+    -- preferencia del usuario (Ajustes > Nieve), en su propio archivo para no tocar el formato de la config
+    pcall(function()
+        if isfile and isfile("Yin_Yang_Snow.txt") and readfile("Yin_Yang_Snow.txt") == "off" then Snow.Enabled = false end
+    end)
+    function Window.GetSnowEnabled() return Snow.Enabled end
+    function Window.SetSnowEnabled(on)
+        Snow.Enabled = on == true
+        pcall(function() if writefile then writefile("Yin_Yang_Snow.txt", Snow.Enabled and "on" or "off") end end)
+        Window._SetSnow(Theme.FullBackground == true)
+    end
+    function Window._SetSnow(on)
+        on = on and Snow.Enabled
+        if on and not Snow.Layer then
             local layer = mk("Frame", {
                 Name = "YYSnow", Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, ZIndex = 60,
             }, Main)
@@ -1001,69 +1055,4 @@
             TextSize = 15,
             TextXAlignment = Enum.TextXAlignment.Left,
             TextTruncate = Enum.TextTruncate.None,
-            ClipsDescendants = false,
-            Rotation = -3,
-            ZIndex = 8
-        }, TabList)
-        TabButton:SetAttribute("ThemeRole", "Background")
-        TabButton.BackgroundTransparency = Theme.TransparentTabs and 1 or 0
-        corner(TabButton, 6)
-
-        local textStart = 38
-        local TabIconLabel = nil
-        local SpotifyMark = nil
-        if iconAsset then
-            local iconSize = math.clamp(tonumber((Theme.IconSizes or {}).Tab) or 24, 12, 32)
-            local iconPos = 7
-            TabIconLabel = mk("ImageLabel", {
-                Parent = TabButton,
-                Size = UDim2.new(0, iconSize, 0, iconSize),
-                Position = UDim2.new(0, iconPos, 0.5, -(iconSize / 2)),
-                BackgroundTransparency = 1,
-                Image = iconAsset,
-                ImageColor3 = Theme.TabIcon or Color3.fromRGB(255, 255, 255),
-                ScaleType = Enum.ScaleType.Fit,
-                ZIndex = 9
-            })
-            YinIcons.applyTab(TabIconLabel, nameEnglish, nameSpanish)
-            textStart = 14 + iconSize
-        end
-
-        if nameSpanish == "Spotify" then
-            SpotifyMark = mk("ImageLabel", {
-                Parent = TabButton,
-                Size = UDim2.new(0, 32, 0, 10),
-                Position = UDim2.new(0, textStart, 0, 18),
-                BackgroundTransparency = 1,
-                Image = "rbxassetid://74630849553567",
-                ScaleType = Enum.ScaleType.Fit,
-                ZIndex = 9
-            })
-        end
-
-        local TabNameLabel = mk("TextLabel", {
-            Parent = TabButton,
-            Size = UDim2.new(1, -(textStart + 10), 1, 0),
-            Position = UDim2.new(0, textStart, 0, 0),
-            BackgroundTransparency = 1,
-            Text = displayName,
-            TextColor3 = Theme.Text,
-            Font = Enum.Font.GothamBold,
-            TextSize = 15,
-            TextXAlignment = Enum.TextXAlignment.Left,
-            TextYAlignment = Enum.TextYAlignment.Center,
-            TextTruncate = Enum.TextTruncate.None,
-            ClipsDescendants = false,
-            ZIndex = 9
-        })
-        TabNameLabel:SetAttribute("TextSpanish", nameSpanish)
-        TabNameLabel:SetAttribute("TextEnglish", nameEnglish)
-        -- mismo efecto que la rueda: el texto se oscurece desde la mitad. El degradé multiplica el color del texto
-        -- (blanco = sin cambio), así sigue funcionando con cualquier tema, pestaña activa o efecto de texto.
-        mk("UIGradient", {
-            Name = "YYHalfShade",
-            Color = ColorSequence.new({
-                ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
-                ColorSequenceKeypoint.new(0.5, Color3.new(1, 1, 1)),
-                ColorSequenceKeypoint.new(1, Color3.new(0.45, 0.45, 0.45)),
-        
+  

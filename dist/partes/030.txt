@@ -1,4 +1,46 @@
-ct = {Enabled = false, TonemapperPreset = Enum.TonemapperPreset.Default},
+  local ShaderPresets = {
+        Morning = {
+            Lighting = {
+                ClockTime = 6.9, GeographicLatitude = 41, Brightness = 2.6,
+                Ambient = Color3.fromRGB(78, 82, 96), OutdoorAmbient = Color3.fromRGB(128, 124, 132),
+                ColorShift_Top = Color3.fromRGB(255, 214, 170), ColorShift_Bottom = Color3.fromRGB(170, 190, 228),
+                EnvironmentDiffuseScale = 0.90, EnvironmentSpecularScale = 0.85,
+                ExposureCompensation = 0.12, GlobalShadows = true, ShadowSoftness = 0.28,
+            },
+            Atmosphere = {
+                Density = 0.32, Offset = 0.18, Color = Color3.fromRGB(214, 214, 236),
+                Decay = Color3.fromRGB(126, 128, 168), Glare = 0.55, Haze = 1.60,
+            },
+            Clouds = {Cover = 0.34, Density = 0.22, Color = Color3.fromRGB(255, 236, 222)},
+            ColorCorrectionEffect = {
+                Enabled = true, Brightness = 0.03, Contrast = 0.18, Saturation = 0.16,
+                TintColor = Color3.fromRGB(255, 246, 232),
+            },
+            BloomEffect = {Enabled = true, Intensity = 0.32, Size = 26, Threshold = 0.95},
+            BlurEffect = {Enabled = false, Size = 0},
+            DepthOfFieldEffect = {Enabled = true, FarIntensity = 0.08, FocusDistance = 90, InFocusRadius = 60, NearIntensity = 0},
+            SunRaysEffect = {Enabled = true, Intensity = 0.20, Spread = 0.72},
+            ColorGradingEffect = {Enabled = false, TonemapperPreset = Enum.TonemapperPreset.Default},
+        },
+        Midday = {
+            Lighting = {
+                ClockTime = 12.4, GeographicLatitude = 30, Brightness = 3.4,
+                Ambient = Color3.fromRGB(104, 106, 112), OutdoorAmbient = Color3.fromRGB(166, 166, 172),
+                ColorShift_Top = Color3.fromRGB(255, 250, 240), ColorShift_Bottom = Color3.fromRGB(206, 222, 255),
+                EnvironmentDiffuseScale = 1.0, EnvironmentSpecularScale = 1.0,
+                ExposureCompensation = 0.06, GlobalShadows = true, ShadowSoftness = 0.12,
+            },
+            Atmosphere = {
+                Density = 0.18, Offset = 0.06, Color = Color3.fromRGB(200, 224, 255),
+                Decay = Color3.fromRGB(96, 128, 190), Glare = 0.25, Haze = 0.80,
+            },
+            Clouds = {Cover = 0.28, Density = 0.20, Color = Color3.fromRGB(255, 255, 255)},
+            ColorCorrectionEffect = {Enabled = true, Brightness = 0.02, Contrast = 0.20, Saturation = 0.22, TintColor = Color3.fromRGB(255, 253, 248)},
+            BloomEffect = {Enabled = true, Intensity = 0.20, Size = 18, Threshold = 1.4},
+            BlurEffect = {Enabled = false, Size = 0},
+            DepthOfFieldEffect = {Enabled = false},
+            SunRaysEffect = {Enabled = true, Intensity = 0.10, Spread = 0.85},
+            ColorGradingEffect = {Enabled = false, TonemapperPreset = Enum.TonemapperPreset.Default},
         },
         Sunset = {
             Lighting = {
@@ -765,57 +807,4 @@ ct = {Enabled = false, TonemapperPreset = Enum.TonemapperPreset.Default},
                     if part and part.Parent and item.instance then pcall(function() item.instance.Parent = part end) end
                 elseif item.instance and item.instance.Parent then
                     pcall(function() item.instance.Transparency = item.transparency end)
-                end
-            end
-        end
-        self.TextureOriginal = {}
-    end
-
-    function ShaderReflections:_applyWetPart(part)
-        if not part or not part.Parent or not part:IsA("BasePart") then return false end
-        if part.Transparency >= 0.96 or part.Size.Magnitude < 1.2 then return false end
-        local ancestor = part
-        while ancestor do
-            if string.sub(ancestor.Name or "", 1, 14) == "YinYangShader_" then return false end
-            ancestor = ancestor.Parent
-        end
-        local ownerModel = part:FindFirstAncestorOfClass("Model")
-        local isLocalCharacter = ownerModel == (LocalPlayer and LocalPlayer.Character)
-        if isLocalCharacter and (self.ExcludeLocalAvatar or not self.CharacterSpecularEnabled) then return false end
-        local inModel = ownerModel ~= nil
-        if inModel and not self.ModelDetailEnabled then return false end
-        local floorOnly = self.SurfaceMode == "Floors"
-        if floorOnly and math.abs(part.CFrame.UpVector.Y) < 0.42 then return false end
-        local multiplier = self:_surfaceMultiplier(part)
-        if not multiplier then return false end
-        if self.StripTextures then self:_stripPartTextures(part) end
-        local ok, current = pcall(function() return part.Reflectance end)
-        if not ok then return false end
-        if self.Original[part] == nil then self.Original[part] = current end
-        if inModel then multiplier = multiplier * 0.92 end
-        local skyMirrorFloor = self:_isSkyMirrorFloor(part, inModel)
-        if skyMirrorFloor then self:_applySkyMirrorSurface(part) end
-        local applied = pcall(function()
-            local wetReflectance = self.Original[part] + self.Intensity * self.Wetness * multiplier
-            if skyMirrorFloor then wetReflectance = math.max(wetReflectance, self.SkyMirrorStrength) end
-            part.Reflectance = math.clamp(wetReflectance, 0, 0.90)
-        end)
-        if applied then
-            self.Applied[part] = true
-            if inModel then self.ModelApplied[part] = true end
-            if isLocalCharacter then self.CharacterApplied[part] = true end
-        end
-        return applied
-    end
-
-    function ShaderReflections:QueueSceneCoverage()
-        if self.SceneBuilding or self.SceneComplete or not self.SceneCoverage then return end
-        self.SceneBuilding, self.SceneQueue, self.SceneCursor = true, {}, 1
-        task.spawn(function()
-            local descendants = workspace:GetDescendants()
-            for index, instance in ipairs(descendants) do
-                if self.Enabled and instance:IsA("BasePart") then table.insert(self.SceneQueue, instance) end
-                if index % 240 == 0 then task.wait() end
-            end
-            self.SceneBuilding = false
-            self.SceneComplete = tr
+        

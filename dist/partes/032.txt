@@ -1,4 +1,89 @@
-wned = 0,
+elf.Original) do
+            if instance and instance.Parent and original then
+                if original.Color ~= nil then pcall(function() instance.Color = original.Color end) end
+                if original.Reflectance ~= nil then pcall(function() instance.Reflectance = original.Reflectance end) end
+            end
+        end
+        self.Original = {}
+
+        for instance, original in pairs(self.ClothingOriginal) do
+            if instance and instance.Parent and original then
+                for property, value in pairs(original) do
+                    if value ~= nil then pcall(function() instance[property] = value end) end
+                end
+            end
+        end
+        self.ClothingOriginal = {}
+
+        for material, color in pairs(self.TerrainOriginal) do
+            pcall(function() ShaderTerrain:SetMaterialColor(material, color) end)
+        end
+        if self.TerrainWaterColor ~= nil then
+            pcall(function() ShaderTerrain.WaterColor = self.TerrainWaterColor end)
+        end
+        self.TerrainOriginal = {}
+        self.TerrainWaterColor = nil
+    end
+
+    function ShaderSilhouette:SetEnabled(enabled)
+        enabled = enabled == true
+        if self.Enabled == enabled then
+            if enabled then self:_scan() end
+            return
+        end
+
+        self.Enabled = enabled
+        if self.Connection then
+            self.Connection:Disconnect()
+            self.Connection = nil
+        end
+
+        if not enabled then
+            self:_restore()
+            return
+        end
+
+        self:_scan()
+        self.Connection = workspace.DescendantAdded:Connect(function(instance)
+            if self.Enabled and (instance:IsA("BasePart") or instance:IsA("Shirt") or instance:IsA("Pants") or instance:IsA("ShirtGraphic")) then
+                task.defer(function()
+                    if not self.Enabled then return end
+                    if instance:IsA("BasePart") then
+                        self:_applyPart(instance)
+                    else
+                        self:_applyClothing(instance)
+                    end
+                end)
+            end
+        end)
+    end
+
+    function ShaderSilhouette:Destroy()
+        self.Enabled = false
+        if self.Connection then
+            self.Connection:Disconnect()
+            self.Connection = nil
+        end
+        self:_restore()
+    end
+
+    local ShaderRain = {
+        Enabled = false,
+        StormEnabled = false,
+        Intensity = 0.72,
+        Rig = nil,
+        Emitter = nil,
+        Drops = {},
+        Random = Random.new(),
+        Sound = nil,
+        SoundEnabled = true,
+        SoundVolume = 0.34,
+        RespectShelter = false,
+        FollowConnection = nil,
+        StormToken = 0,
+        Splashes = {},
+        SplashCursor = 1,
+        SplashSpawned = 0,
         ResetBudget = 0,
         Clock = 0,
         DropColor = nil,
@@ -828,64 +913,4 @@ wned = 0,
                 dot.Position = UDim2.fromScale(self.Rng:NextNumber(), self.Rng:NextNumber())
                 dot.BackgroundTransparency = self.Rng:NextNumber(0.62, 0.9)
             end
-            if self.Lines then
-                self.Lines.Position = UDim2.new(0, 0, 0, -((os.clock() * 9) % 8))
-            end
-        end
-        if self.Flicker then self.Flicker.BackgroundTransparency = self.Rng:NextNumber(0.9, 0.985) end
-        -- tirón de tracking cada 6-14 s: una banda clara baja por la pantalla y todo se borronea un instante
-        local now = os.clock()
-        if not self.GlitchT and now >= self.NextGlitch then
-            self.GlitchT = now
-            self.NextGlitch = now + self.Rng:NextNumber(6, 14)
-        end
-        if self.GlitchT and self.Band then
-            local t = (now - self.GlitchT) / 0.45
-            if t >= 1 then
-                self.GlitchT = nil
-                self.Band.BackgroundTransparency = 1
-            else
-                self.Band.Position = UDim2.new(0, 0, -0.1 + t * 1.2, 0)
-                self.Band.BackgroundTransparency = 0.2 + t * 0.5
-            end
-        end
-    end
-
-    function ShaderFootage:SetEnabled(enabled)
-        enabled = enabled == true
-        if enabled == self.Enabled then return end
-        self.Enabled = enabled
-        local camera = workspace.CurrentCamera
-        if enabled then
-            if camera then self.SavedFov = camera.FieldOfView end
-            -- base propia (la del preset): así la auto-exposición no se "acumula" con otros ajustes
-            local preset = ShaderManager.Presets.Level0
-            self.BaseExposure = preset and preset.Lighting and preset.Lighting.ExposureCompensation or 0.25
-            self.LastLook, self.Blur, self.Acc, self.GlitchT = nil, self.BaseBlur, 0, nil
-            self.NextGlitch = os.clock() + 4
-            self.Gui = self:_buildGui()
-            self:_muteAll()
-            self:_startAmbient()
-            self.Connection = RunService.RenderStepped:Connect(function(delta)
-                local ok = pcall(self._step, self, delta)
-                if not ok then return end
-            end)
-            return
-        end
-        if self.Connection then self.Connection:Disconnect(); self.Connection = nil end
-        self:_unmuteAll()
-        self:_stopAmbient()
-        if self.Gui then pcall(function() self.Gui:Destroy() end) end
-        self.Gui, self.Lines, self.Flicker, self.Band, self.Grain = nil, nil, nil, nil, {}
-        if camera and self.SavedFov then pcall(function() camera.FieldOfView = self.SavedFov end) end
-        self.SavedFov = nil
-        -- la exposición no se toca acá: la pone el modo siguiente (o "Restaurar original")
-    end
-
-    local shaderQueuePersistence = function() end
-
-    local function shaderSetQuality(name)
-        if not ShaderQualityProfiles[name] then return false end
-        ShaderSceneQuality = name
-        if ShaderReflections.Enabled then ShaderReflections:Refresh() end
-        ShaderRain:_syn
+ 
