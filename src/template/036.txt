@@ -553,6 +553,7 @@
     local clearSongRows
     local createSongRow
     local resolveTrackCoverImage
+    local requestRowCover
     local createFavoritesTile
     local createMySongsTile
     local FavPage = {}
@@ -907,7 +908,8 @@
         end
 
         if rowData.Cover then
-            rowData.Cover.Image = resolveTrackCoverImage(track)
+            -- anti-lag (pedido de Nick): la portada de cada tarjeta se resuelve en segundo plano (ver requestRowCover)
+            rowData.Cover.Image = requestRowCover(track, rowData)
         end
 
         if rowData.Title then
@@ -1234,6 +1236,50 @@
     end
 
     local CoverAssetResolvedCache = {}
+
+    -- PORTADAS EN SEGUNDO PLANO (pedido de Nick: "Spotify da lag al abrir porque carga todo otra vez").
+    -- Antes, al armar el catálogo, cada tarjeta resolvía su portada en el momento: isfile + getcustomasset (y la
+    -- descarga si faltaba) para TODAS las canciones seguidas, congelando la carga. Ahora la tarjeta muestra la
+    -- portada que ya esté lista (o la de reserva) y las demás se resuelven de a 3 por frame en segundo plano.
+    local CoverPending, CoverQueue, CoverWorker = {}, {}, false
+    local function coverKey(track)
+        return (track.CoverCacheName and track.CoverCacheName ~= "") and track.CoverCacheName or track.CoverURL
+    end
+    requestRowCover = function(track, rowData)
+        if not (track and track.CoverURL and track.CoverURL ~= "") then return (track and track.Cover) or "" end
+        local key = coverKey(track)
+        local ready = CoverAssetResolvedCache[key]
+        if ready then return ready end
+        if not CoverPending[key] then
+            CoverPending[key] = {}
+            table.insert(CoverQueue, track)
+        end
+        table.insert(CoverPending[key], rowData)
+        if not CoverWorker then
+            CoverWorker = true
+            task.spawn(function()
+                local done = 0
+                while #CoverQueue > 0 do
+                    local t = table.remove(CoverQueue, 1)
+                    local k = coverKey(t)
+                    local image = nil
+                    local okCall, okCover, res = pcall(ensureCoverCached, t)
+                    if okCall and okCover and type(res) == "string" then
+                        CoverAssetResolvedCache[k] = res
+                        image = res
+                    end
+                    for _, rd in ipairs(CoverPending[k] or {}) do
+                        if image and rd.Cover and rd.Cover.Parent then rd.Cover.Image = image end
+                    end
+                    CoverPending[k] = nil
+                    done = done + 1
+                    if done % 3 == 0 then task.wait() end
+                end
+                CoverWorker = false
+            end)
+        end
+        return track.Cover or ""
+    end
 
     resolveTrackCoverImage = function(track)
         if not track then

@@ -1,4 +1,9 @@
-sconnect()
+nil
+        end
+
+        if SpotifyState.SoundEndedConnection then
+            pcall(function()
+                SpotifyState.SoundEndedConnection:Disconnect()
             end)
             SpotifyState.SoundEndedConnection = nil
         end
@@ -166,6 +171,50 @@ sconnect()
     end
 
     local CoverAssetResolvedCache = {}
+
+    -- PORTADAS EN SEGUNDO PLANO (pedido de Nick: "Spotify da lag al abrir porque carga todo otra vez").
+    -- Antes, al armar el catálogo, cada tarjeta resolvía su portada en el momento: isfile + getcustomasset (y la
+    -- descarga si faltaba) para TODAS las canciones seguidas, congelando la carga. Ahora la tarjeta muestra la
+    -- portada que ya esté lista (o la de reserva) y las demás se resuelven de a 3 por frame en segundo plano.
+    local CoverPending, CoverQueue, CoverWorker = {}, {}, false
+    local function coverKey(track)
+        return (track.CoverCacheName and track.CoverCacheName ~= "") and track.CoverCacheName or track.CoverURL
+    end
+    requestRowCover = function(track, rowData)
+        if not (track and track.CoverURL and track.CoverURL ~= "") then return (track and track.Cover) or "" end
+        local key = coverKey(track)
+        local ready = CoverAssetResolvedCache[key]
+        if ready then return ready end
+        if not CoverPending[key] then
+            CoverPending[key] = {}
+            table.insert(CoverQueue, track)
+        end
+        table.insert(CoverPending[key], rowData)
+        if not CoverWorker then
+            CoverWorker = true
+            task.spawn(function()
+                local done = 0
+                while #CoverQueue > 0 do
+                    local t = table.remove(CoverQueue, 1)
+                    local k = coverKey(t)
+                    local image = nil
+                    local okCall, okCover, res = pcall(ensureCoverCached, t)
+                    if okCall and okCover and type(res) == "string" then
+                        CoverAssetResolvedCache[k] = res
+                        image = res
+                    end
+                    for _, rd in ipairs(CoverPending[k] or {}) do
+                        if image and rd.Cover and rd.Cover.Parent then rd.Cover.Image = image end
+                    end
+                    CoverPending[k] = nil
+                    done = done + 1
+                    if done % 3 == 0 then task.wait() end
+                end
+                CoverWorker = false
+            end)
+        end
+        return track.Cover or ""
+    end
 
     resolveTrackCoverImage = function(track)
         if not track then
@@ -1025,44 +1074,4 @@ sconnect()
         N.openCatalog.MouseButton1Down:Connect(function()
             TweenService:Create(N.catScale, TweenInfo.new(0.08, Enum.EasingStyle.Quad), { Scale = 0.93 }):Play()
         end)
-        N.soltarCatalogo = function()
-            TweenService:Create(N.catScale, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
-        end
-        N.openCatalog.MouseButton1Up:Connect(N.soltarCatalogo)
-        N.openCatalog.MouseLeave:Connect(N.soltarCatalogo)
-        N.openCatalog.Activated:Connect(function() SpotifyPages:JumpTo(CatalogPage) end)
-
-        -- Título de la canción: mientras suena, una ola oscurece las letras UNA POR UNA (pasan a negro, sin
-        -- bordes) y vuelven. Se dibuja en una copia con RichText encima del título real,
-        -- así PlayerSongTitle.Text sigue siendo texto plano para el resto del reproductor.
-        N.titleFx = mk("TextLabel", {
-            Parent = PlayerSongTitle, Name = "YYTitleWave", Size = UDim2.fromScale(1, 1),
-            BackgroundTransparency = 1, Text = "", RichText = true, Font = PlayerSongTitle.Font,
-            TextSize = PlayerSongTitle.TextSize, TextColor3 = spotifyText,
-            TextXAlignment = PlayerSongTitle.TextXAlignment, TextTruncate = PlayerSongTitle.TextTruncate,
-            Visible = false, ZIndex = PlayerSongTitle.ZIndex + 1,
-        })
-        N.escapar = function(c)
-            if c == "<" then return "&lt;" elseif c == ">" then return "&gt;" elseif c == "&" then return "&amp;"
-            elseif c == "\"" then return "&quot;" elseif c == "'" then return "&apos;" end
-            return c
-        end
-        N.hex = function(c)
-            return string.format("#%02X%02X%02X", math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5))
-        end
-        N.NEGRO = Color3.fromRGB(12, 12, 14)
-        N.fxAcc, N.fxTime, N.fxOn = 0, 0, false
-        N.fxConn = RunService.Heartbeat:Connect(function(dt)
-            N.fxAcc = N.fxAcc + dt
-            N.fxTime = N.fxTime + dt
-            if N.fxAcc < 1 / 30 then return end
-            N.fxAcc = 0
-            if not N.openCatalog.Parent then
-                N.fxConn:Disconnect()
-                return
-            end
-            local t = N.fxTime
-            local playing = SpotifyState.IsPlaying == true and SpotifyState.CurrentTrack ~= nil
-            -- botón: las barras bailan solo si suena
-            for i, bar in ipairs(N.catBars) do
-                local h = playing and (3 + (math.sin(t * (7 
+        N.soltarCatalogo = fu
