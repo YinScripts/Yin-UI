@@ -1,22 +1,4 @@
-f hiddenUi then guiParent = hiddenUi end
-        end
-    end)
-
-    pcall(function()
-        local previous = guiParent:FindFirstChild("ZeroMobile")
-        if previous then previous:Destroy() end
-    end)
-
-    local ScreenGui = mk("ScreenGui", {
-        Name = "ZeroMobile",
-        ResetOnSpawn = false,
-        IgnoreGuiInset = true,
-        DisplayOrder = 2147483647,
-        ZIndexBehavior = Enum.ZIndexBehavior.Global,
-    }, guiParent)
-
-    pcall(function() ScreenGui.AutoLocalize = false end)
-    pcall(function() ScreenGui.ScreenInsets = Enum.ScreenInsets.None end)
+ts.None end)
     pcall(function() ScreenGui.ClipToDeviceSafeArea = false end)
     pcall(function() ScreenGui.SafeAreaCompatibility = Enum.SafeAreaCompatibility.FullscreenExtension end)
     pcall(function()
@@ -642,117 +624,7 @@ f hiddenUi then guiParent = hiddenUi end
 
     buildAnimatedBorder(Main, Theme.Border, UDim.new(0, 10))
 
-    -- Marcos en las esquinas (pedido de Nick): una L en cada esquina, centrada SOBRE el borde de la ventana
-    -- (ni adentro ni afuera), con aura, línea interior y rombo en el vértice exacto de la esquina.
-    -- Main recorta lo que sale de él (ClipsDescendants), así que los marcos van en una capa hermana que copia
-    -- su posición, tamaño, escala y visibilidad. Todo lleva ThemeRole: SetTheme los repinta solos.
-    -- Se apagan desde Ajustes > Interfaz > Marcos (SavedConfig.CornerFrames). Función aparte: no suma locales.
-    ;(function(M, MS)
-        local holder = mk("Frame", {
-            Name = "YinMarcos",
-            AnchorPoint = M.AnchorPoint,
-            Position = M.Position,
-            Size = M.Size,
-            BackgroundTransparency = 1,
-            Active = false,
-            ZIndex = (M.ZIndex or 5) + 55,
-        }, M.Parent)
-        local hScale = mk("UIScale", { Scale = MS and MS.Scale or 1 }, holder)
-        local function sync()
-            holder.AnchorPoint = M.AnchorPoint
-            holder.Position = M.Position
-            holder.Size = M.Size
-            holder.Visible = M.Visible and SavedConfig.CornerFrames ~= false
-            if MS then hScale.Scale = MS.Scale end
-        end
-        for _, prop in ipairs({ "Position", "Size", "Visible", "AnchorPoint" }) do
-            M:GetPropertyChangedSignal(prop):Connect(sync)
-        end
-        if MS then MS:GetPropertyChangedSignal("Scale"):Connect(sync) end
-        M.AncestryChanged:Connect(function()
-            if not M.Parent then holder:Destroy() end
-        end)
-        -- Ajustes cambia SavedConfig.CornerFrames y llama a esto para refrescar
-        holder:GetAttributeChangedSignal("Refresh"):Connect(sync)
-
-        local LARGO, GROSOR = 40, 3
-        local auras = {}
-        for _, e in ipairs({ {0, 0}, {1, 0}, {0, 1}, {1, 1} }) do
-            local ax, ay = e[1], e[2]
-            local sx, sy = (ax == 0) and 1 or -1, (ay == 0) and 1 or -1
-            -- caja con su esquina exactamente en la esquina de la ventana
-            local box = mk("Frame", {
-                AnchorPoint = Vector2.new(ax, ay),
-                Position = UDim2.new(ax, 0, ay, 0),
-                Size = UDim2.fromOffset(LARGO, LARGO),
-                BackgroundTransparency = 1,
-                ZIndex = holder.ZIndex,
-            }, holder)
-            -- barra centrada sobre la línea del borde (corrimiento negativo = mitad afuera)
-            local function barra(horiz, grosor, largo, corrimiento, role, transp, z)
-                local b = mk("Frame", {
-                    AnchorPoint = Vector2.new(ax, ay),
-                    Position = horiz and UDim2.new(ax, 0, ay, corrimiento * sy) or UDim2.new(ax, corrimiento * sx, ay, 0),
-                    Size = horiz and UDim2.fromOffset(largo, grosor) or UDim2.fromOffset(grosor, largo),
-                    BackgroundColor3 = Theme[role] or Theme.Accent,
-                    BackgroundTransparency = transp,
-                    BorderSizePixel = 0,
-                    ZIndex = holder.ZIndex + z,
-                }, box)
-                b:SetAttribute("ThemeRole", role)
-                corner(b, 999)
-                mk("UIGradient", {
-                    Rotation = horiz and ((ax == 0) and 0 or 180) or ((ay == 0) and 90 or 270),
-                    Transparency = NumberSequence.new({
-                        NumberSequenceKeypoint.new(0, 0),
-                        NumberSequenceKeypoint.new(0.55, 0.1),
-                        NumberSequenceKeypoint.new(1, 1),
-                    }),
-                }, b)
-                return b
-            end
-            -- aura suave, centrada en el borde
-            auras[#auras + 1] = barra(true, 10, LARGO, -5, "Accent", 0.78, 0)
-            auras[#auras + 1] = barra(false, 10, LARGO, -5, "Accent", 0.78, 0)
-            -- L principal, centrada en el borde
-            barra(true, GROSOR, LARGO, -math.floor(GROSOR / 2), "Accent", 0, 2)
-            barra(false, GROSOR, LARGO, -math.floor(GROSOR / 2), "Accent", 0, 2)
-            -- línea interior fina (doble trazo), un poco hacia adentro
-            barra(true, 1, math.floor(LARGO * 0.55), 5, "Text", 0.4, 1)
-            barra(false, 1, math.floor(LARGO * 0.55), 5, "Text", 0.4, 1)
-            -- rombo justo en el vértice de la esquina
-            local rombo = mk("Frame", {
-                AnchorPoint = Vector2.new(0.5, 0.5),
-                Position = UDim2.new(ax, 0, ay, 0),
-                Size = UDim2.fromOffset(9, 9),
-                Rotation = 45,
-                BackgroundColor3 = Theme.Text,
-                BorderSizePixel = 0,
-                ZIndex = holder.ZIndex + 3,
-            }, box)
-            rombo:SetAttribute("ThemeRole", "Text")
-            local rStroke = mk("UIStroke", { Color = Theme.Accent, Thickness = 1.5 }, rombo)
-            rStroke:SetAttribute("ThemeRole", "Accent")
-        end
-        sync()
-        -- latido suave del aura (se queda quieto con "Título, banner y vistas previas quietos").
-        -- Como la capa no está dentro de Main, SetTheme no la recorre: cada medio segundo toma los colores del tema.
-        task.spawn(function()
-            local t, n = 0, 0
-            while holder.Parent do
-                n = n + 1
-                if n % 10 == 0 then
-                    for _, obj in ipairs(holder:GetDescendants()) do pcall(swapThemeColor, obj, Theme) end
-                end
-                if holder.Visible and not (PerfOpt.Flags and PerfOpt.Flags.NoDecorAnim) then
-                    t = t + 0.05
-                    local a = 0.72 + 0.12 * math.sin(t * 2.2)
-                    for _, b in ipairs(auras) do b.BackgroundTransparency = a end
-                end
-                task.wait(0.05)
-            end
-        end)
-    end)(Main, MainScale)
+    -- (los marcos de las esquinas se quitaron a pedido de Nick, 01/12)
 
     local BackgroundArt
     local TopBarArt
@@ -1058,4 +930,151 @@ f hiddenUi then guiParent = hiddenUi end
                 AnchorPoint = Vector2.new(0.5, 0.5),
                 Position = UDim2.fromOffset(pos.X, pos.Y),
                 Size = UDim2.fromOffset(84, 38),
-                BackgroundCo
+                BackgroundColor3 = Theme.Background,
+                BackgroundTransparency = 0.05,
+                Text = "",
+                AutoButtonColor = false,
+                ZIndex = 1202,
+            }, layer)
+            corner(chip, 999)
+            local st = mk("UIStroke", { Color = Theme.Accent, Thickness = 1.5, Transparency = 0.6, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, chip)
+            local dot = mk("Frame", {
+                AnchorPoint = Vector2.new(0, 0.5),
+                Position = UDim2.new(0, 9, 0.5, 0),
+                Size = UDim2.fromOffset(8, 8),
+                BackgroundColor3 = Theme.Accent,
+                ZIndex = 1203,
+            }, chip)
+            corner(dot, 999)
+            local lbl = mk("TextLabel", {
+                Size = UDim2.new(1, -26, 1, -4),
+                Position = UDim2.fromOffset(21, 2),
+                BackgroundTransparency = 1,
+                Text = "",
+                TextColor3 = Theme.Text,
+                TextWrapped = true,
+                Font = Enum.Font.GothamBold,
+                TextSize = 10,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                ZIndex = 1203,
+            }, chip)
+            pcall(function() lbl.Text = tostring(f.Name()) end)
+            local function paint()
+                chip.BackgroundColor3 = on and Theme.Accent or Theme.Background
+                lbl.TextColor3 = on and Color3.new(0, 0, 0) or Theme.Text
+                dot.BackgroundColor3 = on and Color3.new(0, 0, 0) or Theme.Accent
+                dot.BackgroundTransparency = on and 0.2 or 0.5
+                st.Transparency = on and 0.1 or 0.6
+            end
+            paint()
+            chip.MouseButton1Click:Connect(function()
+                pcall(f.Flip)
+                pcall(function() on = f.Get() == true end)
+                paint()
+            end)
+            pop(chip, 0.03 * i)
+        end
+    end
+    -- mantener 0,6 s sin arrastrar = menú rápido (el clic de ese toque no abre/cierra la ventana)
+    ToggleButton.InputBegan:Connect(function(input)
+        if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
+        -- revisión: en el ícono tipo cápsula, la parte derecha es otro botón (no abre el menú rápido)
+        if ToggleButton:GetAttribute("IsCapsule") and input.Position.X - ToggleButton.AbsolutePosition.X >= 42 then return end
+        QuickMenu.Token = QuickMenu.Token + 1
+        QuickMenu.Fired = false
+        local token, from = QuickMenu.Token, input.Position
+        local moved = false
+        local conn
+        conn = UserInputService.InputChanged:Connect(function(i2)
+            if (i2.UserInputType == Enum.UserInputType.MouseMovement or i2.UserInputType == Enum.UserInputType.Touch)
+                and (Vector2.new(i2.Position.X, i2.Position.Y) - Vector2.new(from.X, from.Y)).Magnitude > 8 then
+                moved = true
+            end
+        end)
+        task.delay(0.6, function()
+            if conn then conn:Disconnect() end
+            if QuickMenu.Token == token and not moved then
+                QuickMenu.Fired = true
+                playSound(Sounds.Click, 0.5)
+                pcall(QuickMenu.Show)
+            end
+        end)
+    end)
+    ToggleButton.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            QuickMenu.Token = QuickMenu.Token + 1 -- soltaste antes de 0,6 s: no abre
+        end
+    end)
+
+    local TopBar = mk("Frame", {
+        Size = UDim2.new(1, 0, 0, 56),
+        BackgroundColor3 = Theme.Background,
+        ZIndex = 6,
+    }, Main)
+    TopBar:SetAttribute("ThemeRole", "Background")
+    corner(TopBar, 10)
+    TopBarArt = mk("ImageLabel", {
+        Name = "TopBarArt",
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.new(0.5, 0, 0.5, 0),
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundTransparency = 1,
+        Image = ThemeTitleBarImages[startTheme] or "",
+        ImageTransparency = 0.12,
+        ScaleType = Enum.ScaleType.Crop,
+        ZIndex = 6,
+        ClipsDescendants = true,
+    }, TopBar)
+    corner(TopBarArt, 10)
+    local TitleDivider = mk("Frame", {Size = UDim2.new(1, 0, 0, 1), Position = UDim2.new(0, 0, 1, -1), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 7}, TopBar)
+    TitleDivider.Visible = true
+    TitleDivider:SetAttribute("ThemeRole", "Stroke")
+
+    local divStroke = Instance.new("UIStroke")
+    divStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    divStroke.Thickness = 1
+    divStroke.Transparency = 0.4
+    divStroke.Color = Theme.Accent
+    divStroke.LineJoinMode = Enum.LineJoinMode.Round
+    divStroke.Parent = TitleDivider
+
+    local divGrad = Instance.new("UIGradient")
+    divGrad.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromHSV(Color3.toHSV(Theme.Accent))),
+        ColorSequenceKeypoint.new(0.5, Color3.new(1,1,1)),
+        ColorSequenceKeypoint.new(1, Color3.fromHSV(Color3.toHSV(Theme.Accent))),
+    })
+    divGrad.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0.7),
+        NumberSequenceKeypoint.new(0.5, 0),
+        NumberSequenceKeypoint.new(1, 0.7),
+    })
+    divGrad.Offset = Vector2.new(-1.5, 0)
+    divGrad.Parent = divStroke
+
+    TweenService:Create(
+        divGrad,
+        TweenInfo.new(2.0, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1, false),
+        { Offset = Vector2.new(1.5, 0) }
+    ):Play()
+
+    local TitleLabel = mk("TextLabel", {
+        Size = UDim2.new(0.5, -150, 0, 26),
+        Position = UDim2.new(0, 16, 0, 5),
+        BackgroundTransparency = 1,
+        Text = title_text or "ZERO UI",
+        TextColor3 = Theme.Text,
+        Font = Enum.Font.GothamBlack,
+        TextSize = 20,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        ZIndex = 7
+    }, TopBar)
+    TitleLabel:SetAttribute("ThemeTextRole", "Text")
+    TitleLabel:SetAttribute("NavidadTextStroke", true)
+
+    local DaraHubLabel = mk("TextLabel", {
+        Name = "DaraHubLabel",
+        AnchorPoint = Vector2.new(0, 0),
+        Size = UDim2.new(0, 0, 1, 0),
+        AutomaticSize = Enum.Au

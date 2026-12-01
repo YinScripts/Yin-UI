@@ -1,175 +1,4 @@
-new(pct, 0, 0, -8)
-        local total = 0
-        if SpotifyState.CurrentSound and SpotifyState.CurrentSound.TimeLength > 0 then
-            total = SpotifyState.CurrentSound.TimeLength
-        elseif SpotifyState.CurrentTrack then
-            total = durationToSeconds(SpotifyState.CurrentTrack.Duration)
-        end
-        local seekSec = math.floor(pct * math.max(total, 1))
-        SeekTooltipLabel.Text = secondsToClock(seekSec)
-    end
-
-    SeekHitbox.InputBegan:Connect(function(input)
-        if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
-        isSeeking = true
-        seekInput = input
-        SeekThumb.Visible = true
-        SeekTooltip.Visible = true
-        local pct = getSeekPercent(input.Position.X)
-        applySeekVisuals(pct)
-    end)
-
-    UserInputService.InputChanged:Connect(function(input)
-        if not isSeeking then return end
-        if input.UserInputType ~= Enum.UserInputType.MouseMovement and input.UserInputType ~= Enum.UserInputType.Touch then return end
-        local pct = getSeekPercent(input.Position.X)
-        applySeekVisuals(pct)
-        ProgressFill.Size = UDim2.new(pct, 0, 1, 0)
-    end)
-
-    UserInputService.InputEnded:Connect(function(input)
-        if not isSeeking then return end
-        if input ~= seekInput then return end
-        isSeeking = false
-        seekInput = nil
-        SeekThumb.Visible = false
-        SeekTooltip.Visible = false
-        local pct = getSeekPercent(input.Position.X)
-        if SpotifyState.CurrentSound then
-            pcall(function()
-                local total = SpotifyState.CurrentSound.TimeLength
-                if total > 0 then
-                    local newPos = pct * total
-                    SpotifyState.CurrentSound.TimePosition = newPos
-                    SpotifyState.CurrentPausedPosition = newPos
-                    if SpotifyState.IsPlaying then
-                        SpotifyState.CurrentSound:Play()
-                    end
-                end
-            end)
-        end
-    end)
-
-    local ProgressTimeLeft = mk("TextLabel", {
-        Parent = NowPlayingCard,
-        Size = UDim2.new(0, 72, 0, 16),
-        Position = UDim2.new(0, 14, 0, 319),
-        BackgroundTransparency = 1,
-        Text = "0:00",
-        Font = Enum.Font.GothamMedium,
-        TextSize = 12,
-        TextColor3 = spotifyDim,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        TextTruncate = Enum.TextTruncate.AtEnd,
-        ZIndex = 20,
-    })
-
-    local ProgressTimeRight = mk("TextLabel", {
-        Parent = NowPlayingCard,
-        Size = UDim2.new(0, 72, 0, 16),
-        Position = UDim2.new(1, -86, 0, 319),
-        BackgroundTransparency = 1,
-        Text = "0:00",
-        Font = Enum.Font.GothamMedium,
-        TextSize = 12,
-        TextColor3 = spotifyDim,
-        TextXAlignment = Enum.TextXAlignment.Right,
-        TextTruncate = Enum.TextTruncate.AtEnd,
-        ZIndex = 12,
-    })
-
-    local Controls = mk("Frame", {
-        Parent = NowPlayingCard,
-        Size = UDim2.new(1, -28, 0, 48),
-        Position = UDim2.new(0, 14, 0, 351),
-        BackgroundColor3 = Color3.fromRGB(14, 14, 16),
-        BackgroundTransparency = 0.48,
-        BorderSizePixel = 0,
-        ZIndex = 12,
-    })
-    corner(Controls, 16)
-    stroke(Controls, Color3.fromRGB(105, 105, 110), 1, 0.75)
-    spotifyGlass(Controls, 12)
-
-    local function createIconButton(parent, size, imageId, imageColor, bgColor, rounded)
-        local btn = mk("ImageButton", {
-            Parent = parent,
-            Size = UDim2.new(0, size, 0, size),
-            BackgroundColor3 = bgColor or Color3.fromRGB(0, 0, 0),
-            BackgroundTransparency = bgColor and 0 or 1,
-            Image = asset(imageId),
-            ImageColor3 = imageColor or Color3.new(1, 1, 1),
-            AutoButtonColor = false,
-            ZIndex = 13,
-        })
-        if rounded then
-            corner(btn, rounded)
-        end
-        return btn
-    end
-
-    local RepeatBtn = createIconButton(Controls, 22, 85927537182704, spotifyText)
-    RepeatBtn.AnchorPoint = Vector2.new(0.5, 0.5)
-    RepeatBtn.Position = UDim2.new(0.06, 0, 0.5, 0)
-
-    local LikeBtn = createIconButton(Controls, 24, 116559368303288, spotifyText)
-    LikeBtn.AnchorPoint = Vector2.new(0.5, 0.5)
-    LikeBtn.Position = UDim2.new(0.22, 0, 0.5, 0)
-
-    local PlayPauseBtnOuter = mk("Frame", {
-        Parent = Controls,
-        Size = UDim2.new(0, 44, 0, 44),
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.new(0.50, 0, 0.5, 0),
-        BackgroundColor3 = spotifyGreen,
-        BorderSizePixel = 0,
-        ZIndex = 13,
-    })
-    corner(PlayPauseBtnOuter, 999)
-
-    local PlayPauseBtn = mk("ImageButton", {
-        Parent = PlayPauseBtnOuter,
-        Size = UDim2.new(0, 22, 0, 22),
-        Position = UDim2.new(0.5, -11, 0.5, -11),
-        BackgroundTransparency = 1,
-        Image = asset(135609604299893),
-        ImageColor3 = Color3.fromRGB(0, 0, 0),
-        ScaleType = Enum.ScaleType.Fit,
-        AutoButtonColor = false,
-        ZIndex = 14,
-    })
-    PlayPauseBtn.AnchorPoint = Vector2.new(0, 0)
-
-    local PrevBtn = createIconButton(Controls, 24, 124844823753990, spotifyText)
-    PrevBtn.Name = "PreviousTrack"
-    PrevBtn.AnchorPoint = Vector2.new(0.5, 0.5)
-    PrevBtn.Position = UDim2.new(0.37, 0, 0.5, 0)
-    PrevBtn.Rotation = 180
-    PrevBtn:SetAttribute("Tooltip", GetText("Canción anterior", "Previous song"))
-
-    local NextBtn = createIconButton(Controls, 24, 124844823753990, spotifyText)
-    NextBtn.AnchorPoint = Vector2.new(0.5, 0.5)
-    NextBtn.Position = UDim2.new(0.63, 0, 0.5, 0)
-
-    local MoreBtn = createIconButton(Controls, 22, 117978708573781, spotifyText)
-    MoreBtn.AnchorPoint = Vector2.new(0.5, 0.5)
-    MoreBtn.Position = UDim2.new(0.94, 0, 0.5, 0)
-
-    local SongsCard = mk("Frame", {
-        Parent = CatalogPage,
-        Size = UDim2.new(1, 0, 1, 0),
-        BackgroundColor3 = Color3.fromRGB(0, 0, 0),
-        BackgroundTransparency = 1,
-        BorderSizePixel = 0,
-        ZIndex = 11,
-    })
-    corner(SongsCard, 0)
-
-    mk("UIPadding", {
-        Parent = SongsCard,
-        PaddingTop = UDim.new(0, 10),
-        PaddingLeft = UDim.new(0, 12),
-        PaddingRight = UDim.new(0, 12),
+Dim.new(0, 12),
         PaddingBottom = UDim.new(0, 10),
     })
 
@@ -1115,4 +944,169 @@ new(pct, 0, 0, -8)
                     countLabel:SetAttribute("TextSpanish", count .. " canciones propias")
                     countLabel:SetAttribute("TextEnglish", count .. " personal songs")
                 end
-         
+            end
+        end
+
+        for _, index in ipairs(order) do
+            local track = SpotifyState.Catalog[index]
+            if track and not SpotifyState.HiddenRows[index] then
+                local rowData = SpotifyState.RowButtons[index]
+                if rowData and rowData.Row and rowData.Row.Parent then
+                    rowData.Row.LayoutOrder = displayOrder
+                    if not rowData.Row.Visible then rowData.Row.Visible = true end
+                else
+                    pcall(createSongRow, track, index, displayOrder)
+                end
+                displayOrder = displayOrder + 1
+            end
+        end
+        updateSongListCanvas()
+        updateSpotifyCanvas()
+        task.defer(function()
+            pcall(updateSongListCanvas)
+            pcall(updateSpotifyCanvas)
+        end)
+    end
+
+    local function updatePlayerFromTrack(track, index, statusText)
+        if not track then
+            return
+        end
+
+        local seed = tostring(track.Id or track.Name or index or "spotify")
+        local hash = 0
+        for i = 1, #seed do
+            hash = (hash * 31 + string.byte(seed, i)) % 360
+        end
+        local fallbackColor = Color3.fromHSV(hash / 360, 0.52, 0.28)
+        local resolvedCover = resolveTrackCoverImage(track)
+        local hasCover = trim(resolvedCover or "") ~= ""
+
+        NowPlayingBackdrop.Image = hasCover and resolvedCover or ""
+        NowPlayingBackdrop.ImageTransparency = hasCover and 0.55 or 1
+        NowPlayingBackdrop.BackgroundColor3 = hasCover and Color3.fromRGB(8, 8, 10) or fallbackColor
+        NowPlayingBackdrop.BackgroundTransparency = hasCover and 0.12 or 0.06
+        NowPlayingShade.BackgroundTransparency = hasCover and 0.52 or 0.30
+        AlbumArt.Image = hasCover and resolvedCover or ""
+        AlbumArt.BackgroundColor3 = hasCover and Color3.fromRGB(0, 0, 0) or fallbackColor
+        AlbumFallback.Visible = not hasCover
+        if Window._SpotifyAmbient then Window._SpotifyAmbient.SetCover(resolvedCover) end
+
+        PlayerSongTitle.Text = track.Name
+        PlayerSongArtist.Text = track.Artist
+        PlayerMeta.Text = statusText or (SpotifyState.IsPlaying and "Reproducción activa" or "Reproducción lista")
+        ProgressTimeRight.Text = track.Duration
+
+        if index and SpotifyState.Catalog[index] then
+            SpotifyState.SelectedIndex = index
+        end
+
+        refreshAllRows()
+        refreshSpotifyFloatingPlayer()
+        if SpotifyState.RefreshMiniPlayer then SpotifyState.RefreshMiniPlayer() end
+    end
+
+    local function destroyCurrentSound()
+        if SpotifyState.SoundProgressConnection then
+            pcall(function()
+                SpotifyState.SoundProgressConnection:Disconnect()
+            end)
+            SpotifyState.SoundProgressConnection = nil
+        end
+
+        if SpotifyState.SoundEndedConnection then
+            pcall(function()
+                SpotifyState.SoundEndedConnection:Disconnect()
+            end)
+            SpotifyState.SoundEndedConnection = nil
+        end
+
+        if SpotifyState.CurrentSound then
+            pcall(function()
+                SpotifyState.CurrentSound:Stop()
+            end)
+            safeDestroy(SpotifyState.CurrentSound)
+            SpotifyState.CurrentSound = nil
+        end
+    end
+
+    local function syncPlaybackUI()
+        if SpotifyState.CurrentSound then
+            PlayPauseBtn.Image = SpotifyState.IsPlaying and asset(74873705394436) or asset(135609604299893)
+        else
+            PlayPauseBtn.Image = asset(135609604299893)
+        end
+
+        RepeatBtn.ImageColor3 = SpotifyState.IsRepeat and spotifyGreen or spotifyText
+        LikeBtn.ImageColor3 = isLiked(SpotifyState.SelectedIndex) and spotifyGreen or spotifyText
+
+        if isLiked(SpotifyState.SelectedIndex) then
+            LikeBtn.Image = asset(116559368303288)
+        else
+            LikeBtn.Image = asset(116559368303288)
+        end
+        refreshSpotifyFloatingPlayer()
+        if SpotifyState.RefreshMiniPlayer then SpotifyState.RefreshMiniPlayer() end
+        if SpotifyState.RefreshBoombox then SpotifyState.RefreshBoombox() end
+        if SpotifyState.OnPlaybackChanged then
+            pcall(SpotifyState.OnPlaybackChanged)
+        end
+    end
+
+    local function updateProgress(track, sound)
+        local total = track and durationToSeconds(track.Duration) or 0
+        if sound and sound.TimeLength and sound.TimeLength > 0 then
+            total = math.max(total, math.floor(sound.TimeLength))
+        end
+        total = math.max(total, 1)
+
+        local current = 0
+        if sound and sound.TimePosition then
+            current = math.floor(sound.TimePosition)
+        end
+
+        ProgressTimeLeft.Text = secondsToClock(current)
+        ProgressTimeRight.Text = (track and track.IsUserSong and sound and sound.TimeLength > 0)
+            and secondsToClock(sound.TimeLength)
+            or (track and track.Duration or secondsToClock(total))
+        ProgressFill.Size = UDim2.new(clamp(current / total, 0, 1), 0, 1, 0)
+        refreshSpotifyFloatingPlayer()
+        if SpotifyState.RefreshMiniPlayer then SpotifyState.RefreshMiniPlayer(current / total) end
+        if SpotifyState.RefreshBoombox then SpotifyState.RefreshBoombox() end
+    end
+
+    local function ensureTrackCached(track)
+        local cacheName = track.CacheName
+        local audioExists = false
+        local audioPath = cacheName
+
+        if isfile then
+            local okFile, resultFile = pcall(function()
+                return isfile(audioPath)
+            end)
+            audioExists = okFile and resultFile == true
+        end
+
+        if not audioExists then
+            if not writefile then
+                return false, "writefile_unavailable"
+            end
+
+            local okDownload, data = pcall(function()
+                return game:HttpGet(track.AudioURL, true)
+            end)
+
+            if not okDownload or type(data) ~= "string" or #data < 10 then
+                return false, "download_failed"
+            end
+
+            local okWrite = pcall(function()
+                writefile(audioPath, data)
+            end)
+
+            if not okWrite then
+                return false, "cache_write_failed"
+            end
+        end
+
+        lo

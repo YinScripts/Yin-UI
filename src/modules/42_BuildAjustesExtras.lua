@@ -121,14 +121,6 @@ local function BuildAjustesExtras(Window, AutoTabAjustes, getSlidersHidden, setS
     end)
     seccion("flotantes")
 
-    RowKit.SettingsHeader(page, 131461432895733, "Marcos", "Frames", "Marcos en las esquinas de la ventana (toman el color del tema)", "Corner frames on the window (they use the theme colors)")
-    AutoTabAjustes:CreateToggle("Marcos en las esquinas", "Corner frames", SavedConfig.CornerFrames ~= false, function(state)
-        SavedConfig.CornerFrames = state
-        SaveConfig()
-        local marcos = Window.ScreenGui:FindFirstChild("YinMarcos")
-        if marcos then marcos:SetAttribute("Refresh", (marcos:GetAttribute("Refresh") or 0) + 1) end
-    end)
-
     RowKit.SettingsHeader(page, 131461432895733, "Estilo de pestañas", "Tab Style",
         "Por defecto usa la pestaña original. El carrusel es opcional.",
         "The original tab layout is the default. The carousel is optional.")

@@ -1,122 +1,4 @@
-k("ImageLabel", {
-        Name = "BackgroundArt",
-        Parent = ContentArea,
-        AnchorPoint = Vector2.new(0, 0.5),
-        Position = UDim2.new(0, 0, 0.5, 0),
-        Size = UDim2.new(1, 15, 1, 30),
-        BackgroundTransparency = 1,
-        Image = ThemeBackgroundImages[startTheme] or "",
-        ImageTransparency = 0.1,
-        ScaleType = Enum.ScaleType.Crop,
-        ZIndex = 5
-    })
-    corner(BackgroundArt, 8)
-    Window.BackgroundArt = BackgroundArt
-
-    -- Fondo completo, EXCLUSIVO del tema Navidad (ver setActiveTheme): la imagen cubre toda la ventana, también
-    -- la barra superior y las pestañas. Con cualquier otro tema queda como siempre (fondo solo en el área de contenido).
-    -- Iconos EXCLUSIVOS del tema Navidad: icono original -> icono navideño. Con cualquier otro tema vuelve el original.
-    Window._NavidadIconMap = {
-        ["rbxassetid://99086270459218"]  = "rbxassetid://71325091134162",  -- disco de la boombox
-        ["rbxassetid://90955646581059"]  = "rbxassetid://85040129377925",  -- Players
-        ["rbxassetid://80031485123484"]  = "rbxassetid://131034550856605", -- Ping
-        ["rbxassetid://126144525731859"] = "rbxassetid://138261713959809", -- Server ID
-        ["rbxassetid://128054256171328"] = "rbxassetid://116894523843499", -- Time
-        ["rbxassetid://84609306530754"]  = "rbxassetid://134133702100421", -- Region
-        ["rbxassetid://88363727246005"]  = "rbxassetid://111652786637018", -- Status
-    }
-    Window._NavidadIcons = {}
-    function Window._ApplyNavidadIcon(img)
-        local base = img:GetAttribute("NavidadIconBase")
-        if base == nil then
-            base = img.Image
-            img:SetAttribute("NavidadIconBase", base)
-        end
-        local nav = Theme.ThemeName == "Navidad" and Window._NavidadIconMap[base] or nil
-        img.Image = nav or base
-        if Theme.ThemeName ~= "Navidad" then YinIcons.apply(img, YinIcons.stats[base]) end
-        return nav ~= nil
-    end
-
-    -- Nieve (solo con el tema Navidad): pocos copos cayendo dentro de la ventana. No reciben toques.
-    local Snow = { Layer = nil, Conn = nil, Flakes = {}, Enabled = true }
-    -- preferencia del usuario (Ajustes > Nieve), en su propio archivo para no tocar el formato de la config
-    pcall(function()
-        if isfile and isfile("Yin_Yang_Snow.txt") and readfile("Yin_Yang_Snow.txt") == "off" then Snow.Enabled = false end
-    end)
-    function Window.GetSnowEnabled() return Snow.Enabled end
-    function Window.SetSnowEnabled(on)
-        Snow.Enabled = on == true
-        pcall(function() if writefile then writefile("Yin_Yang_Snow.txt", Snow.Enabled and "on" or "off") end end)
-        Window._SetSnow(Theme.FullBackground == true)
-    end
-    function Window._SetSnow(on)
-        on = on and Snow.Enabled
-        if on and not Snow.Layer then
-            local layer = mk("Frame", {
-                Name = "YYSnow", Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, ZIndex = 60,
-            }, Main)
-            pcall(function() layer.Interactable = false end)
-            for i = 1, 16 do
-                local size = math.random(3, 6)
-                local x, y = math.random(), math.random()
-                local f = mk("Frame", {
-                    Size = UDim2.new(0, size, 0, size), Position = UDim2.new(x, 0, y, 0),
-                    BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.2 + math.random() * 0.4,
-                    BorderSizePixel = 0, ZIndex = 60,
-                }, layer)
-                pcall(function() f.Interactable = false end)
-                corner(f, 6)
-                Snow.Flakes[i] = { f = f, x = x, y = y, v = 0.035 + math.random() * 0.045,
-                    t = math.random() * 6.28, amp = 0.008 + math.random() * 0.012 }
-            end
-            Snow.Layer = layer
-            Snow.Conn = RunService.Heartbeat:Connect(function(dt)
-                if not layer.Parent or not Main.Visible then return end
-                for _, k in ipairs(Snow.Flakes) do
-                    k.y = k.y + k.v * dt
-                    k.t = k.t + dt * 1.2
-                    if k.y > 1.04 then k.y = -0.04; k.x = math.random() end
-                    k.f.Position = UDim2.new(k.x + math.sin(k.t) * k.amp, 0, k.y, 0)
-                end
-            end)
-        elseif not on and Snow.Layer then
-            if Snow.Conn then Snow.Conn:Disconnect() end
-            pcall(function() Snow.Layer:Destroy() end)
-            Snow.Layer, Snow.Conn, Snow.Flakes = nil, nil, {}
-        end
-    end
-    -- ANIMACIÓN AL CAMBIAR DE PESTAÑA (pedido de Nick): una pastilla del color de la pestaña activa se desliza
-    -- desde la pestaña anterior hasta la nueva, y el contenido entra subiendo un poco con un fundido corto.
-    -- Se puede apagar en Ajustes (archivo Yin_Yang_TabAnim.txt) y no corre con el modo rendimiento (NoDecorAnim).
-    local TabAnim = { Enabled = true, Ghost = nil, Veil = nil }
-    pcall(function()
-        if isfile and isfile("Yin_Yang_TabAnim.txt") and readfile("Yin_Yang_TabAnim.txt") == "off" then TabAnim.Enabled = false end
-    end)
-    function Window.GetTabAnimEnabled() return TabAnim.Enabled end
-    function Window.SetTabAnimEnabled(on)
-        TabAnim.Enabled = on == true
-        pcall(function() if writefile then writefile("Yin_Yang_TabAnim.txt", TabAnim.Enabled and "on" or "off") end end)
-    end
-    -- INDICADOR DE PESTAÑA ACTIVA (pedido de Nick: "mejorá el color que marca en qué pestaña estamos").
-    -- Sobre el fondo de la pestaña activa: degradé que se apaga hacia la derecha, barrita vertical del color de
-    -- acento a la izquierda con brillo, y borde fino de acento. Todo con colores del tema (se repinta al cambiar).
-    function Window._DecorateActiveTab(activeTab)
-        for _, t in pairs(Window.Tabs or {}) do
-            local b = t.Button
-            if b then
-                for _, n in ipairs({ "YYActiveGrad", "YYActiveBar", "YYActiveStroke" }) do
-                    local o = b:FindFirstChild(n)
-                    if o then o:Destroy() end
-                end
-            end
-        end
-        local b = activeTab and activeTab.Button
-        if not b then return end
-        mk("UIGradient", {
-            Name = "YYActiveGrad",
-            Rotation = 0,
-            Transparency = NumberSequence.new({
+           Transparency = NumberSequence.new({
                 NumberSequenceKeypoint.new(0, 0),
                 NumberSequenceKeypoint.new(0.7, 0.25),
                 NumberSequenceKeypoint.new(1, 0.6),
@@ -1055,4 +937,137 @@ k("ImageLabel", {
             TextSize = 15,
             TextXAlignment = Enum.TextXAlignment.Left,
             TextTruncate = Enum.TextTruncate.None,
-  
+            ClipsDescendants = false,
+            Rotation = -3,
+            ZIndex = 8
+        }, TabList)
+        TabButton:SetAttribute("ThemeRole", "Background")
+        TabButton.BackgroundTransparency = Theme.TransparentTabs and 1 or 0
+        corner(TabButton, 6)
+
+        local textStart = 38
+        local TabIconLabel = nil
+        local SpotifyMark = nil
+        if iconAsset then
+            local iconSize = math.clamp(tonumber((Theme.IconSizes or {}).Tab) or 24, 12, 32)
+            local iconPos = 7
+            TabIconLabel = mk("ImageLabel", {
+                Parent = TabButton,
+                Size = UDim2.new(0, iconSize, 0, iconSize),
+                Position = UDim2.new(0, iconPos, 0.5, -(iconSize / 2)),
+                BackgroundTransparency = 1,
+                Image = iconAsset,
+                ImageColor3 = Theme.TabIcon or Color3.fromRGB(255, 255, 255),
+                ScaleType = Enum.ScaleType.Fit,
+                ZIndex = 9
+            })
+            YinIcons.applyTab(TabIconLabel, nameEnglish, nameSpanish)
+            textStart = 14 + iconSize
+        end
+
+        if nameSpanish == "Spotify" then
+            SpotifyMark = mk("ImageLabel", {
+                Parent = TabButton,
+                Size = UDim2.new(0, 32, 0, 10),
+                Position = UDim2.new(0, textStart, 0, 18),
+                BackgroundTransparency = 1,
+                Image = "rbxassetid://74630849553567",
+                ScaleType = Enum.ScaleType.Fit,
+                ZIndex = 9
+            })
+        end
+
+        local TabNameLabel = mk("TextLabel", {
+            Parent = TabButton,
+            Size = UDim2.new(1, -(textStart + 10), 1, 0),
+            Position = UDim2.new(0, textStart, 0, 0),
+            BackgroundTransparency = 1,
+            Text = displayName,
+            TextColor3 = Theme.Text,
+            Font = Enum.Font.GothamBold,
+            TextSize = 15,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextYAlignment = Enum.TextYAlignment.Center,
+            TextTruncate = Enum.TextTruncate.None,
+            ClipsDescendants = false,
+            ZIndex = 9
+        })
+        TabNameLabel:SetAttribute("TextSpanish", nameSpanish)
+        TabNameLabel:SetAttribute("TextEnglish", nameEnglish)
+        -- mismo efecto que la rueda: el texto se oscurece desde la mitad. El degradé multiplica el color del texto
+        -- (blanco = sin cambio), así sigue funcionando con cualquier tema, pestaña activa o efecto de texto.
+        mk("UIGradient", {
+            Name = "YYHalfShade",
+            Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+                ColorSequenceKeypoint.new(0.5, Color3.new(1, 1, 1)),
+                ColorSequenceKeypoint.new(1, Color3.new(0.45, 0.45, 0.45)),
+            }),
+        }, TabNameLabel)
+
+        resetScrollTop(TabList)
+
+        local TabPage = mk("ScrollingFrame", {
+            Size = UDim2.new(1, 0, 1, 0),
+            BackgroundTransparency = 1,
+            BorderSizePixel = 0,
+            ScrollBarThickness = 2,
+            ElasticBehavior = Enum.ElasticBehavior.Never,
+            CanvasPosition = Vector2.new(0, 0),
+            CanvasSize = UDim2.new(0, 0, 0, 0),
+            Visible = false,
+            ZIndex = 8,
+            AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        }, ContentArea)
+        TabPage:SetAttribute("YYTabPage", true) -- resetScrollTop no la sube si la estás mirando
+        mk("UIListLayout", {
+            Padding = UDim.new(0, 6),
+            SortOrder = Enum.SortOrder.LayoutOrder,
+            VerticalAlignment = Enum.VerticalAlignment.Top,
+        }, TabPage)
+
+        local function clampTabScroll()
+            task.defer(function()
+                if not TabPage.Parent then return end
+                local maxY = math.max(0, TabPage.AbsoluteCanvasSize.Y - TabPage.AbsoluteWindowSize.Y)
+                if TabPage.CanvasPosition.Y > maxY then
+                    TabPage.CanvasPosition = Vector2.new(TabPage.CanvasPosition.X, maxY)
+                end
+            end)
+        end
+        TabPage:GetPropertyChangedSignal("AbsoluteCanvasSize"):Connect(clampTabScroll)
+        TabPage:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(clampTabScroll)
+
+        local Tab = {Button = TabButton, Page = TabPage, NameSpanish = nameSpanish, NameEnglish = nameEnglish, IconAsset = iconAsset, IconLabel = TabIconLabel, DefaultIconAsset = defaultIconAsset, NameLabel = TabNameLabel, SpotifyMark = SpotifyMark}
+
+        Tab._ContentParent = TabPage
+
+        -- Rueda de opciones ("curve ui"): manteniendo 1 s un toggle flotante se abren, en círculo y girando
+        -- despacio, los toggles de la misma sección de la pestaña. Tocar una opción la prende/apaga.
+        if not Window._OpenRadial then
+            function Window._OpenRadial(anchor, holder)
+                if Window._RadialOpen then return end
+                local tab, top
+                for _, t in pairs(Window.Tabs or {}) do
+                    local page = t.Page
+                    local parked = t._Segments and t._Segments.Parked
+                    local cur = holder
+                    while cur and cur.Parent and cur.Parent ~= page and cur.Parent ~= parked do cur = cur.Parent end
+                    if cur and cur.Parent and (cur.Parent == page or cur.Parent == parked) then tab, top = t, cur break end
+                end
+                if not tab then return end
+                local seg = tab._Segments
+                local function segOf(child)
+                    if not seg then return true end
+                    local ok, id = pcall(seg.Assign, child)
+                    return ok and id or nil
+                end
+                local mySeg = segOf(top)
+                local options = {}
+                local fns = Window._ToggleFns or {}
+                for h, fn in pairs(fns) do
+                    if h ~= holder and h.Parent then
+                        local c = h
+                        local page, parked = tab.Page, seg and seg.Parked
+                        while c and c.Parent and c.Parent ~= page and c.Parent ~= parked do c = c.Parent end
+                        if c and c.Parent and (c.Parent == page or c.Parent == parked) and segOf(c) == mySeg t
