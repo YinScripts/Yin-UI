@@ -1,6 +1,6 @@
 local function LoadClassicManifest()
     local dlOk, rawData = pcall(function()
-        return game:HttpGet(CLASSIC_MANIFEST_URL, true)
+        return YYCache.Get(CLASSIC_MANIFEST_URL) or error("sin datos")
     end)
     if not (dlOk and type(rawData) == "string" and #rawData > 10) then
         print("[YinYang Classic] ❌ No se pudo descargar el manifest; la pestaña quedará vacía")

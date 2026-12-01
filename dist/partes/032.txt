@@ -1,4 +1,61 @@
-ame.LookVector
+wned = 0,
+        ResetBudget = 0,
+        Clock = 0,
+        DropColor = nil,
+        ColorElapsed = 1,
+        SkySnapshot = nil,
+        SkyPresets = {Rain = true, Stormfront = true, Monsoon = true},
+        FlashToken = 0,
+        FlashBase = nil,
+        BoltFolder = nil,
+        ThunderSoundId = nil,
+        -- truenos reales (IDs de Nick): corto 6 s para relámpagos entre nubes, largo 9 s para rayos visibles
+        ThunderSounds = {
+            {id = "rbxassetid://139319051979882", length = 6},
+            {id = "rbxassetid://136909414800877", length = 9},
+        },
+        StormGapMin = 5,
+        StormGapMax = 12,
+    }
+
+    function ShaderRain:_destroyRig()
+        if self.FollowConnection then self.FollowConnection:Disconnect(); self.FollowConnection = nil end
+        if self.Sound then pcall(function() self.Sound:Stop() end) end
+        if self.Rig and self.Rig.Parent then pcall(function() self.Rig:Destroy() end) end
+        self.Rig, self.Emitter, self.Drops = nil, nil, {}
+        self.Splashes, self.SplashCursor = {}, 1
+    end
+
+    function ShaderRain:_syncVisuals()
+        if self.Emitter then self.Emitter.Rate = math.floor(shaderQualityProfile().rainRate * self.Intensity) end
+        if self.Sound then self.Sound.Volume = self.SoundVolume * self.Intensity end
+    end
+
+    function ShaderRain:_ensureSound()
+        if self.Sound and self.Sound.Parent then return self.Sound end
+        local existing = SoundService:FindFirstChild("YinYangShader_RainLoop")
+        if existing and existing:IsA("Sound") then
+            self.Sound = existing
+            return existing
+        end
+        local sound = Instance.new("Sound")
+        sound.Name = "YinYangShader_RainLoop"
+        sound.SoundId = "rbxassetid://107459242972988"
+        sound.Looped, sound.Volume = true, self.SoundVolume * self.Intensity
+        sound.Parent = SoundService
+        self.Sound = sound
+        return sound
+    end
+
+    function ShaderRain:_dropTargetCount()
+        local profile = shaderQualityProfile()
+        return math.clamp(math.floor(profile.rainDrops * (0.35 + 0.65 * self.Intensity)), 12, 220)
+    end
+
+    function ShaderRain:_center(root)
+        local camera = workspace.CurrentCamera
+        if camera then
+            local look = camera.CFrame.LookVector
             return camera.CFrame.Position + Vector3.new(look.X, 0, look.Z) * 8
         end
         return root.Position
@@ -831,68 +888,4 @@ ame.LookVector
         if not ShaderQualityProfiles[name] then return false end
         ShaderSceneQuality = name
         if ShaderReflections.Enabled then ShaderReflections:Refresh() end
-        ShaderRain:_syncVisuals()
-        shaderQueuePersistence()
-        return true
-    end
-
-    local function shaderRestoreImmersive()
-        ShaderFootage:SetEnabled(false)
-        ShaderSilhouette:SetEnabled(false)
-        ShaderRain:Destroy()
-        ShaderReflections.Enabled = false
-        if ShaderReflections.Connection then ShaderReflections.Connection:Disconnect(); ShaderReflections.Connection = nil end
-        ShaderReflections:Restore()
-    end
-
-
-    local ShaderCustomWindow = nil
-    local ShaderCustomBackdrop = nil
-    local ShaderCustomRefresh = function() end
-    local ShaderCustomControls = {}
-    local ShaderCustomOverrides = {}
-    local ShaderCustomActiveSlider = nil
-    local ShaderUISections = {}
-    local ShaderDemoEnabled = true
-    local ShaderDemoPreset = "Morning"
-    local ShaderModeLabel = nil
-    local ShaderModeCards = {}
-    local ShaderCustomConnections = {}
-    local ShaderPersistenceFile = "YinYang_Shader_Autosave.json"
-    local ShaderPersistenceToken = 0
-    local ShaderSavedState = nil
-
-    local function shaderWarn(report, context)
-        if report and not report.ok then
-            warn("[YinYang Shaders] " .. tostring(context) .. " tuvo errores", report.failed)
-        end
-    end
-
-    local function shaderClearCustomOverrides()
-        ShaderCustomOverrides = {}
-        ShaderCustomActiveSlider = nil
-    end
-
-    local function shaderSerializableOverrides()
-        local result = {}
-        for id, value in pairs(ShaderCustomOverrides) do
-            if type(id) == "string" and (type(value) == "number" or type(value) == "boolean") then
-                result[id] = value
-            end
-        end
-        return result
-    end
-
-    local function shaderCapturePersistence()
-        return {
-            version = 1,
-            demoEnabled = ShaderDemoEnabled == true,
-            preset = ShaderDemoPreset,
-            custom = shaderSerializableOverrides(),
-            customMode = next(ShaderCustomOverrides) ~= nil,
-            quality = ShaderSceneQuality,
-            overdrive = {
-                wetReflections = ShaderReflections.Enabled == true,
-                reflectionIntensity = ShaderReflections.Intensity,
-                wetness = ShaderReflections.Wetness,
-                surfaceMode = ShaderReflections.
+        ShaderRain:_syn

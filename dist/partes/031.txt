@@ -1,4 +1,56 @@
-    params.FilterType = Enum.RaycastFilterType.Exclude
+ue
+        end)
+    end
+
+    function ShaderReflections:_processSceneCoverage(limit)
+        if not self.SceneCoverage then return end
+        if self.SceneCursor > #self.SceneQueue then
+            return
+        end
+        local processed = 0
+        while processed < limit and self.SceneCursor <= #self.SceneQueue do
+            self:_applyWetPart(self.SceneQueue[self.SceneCursor])
+            self.SceneCursor = self.SceneCursor + 1
+            processed = processed + 1
+        end
+    end
+
+    function ShaderReflections:_clearContact()
+        if self.ContactRig and self.ContactRig.Parent then pcall(function() self.ContactRig:Destroy() end) end
+        self.ContactRig, self.ContactParts, self.ContactCore = nil, {}, nil
+    end
+
+    function ShaderReflections:_clearSceneShadows()
+        if self.ShadowConnection then self.ShadowConnection:Disconnect(); self.ShadowConnection = nil end
+        if self.ShadowRig and self.ShadowRig.Parent then pcall(function() self.ShadowRig:Destroy() end) end
+        self.ShadowRig, self.ShadowParts = nil, {}
+    end
+
+    function ShaderReflections:_refreshSceneShadows()
+        if not self.ShadowEnabled then
+            self:_clearSceneShadows()
+            return
+        end
+        local character, root = self:_root()
+        if not character or not root then return end
+        if not self.ShadowRig or not self.ShadowRig.Parent then
+            local rig = Instance.new("Folder")
+            rig.Name = "YinYangShader_ModelShadows"
+            rig.Parent = workspace
+            self.ShadowRig, self.ShadowParts = rig, {}
+        end
+
+        local profile = shaderQualityProfile()
+        local models, active, count = {}, {}, 0
+        for _, part in ipairs((self:_sortedScan(root.Position, profile.shadowRadius, character))) do
+            if count >= profile.shadowLimit then break end
+            local model = part:FindFirstAncestorOfClass("Model")
+            if model and model ~= character and model.Parent and not models[model] then
+                models[model] = true
+                local okBounds, bounds, size = pcall(function() return model:GetBoundingBox() end)
+                if okBounds and size and size.Magnitude >= 1.2 then
+                    local params = RaycastParams.new()
+                    params.FilterType = Enum.RaycastFilterType.Exclude
                     params.FilterDescendantsInstances = {character, self.ShadowRig, model}
                     params.IgnoreWater = false
                     local origin = bounds.Position + Vector3.new(0, math.max(2, size.Y * 0.55), 0)
@@ -959,61 +1011,4 @@
         StormToken = 0,
         Splashes = {},
         SplashCursor = 1,
-        SplashSpawned = 0,
-        ResetBudget = 0,
-        Clock = 0,
-        DropColor = nil,
-        ColorElapsed = 1,
-        SkySnapshot = nil,
-        SkyPresets = {Rain = true, Stormfront = true, Monsoon = true},
-        FlashToken = 0,
-        FlashBase = nil,
-        BoltFolder = nil,
-        ThunderSoundId = nil,
-        -- truenos reales (IDs de Nick): corto 6 s para relámpagos entre nubes, largo 9 s para rayos visibles
-        ThunderSounds = {
-            {id = "rbxassetid://139319051979882", length = 6},
-            {id = "rbxassetid://136909414800877", length = 9},
-        },
-        StormGapMin = 5,
-        StormGapMax = 12,
-    }
-
-    function ShaderRain:_destroyRig()
-        if self.FollowConnection then self.FollowConnection:Disconnect(); self.FollowConnection = nil end
-        if self.Sound then pcall(function() self.Sound:Stop() end) end
-        if self.Rig and self.Rig.Parent then pcall(function() self.Rig:Destroy() end) end
-        self.Rig, self.Emitter, self.Drops = nil, nil, {}
-        self.Splashes, self.SplashCursor = {}, 1
-    end
-
-    function ShaderRain:_syncVisuals()
-        if self.Emitter then self.Emitter.Rate = math.floor(shaderQualityProfile().rainRate * self.Intensity) end
-        if self.Sound then self.Sound.Volume = self.SoundVolume * self.Intensity end
-    end
-
-    function ShaderRain:_ensureSound()
-        if self.Sound and self.Sound.Parent then return self.Sound end
-        local existing = SoundService:FindFirstChild("YinYangShader_RainLoop")
-        if existing and existing:IsA("Sound") then
-            self.Sound = existing
-            return existing
-        end
-        local sound = Instance.new("Sound")
-        sound.Name = "YinYangShader_RainLoop"
-        sound.SoundId = "rbxassetid://107459242972988"
-        sound.Looped, sound.Volume = true, self.SoundVolume * self.Intensity
-        sound.Parent = SoundService
-        self.Sound = sound
-        return sound
-    end
-
-    function ShaderRain:_dropTargetCount()
-        local profile = shaderQualityProfile()
-        return math.clamp(math.floor(profile.rainDrops * (0.35 + 0.65 * self.Intensity)), 12, 220)
-    end
-
-    function ShaderRain:_center(root)
-        local camera = workspace.CurrentCamera
-        if camera then
-            local look = camera.CFr
+        SplashSpa

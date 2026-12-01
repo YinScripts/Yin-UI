@@ -1,4 +1,46 @@
-calMessage(meta)
+      local counts = localReactions[meta.key]
+        if type(counts) ~= "table" then counts = {}; localReactions[meta.key] = counts end
+        counts[emoji] = (tonumber(counts[emoji]) or 0) + 1
+        refreshReactionChips(meta)
+        if Chat.sendReaction then Chat.sendReaction(meta, emoji) end
+        hideMessageActions()
+    end
+    local function copyMessage(meta)
+        if not meta then return end
+        local copyText = tostring(meta.text or "")
+        local stickerBody = copyText:match("^%[%[STICKER:(.-)%]%]$")
+        if stickerBody then copyText = stickerBody:match("([^|]+)") or stickerBody end
+        if type(setclipboard) == "function" then
+            pcall(function() setclipboard(copyText) end)
+        end
+        hideMessageActions()
+    end
+    local function setReplyTarget(meta)
+        if not meta then return end
+        local preview = tostring(meta.text or "")
+        if preview:match("^%[%[STICKER:") then preview = "Sticker" end
+        preview = preview:gsub("%s+", " "):sub(1, 70)
+        local quoted = tostring(meta.text or "")
+        if quoted:match("^%[%[STICKER:") then quoted = "[Sticker]" elseif meta.t == "invite" then quoted = "Invitación al servidor" end
+        pendingReply = {
+            uid = meta.uid, user = tostring(meta.name or "Unknown"), dn = tostring(meta.dn or meta.name or "Unknown"),
+            text = Chat.clip and Chat.clip(quoted, 80) or quoted:sub(1, 80), key = meta.fbKey,
+            name = tostring(meta.dn or meta.name or "Unknown"),
+        }
+        UI.ReplyTitle.Text = "Respondiendo a <b>" .. Chat.esc(tostring(meta.name or "Unknown")) .. "</b>"
+        ReplyLabel.Text = (meta.isSticker and "Sticker") or (meta.t == "invite" and "Invitación al servidor") or preview
+        ReplyBanner.Visible = true
+        if Chat.refreshTypingPill then Chat.refreshTypingPill() Chat.refreshNewPill() end
+        hideMessageActions()
+        task.defer(function() Chat.focusBox(MessageBox, function() if Chat.sendText then Chat.sendText() end end) end)
+    end
+    local function cancelReply()
+        pendingReply = nil
+        Chat.editing = nil
+        ReplyBanner.Visible = false
+        if Chat.refreshTypingPill then Chat.refreshTypingPill() Chat.refreshNewPill() end
+    end
+    local function deleteLocalMessage(meta)
         if not meta then return end
         if Chat.meIsOwner and meta.fbKey then
             hideMessageActions()
@@ -943,33 +985,4 @@ calMessage(meta)
             if tonumber(info.pc) then
                 local pchip = mk("Frame", {
                     AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 12), Size = UDim2.fromOffset(0, 26),
-                    AutomaticSize = Enum.AutomaticSize.X, BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.35,
-                    BorderSizePixel = 0, ZIndex = 4,
-                }, banner)
-                corner(pchip, 13)
-                mk("UIPadding", {PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 10)}, pchip)
-                mk("UIListLayout", {FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder}, pchip)
-                UI.icon(pchip, UI.ICON.people, 14, Color3.new(1, 1, 1), {LayoutOrder = 1, ZIndex = 5})
-                mk("TextLabel", {
-                    Size = UDim2.fromOffset(0, 26), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1,
-                    Text = tostring(info.pc) .. "/" .. tostring(info.mx or "?"), TextColor3 = Color3.new(1, 1, 1),
-                    Font = Enum.Font.GothamBold, TextSize = 12, LayoutOrder = 2, ZIndex = 5,
-                }, pchip)
-            end
-            UI.noTr(mk("TextLabel", {
-                Size = UDim2.new(1, -24, 0, 26), Position = UDim2.new(0, 12, 1, -34), BackgroundTransparency = 1,
-                Text = tostring(info.game or "Roblox"), TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBlack,
-                TextSize = 20, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 5,
-            }, banner))
-            mk("TextLabel", {
-                Size = UDim2.new(1, -28, 0, 20), Position = UDim2.fromOffset(14, 160), BackgroundTransparency = 1,
-                Text = isMe and "Invitaste a todos a tu servidor" or ("@" .. tostring(name) .. " te invita a su servidor"),
-                TextColor3 = THEME.TXT, Font = Enum.Font.GothamBold, TextSize = 15,
-                TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
-            }, inviteCard)
-            local statusDot = mk("Frame", {
-                Size = UDim2.fromOffset(8, 8), Position = UDim2.fromOffset(14, 191), BackgroundColor3 = UI.C.online, BorderSizePixel = 0,
-            }, inviteCard)
-            corner(statusDot, 4)
-            local statusLbl = mk("TextLabel", {
-                Size = UDim2.new(1, -40, 0, 18), Position = UDim2.fromOffset(28, 186), BackgroundT
+                    AutomaticSize = Enum.AutomaticSize.X, BackgroundCol

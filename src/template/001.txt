@@ -934,6 +934,63 @@ ThemePalettes["LightV1"] = ThemePalettes["LightV1"] or {
     ToggleOn = Color3.fromRGB(100, 150, 220),
 }
 
+local function yyXor(s)
+    local KEY = { 121, 55, 81, 33, 107, 90, 50, 35, 112, 76, 57, 118, 72, 52 }
+    local kl, n = #KEY, #s
+    local bxor = bit32 and bit32.bxor
+    if not bxor then return nil end
+    if type(buffer) == "table" and buffer.fromstring then
+        local b = buffer.fromstring(s)
+        local readu8, writeu8 = buffer.readu8, buffer.writeu8
+        for i = 0, n - 1 do
+            writeu8(b, i, bxor(readu8(b, i), KEY[i % kl + 1]))
+        end
+        return buffer.tostring(b)
+    end
+    local out, byte, char = {}, string.byte, string.char
+    for i = 1, n do out[i] = char(bxor(byte(s, i), KEY[(i - 1) % kl + 1])) end
+    return table.concat(out)
+end
+local YYCache = {}
+do
+    local fs = type(writefile) == "function" and type(readfile) == "function" and type(isfile) == "function"
+    local dirOk = fs and type(makefolder) == "function" and type(isfolder) == "function"
+    local function nameFor(url)
+        local h = 5381
+        for i = 1, #url do h = (h * 33 + string.byte(url, i)) % 4294967296 end
+        return (dirOk and "yyc/d_" or "yyc_d_") .. string.format("%08x", h) .. ".bin"
+    end
+    local function download(url, minLen)
+        local ok, d = pcall(function() return game:HttpGet(url, true) end)
+        if ok and type(d) == "string" and #d >= minLen then return d end
+        return nil
+    end
+    local function save(path, data)
+        pcall(function()
+            if dirOk and not isfolder("yyc") then makefolder("yyc") end
+            local enc = yyXor(data)
+            if enc then writefile(path, enc) end
+        end)
+    end
+    function YYCache.Get(url, minLen)
+        minLen = minLen or 10
+        if not fs then return download(url, minLen) end
+        local path = nameFor(url)
+        local cached = nil
+        pcall(function() if isfile(path) then cached = yyXor(readfile(path)) end end)
+        if type(cached) == "string" and #cached >= minLen then
+            task.spawn(function()
+                local d = download(url, minLen)
+                if d and d ~= cached then save(path, d) end
+            end)
+            return cached
+        end
+        local d = download(url, minLen)
+        if d then save(path, d) end
+        return d
+    end
+end
+
 --[[YINMODULE:10_LoadThemes.lua]]
 
 ThemePalettes["V3"] = ThemePalettes["V3"] or {

@@ -1,6 +1,6 @@
 local function LoadStickers()
     local dlOk, rawData = pcall(function()
-        return game:HttpGet(STICKERS_URL, true)
+        return YYCache.Get(STICKERS_URL) or error("sin datos")
     end)
     if not (dlOk and type(rawData) == "string" and #rawData > 20) then
         print("[YinYang Stickers] ⚠️ Descarga falló; se mantienen los stickers embebidos")

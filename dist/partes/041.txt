@@ -1,4 +1,60 @@
-efreshBoombox() end
+sconnect()
+            end)
+            SpotifyState.SoundEndedConnection = nil
+        end
+
+        if SpotifyState.CurrentSound then
+            pcall(function()
+                SpotifyState.CurrentSound:Stop()
+            end)
+            safeDestroy(SpotifyState.CurrentSound)
+            SpotifyState.CurrentSound = nil
+        end
+    end
+
+    local function syncPlaybackUI()
+        if SpotifyState.CurrentSound then
+            PlayPauseBtn.Image = SpotifyState.IsPlaying and asset(74873705394436) or asset(135609604299893)
+        else
+            PlayPauseBtn.Image = asset(135609604299893)
+        end
+
+        RepeatBtn.ImageColor3 = SpotifyState.IsRepeat and spotifyGreen or spotifyText
+        LikeBtn.ImageColor3 = isLiked(SpotifyState.SelectedIndex) and spotifyGreen or spotifyText
+
+        if isLiked(SpotifyState.SelectedIndex) then
+            LikeBtn.Image = asset(116559368303288)
+        else
+            LikeBtn.Image = asset(116559368303288)
+        end
+        refreshSpotifyFloatingPlayer()
+        if SpotifyState.RefreshMiniPlayer then SpotifyState.RefreshMiniPlayer() end
+        if SpotifyState.RefreshBoombox then SpotifyState.RefreshBoombox() end
+        if SpotifyState.OnPlaybackChanged then
+            pcall(SpotifyState.OnPlaybackChanged)
+        end
+    end
+
+    local function updateProgress(track, sound)
+        local total = track and durationToSeconds(track.Duration) or 0
+        if sound and sound.TimeLength and sound.TimeLength > 0 then
+            total = math.max(total, math.floor(sound.TimeLength))
+        end
+        total = math.max(total, 1)
+
+        local current = 0
+        if sound and sound.TimePosition then
+            current = math.floor(sound.TimePosition)
+        end
+
+        ProgressTimeLeft.Text = secondsToClock(current)
+        ProgressTimeRight.Text = (track and track.IsUserSong and sound and sound.TimeLength > 0)
+            and secondsToClock(sound.TimeLength)
+            or (track and track.Duration or secondsToClock(total))
+        ProgressFill.Size = UDim2.new(clamp(current / total, 0, 1), 0, 1, 0)
+        refreshSpotifyFloatingPlayer()
+        if SpotifyState.RefreshMiniPlayer then SpotifyState.RefreshMiniPlayer(current / total) end
+        if SpotifyState.RefreshBoombox then SpotifyState.RefreshBoombox() end
     end
 
     local function ensureTrackCached(track)
@@ -1009,48 +1065,4 @@ efreshBoombox() end
             local playing = SpotifyState.IsPlaying == true and SpotifyState.CurrentTrack ~= nil
             -- botón: las barras bailan solo si suena
             for i, bar in ipairs(N.catBars) do
-                local h = playing and (3 + (math.sin(t * (7 + i * 2.3) + i * 1.7) * 0.5 + 0.5) * 8) or 3
-                bar.Size = UDim2.fromOffset(2, math.floor(h + 0.5))
-            end
-            -- título: ola de letras negras
-            if playing and PlayerSongTitle.Visible then
-                if not N.fxOn then
-                    N.fxOn = true
-                    N.titleFx.Visible = true
-                    PlayerSongTitle.TextTransparency = 1
-                end
-                local texto = PlayerSongTitle.Text
-                if not utf8.len(texto) then texto = texto:gsub("[\128-\255]", "?") end -- texto raro: no romper la ola
-                local partes, i = {}, 0
-                for _, cp in utf8.codes(texto) do
-                    i = i + 1
-                    local ch = utf8.char(cp)
-                    if ch == " " then
-                        partes[#partes + 1] = " "
-                    else
-                        -- la ola avanza ~4 letras por segundo; cada letra se oscurece y vuelve suave (sin bordes)
-                        local fase = (t * 4 - i) % 24
-                        local k = 0
-                        if fase < 6 then k = math.sin(fase / 6 * math.pi) end
-                        local col = spotifyText:Lerp(N.NEGRO, k)
-                        partes[#partes + 1] = string.format('<font color="%s">%s</font>', N.hex(col), N.escapar(ch))
-                    end
-                end
-                N.titleFx.Text = table.concat(partes)
-            elseif N.fxOn then
-                N.fxOn = false
-                N.titleFx.Visible = false
-                PlayerSongTitle.TextTransparency = 0
-            end
-        end)
-
-        N.root = mk("Frame", {
-            Parent = CatalogPage, Name = "SpotifyBottomNavigation",
-            Size = UDim2.new(1, 0, 0, 90), AnchorPoint = Vector2.new(0, 1),
-            Position = UDim2.new(0, 0, 1, 0), BackgroundColor3 = Color3.fromRGB(10, 10, 12),
-            BackgroundTransparency = 0.35, BorderSizePixel = 0, ZIndex = 55,
-        })
-        N.mini = mk("TextButton", {
-            Parent = N.root, Size = UDim2.new(1, -16, 0, 48), Position = UDim2.fromOffset(8, 2),
-            BackgroundColor3 = Color3.fromRGB(32, 32, 36), BackgroundTransparency = 0.24, BorderSizePixel = 0,
-            Text = "", AutoButtonColor = false, ClipsDescen
+                local h = playing and (3 + (math.sin(t * (7 

@@ -2,7 +2,7 @@ local function LoadIcons()
     local rawData = nil
 
     local dlOk, dlResult = pcall(function()
-        return game:HttpGet(ICONS_URL, true)
+        return YYCache.Get(ICONS_URL) or error("sin datos")
     end)
 
     if dlOk and type(dlResult) == "string" and #dlResult > 20 then

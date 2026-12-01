@@ -1140,9 +1140,66 @@ ThemePalettes["LightV1"] = ThemePalettes["LightV1"] or {
     ToggleOn = Color3.fromRGB(100, 150, 220),
 }
 
+local function yyXor(s)
+    local KEY = { 121, 55, 81, 33, 107, 90, 50, 35, 112, 76, 57, 118, 72, 52 }
+    local kl, n = #KEY, #s
+    local bxor = bit32 and bit32.bxor
+    if not bxor then return nil end
+    if type(buffer) == "table" and buffer.fromstring then
+        local b = buffer.fromstring(s)
+        local readu8, writeu8 = buffer.readu8, buffer.writeu8
+        for i = 0, n - 1 do
+            writeu8(b, i, bxor(readu8(b, i), KEY[i % kl + 1]))
+        end
+        return buffer.tostring(b)
+    end
+    local out, byte, char = {}, string.byte, string.char
+    for i = 1, n do out[i] = char(bxor(byte(s, i), KEY[(i - 1) % kl + 1])) end
+    return table.concat(out)
+end
+local YYCache = {}
+do
+    local fs = type(writefile) == "function" and type(readfile) == "function" and type(isfile) == "function"
+    local dirOk = fs and type(makefolder) == "function" and type(isfolder) == "function"
+    local function nameFor(url)
+        local h = 5381
+        for i = 1, #url do h = (h * 33 + string.byte(url, i)) % 4294967296 end
+        return (dirOk and "yyc/d_" or "yyc_d_") .. string.format("%08x", h) .. ".bin"
+    end
+    local function download(url, minLen)
+        local ok, d = pcall(function() return game:HttpGet(url, true) end)
+        if ok and type(d) == "string" and #d >= minLen then return d end
+        return nil
+    end
+    local function save(path, data)
+        pcall(function()
+            if dirOk and not isfolder("yyc") then makefolder("yyc") end
+            local enc = yyXor(data)
+            if enc then writefile(path, enc) end
+        end)
+    end
+    function YYCache.Get(url, minLen)
+        minLen = minLen or 10
+        if not fs then return download(url, minLen) end
+        local path = nameFor(url)
+        local cached = nil
+        pcall(function() if isfile(path) then cached = yyXor(readfile(path)) end end)
+        if type(cached) == "string" and #cached >= minLen then
+            task.spawn(function()
+                local d = download(url, minLen)
+                if d and d ~= cached then save(path, d) end
+            end)
+            return cached
+        end
+        local d = download(url, minLen)
+        if d then save(path, d) end
+        return d
+    end
+end
+
 local function LoadThemes()
     local dlOk, rawData = pcall(function()
-        return game:HttpGet(THEMES_URL, true)
+        return YYCache.Get(THEMES_URL) or error("sin datos")
     end)
 
     if not (dlOk and type(rawData) == "string" and #rawData > 20) then
@@ -1196,62 +1253,4 @@ local function LoadThemes()
         end
         local mergedTabIcons = nil
         if type(theme.TabIconPack) == "string" then
-            local pack = type(data.IconPacks) == "table" and data.IconPacks[theme.TabIconPack] or nil
-            if type(pack) == "table" then
-                mergedTabIcons = {}
-                for iconKey, iconId in pairs(pack) do
-                    mergedTabIcons[iconKey] = iconId
-                end
-            else
-                warn("[YinYang Themes] El tema " .. tostring(name) .. " usa TabIconPack '" .. theme.TabIconPack .. "' pero ese pack no existe")
-            end
-        end
-        if type(theme.TabIcons) == "table" then
-            mergedTabIcons = mergedTabIcons or {}
-            for iconKey, iconId in pairs(theme.TabIcons) do
-                mergedTabIcons[iconKey] = iconId
-            end
-        end
-        if mergedTabIcons then
-            ThemeTabIcons[name] = mergedTabIcons
-        end
-        if type(theme.WindowIcons) == "table" or type(theme.IconSizes) == "table" or theme.TransparentTabs == true then
-            ThemeExtras[name] = { WindowIcons = theme.WindowIcons, IconSizes = theme.IconSizes, TransparentTabs = theme.TransparentTabs == true }
-        end
-        if type(theme.Sprite) == "table" then
-            ThemeSprites[name] = theme.Sprite
-        else
-            ThemeSprites[name] = nil
-        end
-        count = count + 1
-    end
-
-    if data.Order then
-        ThemeOrder = data.Order
-    end
-    print("[YinYang Themes] ✅ " .. count .. " temas cargados en memoria (v" .. tostring(data.Version or "?") .. ")")
-    return true
-end
-
-ThemePalettes["V3"] = ThemePalettes["V3"] or {
-    Background = Color3.fromRGB(8, 8, 8),
-    Secondary = Color3.fromRGB(24, 24, 24),
-    AccentOff = Color3.fromRGB(48, 48, 48),
-    Text = Color3.fromRGB(245, 245, 245),
-    TextDim = Color3.fromRGB(170, 170, 170),
-    Stroke = Color3.fromRGB(205, 205, 205),
-    Accent = Color3.fromRGB(255, 255, 255),
-    ToggleOn = Color3.fromRGB(230, 230, 230),
-}
-
-local _YL = { t = LoadThemes() }
-
-ThemePalettes["V2"] = ThemePalettes["V2"] or {
-    Background = Color3.fromRGB(10, 10, 14),
-    Secondary = Color3.fromRGB(22, 22, 28),
-    AccentOff = Color3.fromRGB(42, 42, 50),
-    Text = Color3.fromRGB(235, 235, 240),
-    TextDim = Color3.fromRGB(150, 150, 160),
-    Stroke = Color3.fromRGB(180, 40, 50),
-    Accent = Color3.fromRGB(200, 50, 60),
-    ToggleOn = Color3.fromRGB(220,
+            local pack = type(data.IconPacks) == "table" and data.IconPacks[the
