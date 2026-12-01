@@ -1,4 +1,257 @@
-startAnimLoop()
+- ctl.pos.Z)
+                            local dist = to.Magnitude
+                            if dist < 0.15 then
+                                ctl.pos = Vector3.new(home.X, env.standY, home.Z)
+                                ctl.state, ctl.stateT = "sitdown", 0
+                                ctl.fromFace = ctl.walkFace
+                            else
+                                local speed = env.H * 1.3
+                                local stepLen = math.min(dist, speed * dt)
+                                ctl.pos = ctl.pos + to.Unit * stepLen
+                                -- gira de a poco hacia donde camina
+                                local want = CFrame.new(Vector3.new(), to.Unit)
+                                ctl.walkFace = ctl.walkFace:Lerp(want, math.min(1, dt * 8))
+                                ctl.walkPhase += dt * 11
+                                HomeAnim.Apply(rig, walkPose(ctl.walkPhase))
+                                env.model:PivotTo(CFrame.new(ctl.pos) * ctl.walkFace)
+                                moveShadow(ctl.pos, 0)
+                            end
+                        elseif ctl.state == "sitdown" then
+                            -- se da vuelta hacia la cámara y se sienta igual que antes
+                            local u = math.clamp(ctl.stateT / 0.7, 0, 1)
+                            local e = ease(u)
+                            HomeAnim.Apply(rig, lerpPose({}, sitPose(t), e))
+                            env.model:PivotTo(CFrame.new(ctl.pos) * ctl.fromFace:Lerp(face, e))
+                            if u >= 1 then
+                                ctl.state, ctl.stateT = "sit", 0
+                                ctl.roll, ctl.rollV, ctl.pitch, ctl.pitchV = 0, 0, 0, 0
+                                env.model:PivotTo(env.home)
+                                moveShadow(env.home.Position, 0)
+                            end
+                        end
+                    end
+                    return ctl
+                end
+
+                local model = getSourceModel()
+                if model then
+                    model.Name = "HomeAvatarModel"
+                    cleanModel(model)
+                    model.Parent = World
+
+                    local root = model:FindFirstChild("HumanoidRootPart") or model:FindFirstChild("UpperTorso") or model:FindFirstChild("Torso")
+                    if root and model.PrimaryPart == nil then
+                        pcall(function() model.PrimaryPart = root end)
+                    end
+
+                    pcall(function()
+                        model:PivotTo(CFrame.new(0, 0, 0) * CFrame.Angles(0, math.rad(180), 0))
+                    end)
+
+                    local okBox, cf, size = pcall(function()
+                        return model:GetBoundingBox()
+                    end)
+                    if okBox and cf and size then
+                        local biggest = math.max(size.X, size.Y, size.Z)
+                        local focus = cf.Position + Vector3.new(0, size.Y * 0.22, 0)
+                        local camPos = focus + Vector3.new(0.25, -biggest * 0.05, biggest * 1.08)
+                        Camera.CFrame = CFrame.new(camPos, focus)
+                    else
+                        Camera.CFrame = CFrame.new(Vector3.new(0.25, 2.0, 5.0), Vector3.new(0, 3.0, 0))
+                    end
+
+                    -- un solo RenderStepped para los dos personajes, solo con la pestaña Inicio a la vista (30 fps)
+                    local animAcc = 0
+                    local function startAnimLoop()
+                        if HomeAnim.Loop then return end
+                        HomeAnim.Loop = RunService.RenderStepped:Connect(function(dt)
+                            if not Viewport.Parent then
+                                HomeAnim.Loop:Disconnect()
+                                return
+                            end
+                            if not TabPage.Visible or PerfOpt.Flags.NoHomeAvatar then return end
+                            animAcc += dt
+                            if animAcc < 1 / 30 then return end
+                            local step = math.min(animAcc, 0.1)
+                            animAcc = 0
+                            if HomeAnim.PlayerCtl then pcall(HomeAnim.PlayerCtl.Step, step) end
+                            if HomeAnim.OwnerCtl then pcall(HomeAnim.OwnerCtl.Step, step) end
+                            if HomeAnim.OwnerAfterStep then pcall(HomeAnim.OwnerAfterStep) end
+                        end)
+                        track(HomeAnim.Loop)
+                    end
+                    HomeAnim.StartLoop = startAnimLoop
+
+                    -- ---------- agarrar al owner con el dedo ----------
+                    -- Proyección propia (la cámara de la vista no está en workspace): FOV vertical + proporción de la vista.
+                    local function camInfo()
+                        local abs = Viewport.AbsoluteSize
+                        local aspect = (abs.X > 0 and abs.Y > 0) and (abs.X / abs.Y) or 0.7
+                        local tanV = math.tan(math.rad((tonumber(Camera.FieldOfView) or 70) / 2))
+                        return abs, aspect, tanV
+                    end
+                    function HomeAnim.SetupOwnerGrab(ctl, env)
+                        -- zona invisible que sigue al owner (encima del área para girar al jugador)
+                        local Grab = mk("TextButton", {
+                            Parent = ViewportWrap,
+                            Name = "OwnerGrab",
+                            Size = UDim2.fromOffset(0, 0),
+                            BackgroundTransparency = 1,
+                            Text = "",
+                            AutoButtonColor = false,
+                            ZIndex = 13,
+                        })
+                        local function project(p)
+                            local abs, aspect, tanV = camInfo()
+                            local cp = Camera.CFrame:PointToObjectSpace(p)
+                            local d = -cp.Z
+                            if d <= 0.01 then return nil end
+                            return Vector2.new((cp.X / (d * tanV * aspect) + 1) / 2 * abs.X, (1 - cp.Y / (d * tanV)) / 2 * abs.Y), d, abs, tanV
+                        end
+                        -- punto de la pantalla -> punto en el plano donde está el owner (z de su lugar)
+                        local function unproject(screen)
+                            local abs, aspect, tanV = camInfo()
+                            if abs.X <= 0 or abs.Y <= 0 then return nil end
+                            local rel = screen - Viewport.AbsolutePosition
+                            local nx, ny = rel.X / abs.X * 2 - 1, 1 - rel.Y / abs.Y * 2
+                            local dir = Camera.CFrame:VectorToWorldSpace(Vector3.new(nx * tanV * aspect, ny * tanV, -1))
+                            local camPos = Camera.CFrame.Position
+                            if math.abs(dir.Z) < 1e-4 then return nil end
+                            local tt = (env.home.Position.Z - camPos.Z) / dir.Z
+                            if tt <= 0 then return nil end
+                            return camPos + dir * tt
+                        end
+                        local function updateGrab()
+                            local piv = env.model:GetPivot()
+                            local sitting = ctl.state == "sit"
+                            local center = piv.Position + Vector3.new(0, sitting and -env.H * 0.2 or 0, 0)
+                            local sp, d, abs, tanV = project(center)
+                            if not sp then return end
+                            local hPx = env.H / (2 * d * tanV) * abs.Y
+                            local w, h = hPx * 0.75, hPx * (sitting and 0.7 or 1)
+                            Grab.Size = UDim2.fromOffset(w, h)
+                            Grab.Position = UDim2.fromOffset(sp.X - w / 2, sp.Y - h / 2)
+                        end
+                        HomeAnim.OwnerAfterStep = updateGrab
+                        updateGrab()
+                        function HomeAnim.OwnerHit(pos)
+                            local a, sz = Grab.AbsolutePosition, Grab.AbsoluteSize
+                            return pos.X >= a.X and pos.X <= a.X + sz.X and pos.Y >= a.Y and pos.Y <= a.Y + sz.Y
+                        end
+                        local holdInput, prevScroll = nil, true
+                        local function screenOf(input) return Vector2.new(input.Position.X, input.Position.Y) end
+                        Grab.InputBegan:Connect(function(input)
+                            if holdInput then return end
+                            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                                holdInput = input
+                                prevScroll = TabPage.ScrollingEnabled
+                                TabPage.ScrollingEnabled = false -- que la página no se mueva mientras lo arrastran
+                                ctl.Grab()
+                                local p = unproject(screenOf(input))
+                                if p then ctl.MoveTo(p) end
+                            end
+                        end)
+                        track(UserInputService.InputChanged:Connect(function(input)
+                            if not holdInput then return end
+                            local mouseDrag = holdInput.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseMovement
+                            if input == holdInput or mouseDrag then
+                                local p = unproject(screenOf(input))
+                                if p then ctl.MoveTo(p) end
+                            end
+                        end))
+                        track(UserInputService.InputEnded:Connect(function(input)
+                            if not holdInput then return end
+                            if input == holdInput or (holdInput.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseButton1) then
+                                holdInput = nil
+                                TabPage.ScrollingEnabled = prevScroll
+                                ctl.Release()
+                            end
+                        end))
+                    end
+
+                    -- Owner (mousoza) sentado en el piso, al fondo y a un costado, mirando de un lado a otro
+                    task.spawn(function()
+                        local okId, ownerId = pcall(function()
+                            return Players:GetUserIdFromNameAsync("mousoza")
+                        end)
+                        if not okId or type(ownerId) ~= "number" then return end
+                        local okM, owner = pcall(function()
+                            return Players:CreateHumanoidModelFromUserId(ownerId)
+                        end)
+                        if not okM or not owner or not World.Parent then return end
+                        owner.Name = "HomeOwnerModel"
+                        cleanModel(owner)
+                        owner.Parent = World
+                        local oRoot = owner:FindFirstChild("HumanoidRootPart") or owner:FindFirstChild("UpperTorso") or owner:FindFirstChild("Torso")
+                        if oRoot and owner.PrimaryPart == nil then
+                            pcall(function() owner.PrimaryPart = oRoot end)
+                        end
+                        pcall(function()
+                            local H = (okBox and size) and size.Y or 5
+                            local floorY = (okBox and cf) and (cf.Position.Y - size.Y / 2) or -2.5
+                            owner:PivotTo(CFrame.new())
+                            local oCf, oSize = owner:GetBoundingBox()
+                            local feetFromPivot = oCf.Position.Y - oSize.Y / 2
+                            local z = -H * 1.8
+                            local shadow = Instance.new("Part")
+                            shadow.Name = "OwnerShadow"
+                            shadow.Shape = Enum.PartType.Cylinder
+                            shadow.Anchored = true
+                            shadow.CanCollide = false
+                            shadow.CastShadow = false
+                            shadow.Material = Enum.Material.SmoothPlastic
+                            shadow.Color = Color3.new(0, 0, 0)
+                            shadow.Transparency = 0.62
+                            shadow.Size = Vector3.new(0.05, H * 0.85, H * 0.85)
+                            shadow.Parent = World
+                            -- Ubicación según el ancho REAL de la vista: el centro del owner queda al 38% del medio
+                            -- hacia la derecha, así no se sale del hueco entre las tarjetas (en celular la vista es
+                            -- más ancha que ese hueco). Se recalcula si la ventana cambia de tamaño.
+                            HomeAnim.OwnerEnv = { model = owner, shadow = shadow, floorY = floorY, H = H, standY = floorY - feetFromPivot }
+                            local function placeOwner()
+                                local abs = Viewport.AbsoluteSize
+                                local aspect = (abs.X > 0 and abs.Y > 0) and (abs.X / abs.Y) or 0.7
+                                local camPos = Camera.CFrame.Position
+                                local fov = (tonumber(Camera.FieldOfView) or 70)
+                                local d = camPos.Z - z
+                                local x = camPos.X + 0.38 * d * math.tan(math.rad(fov / 2)) * aspect
+                                local pos = Vector3.new(x, floorY - feetFromPivot, z)
+                                -- mira hacia la cámara
+                                local place = CFrame.new(pos, Vector3.new(camPos.X, pos.Y, camPos.Z))
+                                HomeAnim.OwnerEnv.home = place
+                                if HomeAnim.OwnerCtl then
+                                    HomeAnim.OwnerCtl.SetHome(place) -- si lo están moviendo, solo cambia a dónde vuelve
+                                    return
+                                end
+                                owner:PivotTo(place)
+                                -- sombra en el piso (un disco oscuro), corrida hacia donde quedan las piernas
+                                local legsAhead = place.LookVector * (H * 0.18)
+                                shadow.CFrame = CFrame.new(Vector3.new(x + legsAhead.X, floorY + 0.03, z + legsAhead.Z)) * CFrame.Angles(0, 0, math.rad(90))
+                            end
+                            placeOwner()
+                            track(Viewport:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+                                if owner.Parent then pcall(placeOwner) end
+                            end))
+                        end)
+                        local okRig, rig = pcall(HomeAnim.Rig, owner)
+                        if okRig and rig and rig.count >= 4 then
+                            local env = HomeAnim.OwnerEnv
+                            local ctl = HomeAnim.Owner(rig, env and env.home and env or nil)
+                            HomeAnim.OwnerCtl = ctl
+                            ctl.Step(0)
+                            startAnimLoop()
+                            if env and env.home then
+                                pcall(HomeAnim.SetupOwnerGrab, ctl, env)
+                            end
+                        end
+                    end)
+
+                    task.defer(function()
+                        -- animación propia; si el modelo no tiene las articulaciones, queda el idle de Roblox de antes
+                        local okRig, rig = pcall(HomeAnim.Rig, model)
+                        if okRig and rig and rig.count >= 4 then
+                            HomeAnim.PlayerCtl = HomeAnim.Player(rig)
+                            startAnimLoop()
                             return
                         end
                         pcall(function()
@@ -616,362 +869,4 @@ startAnimLoop()
                     end)
                 end
 
-                if videoData and videoData.Id and BackgroundVideo then
-                    local candidates = videoData.Ids or {videoData.Id}
-                    local candidateIndex = 1
-                    local activated = false
-                    local finished = false
-
-                    local function markFailure(videoId)
-                        self._videoFailureCache[videoId] = true
-                    end
-
-                    local function activateVideo()
-                        if activated or self._videoToken ~= mediaToken then return end
-                        activated = true
-                        finished = true
-                        BackgroundArt.Visible = false
-                        BackgroundVideo.Visible = true
-                        if not PerfOpt.Flags.StaticBackground then
-                            pcall(function() BackgroundVideo:Play() end)
-                        end
-                        print("Video de fondo reproduciendo: " .. tostring(BackgroundVideo.Video))
-                    end
-
-                    local function tryNextVideo()
-                        if activated or finished or self._videoToken ~= mediaToken then return end
-                        while candidateIndex <= #candidates and self._videoFailureCache[candidates[candidateIndex]] do
-                            candidateIndex = candidateIndex + 1
-                        end
-                        if candidateIndex > #candidates then
-                            finished = true
-                            BackgroundVideo.Visible = false
-                            BackgroundArt.Visible = true
-                            print("Videos de J1 no disponibles; se mantiene el fondo de imagen")
-                            return
-                        end
-
-                        local videoId = candidates[candidateIndex]
-                        candidateIndex = candidateIndex + 1
-                        local loaded = false
-                        pcall(function()
-                            BackgroundVideo:Pause()
-                            BackgroundVideo.Playing = false
-                            BackgroundVideo.Visible = false
-                            BackgroundVideo.Looped = videoData.Looped ~= false
-                            BackgroundVideo.Volume = math.clamp(tonumber(videoData.Volume) or 0, 0, 1)
-                            BackgroundVideo.Video = videoId
-                            self._videoConnection = BackgroundVideo.Loaded:Connect(function()
-                                loaded = true
-                                activateVideo()
-                            end)
-                        end)
-                        print("Video de fondo solicitado: " .. tostring(videoId))
-
-                        task.spawn(function()
-                            local deadline = tick() + 6
-                            while self._videoToken == mediaToken and BackgroundVideo.Parent and not loaded and not BackgroundVideo.IsLoaded and tick() < deadline do
-                                task.wait(0.15)
-                            end
-                            if self._videoToken ~= mediaToken or activated then return end
-                            if BackgroundVideo.IsLoaded then
-                                activateVideo()
-                            else
-                                markFailure(videoId)
-                                if self._videoConnection then
-                                    pcall(function() self._videoConnection:Disconnect() end)
-                                    self._videoConnection = nil
-                                end
-                                tryNextVideo()
-                            end
-                        end)
-                    end
-
-                    tryNextVideo()
-                else
-                    applyImages()
-                    print("Imagen de fondo actualizada")
-                end
-            end)
-        end
-
-        SavedConfig.CurrentTheme = themeName
-        SaveConfig()
-
-        local themeData = ThemeStore and ThemeStore.Themes and ThemeStore.Themes[themeName]
-        if themeData and themeData.Sound then
-            CurrentClickSound = themeData.Sound
-        elseif ThemeClickSounds[themeName] then
-            CurrentClickSound = ThemeClickSounds[themeName]
-            print("Tema " .. themeName .. " - Sonido de click personalizado activado")
-        else
-            CurrentClickSound = Sounds.Click
-        end
-
-        local autoEffect = (themeData and themeData.Effect) or ThemeAutoEffects[themeName]
-        if autoEffect and autoEffect ~= "Off" then
-            self:SetTextEffect(autoEffect)
-        else
-            self:SetTextEffect("Off")
-        end
-
-        if TopBarArt then
-            pcall(function()
-                local img = (themeData and themeData.TitleBarImage) or ThemeTitleBarImages[themeName] or ""
-                TopBarArt.Image = img
-            end)
-        end
-
-        if TabListArt then
-            pcall(function()
-                local img = (themeData and themeData.TabListImage) or ThemeTabListImages[themeName] or ""
-                TabListArt.Image = img
-                TabList.BackgroundTransparency = Theme.TransparentTabs and 1 or (img ~= "" and 0.5 or 0)
-            end)
-        end
-
-        CurrentTheme = themeName
-
-        buildAnimatedBorder(Main, Theme.Border, UDim.new(0, 10))
-
-        for _, floatData in ipairs(Window.FloatingToggles or {}) do
-            if floatData.Window and floatData.Window.Parent and not floatData.Window:GetAttribute("YYPillV5") then
-                buildAnimatedBorder(floatData.Window, Theme.Border, UDim.new(1, 0), true)
-            end
-        end
-
-        for _, obj in ipairs(TextObjs.mainList()) do -- v16: sin recorrer el chat global
-            if obj:GetAttribute("IsSliderHolder") then
-                buildAnimatedBorder(obj, Theme.Border, UDim.new(0, 12), true)
-            end
-        end
-
-        if self._refreshEffectRows then
-            self._refreshEffectRows()
-        end
-        if self._refreshShaderCustomTheme then
-            self._refreshShaderCustomTheme()
-        end
-    end
-
-    -- Efectos de texto nuevos: cada uno es una función (tiempo -> color). Los usan SetTextEffect y las
-    -- muestras de la pestaña Efectos. Window._TEciclo pasa suave por una lista de colores (sin locales nuevos).
-    Window._TEciclo = function(colores, vel)
-        return function(t)
-            local n = #colores
-            local x = (t * vel) % n
-            local i = math.floor(x)
-            local f = x - i
-            f = f * f * (3 - 2 * f)
-            return colores[i + 1]:Lerp(colores[(i + 1) % n + 1], f)
-        end
-    end
-    Window._TextEffectExtra = {
-        Aurora = Window._TEciclo({Color3.fromRGB(60, 255, 170), Color3.fromRGB(40, 200, 255), Color3.fromRGB(170, 90, 255), Color3.fromRGB(80, 255, 220)}, 0.35),
-        Ocean = Window._TEciclo({Color3.fromRGB(20, 110, 220), Color3.fromRGB(60, 200, 255), Color3.fromRGB(200, 245, 255), Color3.fromRGB(40, 160, 240)}, 0.3),
-        CottonCandy = Window._TEciclo({Color3.fromRGB(255, 170, 220), Color3.fromRGB(255, 255, 255), Color3.fromRGB(150, 215, 255)}, 0.4),
-        Lava = Window._TEciclo({Color3.fromRGB(120, 10, 0), Color3.fromRGB(255, 60, 0), Color3.fromRGB(255, 170, 30), Color3.fromRGB(200, 30, 0)}, 0.55),
-        Galaxy = Window._TEciclo({Color3.fromRGB(110, 60, 255), Color3.fromRGB(40, 120, 255), Color3.fromRGB(255, 90, 200), Color3.fromRGB(200, 170, 255)}, 0.3),
-        Mint = Window._TEciclo({Color3.fromRGB(150, 255, 200), Color3.fromRGB(255, 255, 255), Color3.fromRGB(90, 230, 170)}, 0.35),
-        Vaporwave = Window._TEciclo({Color3.fromRGB(255, 110, 210), Color3.fromRGB(120, 240, 255), Color3.fromRGB(190, 130, 255)}, 0.45),
-        Sakura = Window._TEciclo({Color3.fromRGB(255, 190, 210), Color3.fromRGB(255, 120, 165), Color3.fromRGB(255, 240, 245)}, 0.3),
-        Toxic = Window._TEciclo({Color3.fromRGB(140, 255, 20), Color3.fromRGB(230, 255, 60), Color3.fromRGB(40, 220, 60)}, 0.8),
-        Christmas = Window._TEciclo({Color3.fromRGB(230, 40, 50), Color3.fromRGB(255, 255, 255), Color3.fromRGB(40, 190, 80), Color3.fromRGB(255, 255, 255)}, 0.6),
-        Chrome = Window._TEciclo({Color3.fromRGB(150, 155, 165), Color3.fromRGB(255, 255, 255), Color3.fromRGB(200, 205, 215), Color3.fromRGB(110, 115, 125)}, 0.7),
-        Electric = function(t)
-            local base = Color3.fromRGB(40, 130, 255):Lerp(Color3.fromRGB(120, 220, 255), (math.sin(t * 4) + 1) / 2)
-            if math.sin(t * 23) * math.sin(t * 7.3) > 0.82 then return Color3.new(1, 1, 1) end
-            return base
-        end,
-        Heartbeat = function(t)
-            local p = t % 1.1
-            local v = math.exp(-((p - 0.1) / 0.06) ^ 2) + 0.7 * math.exp(-((p - 0.32) / 0.07) ^ 2)
-            return Color3.fromRGB(110, 0, 20):Lerp(Color3.fromRGB(255, 70, 110), math.clamp(v, 0, 1))
-        end,
-    }
-
-    function Window:SetTextEffect(mode)
-        stopTextEffect()
-        Window.CurrentTextEffect = mode
-        SavedConfig.CurrentEffect = mode
-        SaveConfig()
-        -- Optimización: el efecto elegido queda guardado, pero no corre su loop
-        if PerfOpt.Flags.NoTextEffects then mode = "Off" end
-
-        if mode == "Off" then
-            for _, obj in ipairs(getAllTextObjects()) do
-                local role = obj:GetAttribute("ThemeTextRole")
-                if role and Theme[role] then
-                    obj.TextColor3 = Theme[role]
-                elseif not role then
-                    obj.TextColor3 = Theme.Text
-                end
-            end
-            return
-        end
-
-        local elapsed = 0
-        local RunService = game:GetService("RunService")
-
-        if mode == "WhiteCyan" then
-            local colorA = Color3.fromRGB(255, 255, 255)
-            local colorB = Color3.fromRGB(120, 225, 255)
-            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
-                local alpha = (math.sin(elapsed * 1.6) + 1) / 2
-                applyTextColorToAll(colorA:Lerp(colorB, alpha))
-            end))
-
-        elseif mode == "WhitePink" then
-            local colorA = Color3.fromRGB(255, 255, 255)
-            local colorB = Color3.fromRGB(255, 130, 205)
-            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
-                local alpha = (math.sin(elapsed * 0.6) + 1) / 2
-                applyTextColorToAll(colorA:Lerp(colorB, alpha))
-            end))
-
-        elseif mode == "Rainbow" then
-            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
-                local hue = (elapsed * 0.12) % 1
-                applyTextColorToAll(Color3.fromHSV(hue, 0.85, 1))
-            end))
-
-        elseif mode == "CatRainbow" then
-            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
-                local cycle = (elapsed * 5) % 1
-                
-                local color
-                if cycle < 0.5 then
-                    local t = cycle * 2
-                    color = Color3.fromRGB(
-                        255,
-                        math.floor(100 + (255 - 100) * t),
-                        math.floor(150 + (255 - 150) * t)
-                    )
-                else
-                    local t = (cycle - 0.5) * 2
-                    color = Color3.fromRGB(
-                        255,
-                        math.floor(255 - (255 - 100) * t),
-                        math.floor(255 - (255 - 150) * t)
-                    )
-                end
-                
-                applyTextColorToAll(color)
-            end))
-
-        elseif mode == "RainbowDarkWhite" then
-            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
-                local cycle = (elapsed * 0.25) % 1
-                
-                local color = Color3.fromRGB(
-                    math.floor(255 * cycle),
-                    math.floor(255 * cycle),
-                    math.floor(255 * cycle)
-                )
-                
-                applyTextColorToAll(color)
-            end))
-
-        elseif mode == "ErisRainbow" then
-            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
-                local cycle = (elapsed * 0.167) % 1
-                
-                local color
-                if cycle < 0.333 then
-                    local t = cycle / 0.333
-                    color = Color3.fromRGB(
-                        math.floor(255 - 255 * t),
-                        0,
-                        0
-                    )
-                elseif cycle < 0.667 then
-                    local t = (cycle - 0.333) / 0.334
-                    color = Color3.fromRGB(
-                        math.floor(255 * t),
-                        math.floor(255 * t),
-                        math.floor(255 * t)
-                    )
-                else
-                    local t = (cycle - 0.667) / 0.333
-                    color = Color3.fromRGB(
-                        255,
-                        math.floor(255 - 255 * t),
-                        math.floor(255 - 255 * t)
-                    )
-                end
-                
-                applyTextColorToAll(color)
-            end))
-
-        elseif mode == "ShylfieRainbow" then
-            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
-                local cycle = (elapsed * 0.4) % 1
-
-                local color
-                if cycle < 0.5 then
-                    local t = cycle * 2
-                    color = Color3.fromRGB(
-                        255,
-                        math.floor(215 + (255 - 215) * t),
-                        math.floor(0 + 255 * t)
-                    )
-                else
-                    local t = (cycle - 0.5) * 2
-                    color = Color3.fromRGB(
-                        255,
-                        math.floor(255 - (255 - 215) * t),
-                        math.floor(255 - 255 * t)
-                    )
-                end
-
-                applyTextColorToAll(color)
-            end))
-
-        elseif mode == "SukunaRainbow" then
-            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
-                local cycle = (elapsed * 0.4) % 1
-
-                local color
-                if cycle < 0.5 then
-                    local t = cycle * 2
-                    color = Color3.fromRGB(
-                        math.floor(200 * t),
-                        math.floor(20 * t),
-                        math.floor(25 * t)
-                    )
-                else
-                    local t = (cycle - 0.5) * 2
-                    color = Color3.fromRGB(
-                        math.floor(200 - 200 * t),
-                        math.floor(20 - 20 * t),
-                        math.floor(25 - 25 * t)
-                    )
-                end
-
-                applyTextColorToAll(color)
-            end))
-
-        elseif mode == "NeonPulse" then
-            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
-                local pulse = (math.sin(elapsed * 3.5) + 1) / 2
-                local color = Color3.fromRGB(
-                    math.floor(0 + 100 * (1 - pulse)),
-                    math.floor(200 + 55 * pulse),
-                    math.floor(180 + 75 * pulse)
-                )
-                applyTextColorToAll(color)
-            end))
-
-        elseif mode == "GoldenShine" then
-            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
-                local shine = (ma
+                i

@@ -445,8 +445,14 @@ v == "Float" then
         end)
     end
 
+    local QuickMenu -- menú rápido del ícono (se arma más abajo)
     ToggleButton.MouseButton1Click:Connect(function()
         if ToggleButton:GetAttribute("IsCapsule") and capsuleLastRelX < 42 then
+            return
+        end
+        -- menú rápido: si este toque abrió el menú (mantener presionado), no abre/cierra la ventana
+        if QuickMenu and QuickMenu.Fired then
+            QuickMenu.Fired = false
             return
         end
 
@@ -503,6 +509,189 @@ v == "Float" then
             end
         end))
     end
+
+
+    -- MENÚ RÁPIDO (pedido de Nick): mantener presionado el ícono de Yin Yang 0,6 s abre un círculo con tus
+    -- FAVORITOS (los interruptores de la pestaña Favo) para prenderlos/apagarlos sin abrir la ventana. Tocar fuera
+    -- o la X del centro lo cierra. Si no tenés favoritos, avisa cómo agregarlos.
+    QuickMenu = { Open = false, Fired = false, Token = 0 }
+    function QuickMenu.Entries()
+        local list, seen = {}, {}
+        local fav = AutoTabFavoritosRef
+        if not fav then return list end
+        local pools = { fav.Page }
+        if fav._Segments and fav._Segments.Parked then table.insert(pools, fav._Segments.Parked) end
+        local fns = Window._ToggleFns or {}
+        for _, pool in ipairs(pools) do
+            for _, d in ipairs(pool:GetDescendants()) do
+                local f = fns[d]
+                if f and not seen[d] then
+                    seen[d] = true
+                    table.insert(list, f)
+                    if #list >= 10 then return list end
+                end
+            end
+        end
+        return list
+    end
+    function QuickMenu.Close()
+        if not QuickMenu.Open then return end
+        QuickMenu.Open = false
+        local layer = QuickMenu.Layer
+        QuickMenu.Layer = nil
+        if layer then
+            for _, item in ipairs(layer:GetChildren()) do
+                local sc = item:FindFirstChildOfClass("UIScale")
+                if sc then TweenService:Create(sc, TweenInfo.new(0.12), { Scale = 0 }):Play() end
+            end
+            task.delay(0.14, function() pcall(function() layer:Destroy() end) end)
+        end
+    end
+    function QuickMenu.Show()
+        if QuickMenu.Open then return end
+        QuickMenu.Open = true
+        local entries = QuickMenu.Entries()
+        local layer = mk("TextButton", {
+            Name = "YYQuickMenu",
+            Size = UDim2.fromScale(1, 1),
+            BackgroundColor3 = Color3.new(0, 0, 0),
+            BackgroundTransparency = 1,
+            Text = "",
+            AutoButtonColor = false,
+            ZIndex = 1200,
+        }, ScreenGui)
+        QuickMenu.Layer = layer
+        TweenService:Create(layer, TweenInfo.new(0.2), { BackgroundTransparency = 0.55 }):Play()
+        layer.MouseButton1Click:Connect(QuickMenu.Close)
+        -- centro del círculo: el ícono (corrido hacia adentro de la pantalla para que el círculo entre)
+        local scr = ScreenGui.AbsoluteSize
+        local radius = (#entries > 6) and 112 or 92
+        local c = ToggleButton.AbsolutePosition + ToggleButton.AbsoluteSize / 2 - layer.AbsolutePosition
+        local margin = radius + 44
+        c = Vector2.new(math.clamp(c.X, margin, math.max(margin, scr.X - margin)), math.clamp(c.Y, margin, math.max(margin, scr.Y - margin)))
+        local function pop(obj, delay)
+            local sc = mk("UIScale", { Scale = 0 }, obj)
+            task.delay(delay or 0, function()
+                if obj.Parent then TweenService:Create(sc, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play() end
+            end)
+        end
+        -- centro: X para cerrar
+        local mid = mk("TextButton", {
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromOffset(c.X, c.Y),
+            Size = UDim2.fromOffset(46, 46),
+            BackgroundColor3 = Theme.Background,
+            Text = "X",
+            TextColor3 = Theme.Text,
+            Font = Enum.Font.GothamBlack,
+            TextSize = 14,
+            AutoButtonColor = false,
+            ZIndex = 1202,
+        }, layer)
+        corner(mid, 999)
+        mk("UIStroke", { Color = Theme.Accent, Thickness = 2, Transparency = 0.2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, mid)
+        mid.MouseButton1Click:Connect(QuickMenu.Close)
+        pop(mid, 0)
+        if #entries == 0 then
+            local hint = mk("TextLabel", {
+                AnchorPoint = Vector2.new(0.5, 0),
+                Position = UDim2.fromOffset(c.X, c.Y + 34),
+                Size = UDim2.fromOffset(240, 36),
+                BackgroundColor3 = Theme.Background,
+                BackgroundTransparency = 0.1,
+                Text = GetText("Todavía no tenés favoritos: tocá la estrella de una opción.", "No favorites yet: tap the star on an option."),
+                TextColor3 = Theme.Text,
+                TextWrapped = true,
+                Font = Enum.Font.GothamMedium,
+                TextSize = 11,
+                ZIndex = 1202,
+            }, layer)
+            corner(hint, 10)
+            pop(hint, 0.05)
+            return
+        end
+        for i, f in ipairs(entries) do
+            local ang = math.rad(-90 + (i - 1) * 360 / #entries)
+            local pos = c + Vector2.new(math.cos(ang), math.sin(ang)) * radius
+            local on = false
+            pcall(function() on = f.Get() == true end)
+            local chip = mk("TextButton", {
+                AnchorPoint = Vector2.new(0.5, 0.5),
+                Position = UDim2.fromOffset(pos.X, pos.Y),
+                Size = UDim2.fromOffset(84, 38),
+                BackgroundColor3 = Theme.Background,
+                BackgroundTransparency = 0.05,
+                Text = "",
+                AutoButtonColor = false,
+                ZIndex = 1202,
+            }, layer)
+            corner(chip, 999)
+            local st = mk("UIStroke", { Color = Theme.Accent, Thickness = 1.5, Transparency = 0.6, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, chip)
+            local dot = mk("Frame", {
+                AnchorPoint = Vector2.new(0, 0.5),
+                Position = UDim2.new(0, 9, 0.5, 0),
+                Size = UDim2.fromOffset(8, 8),
+                BackgroundColor3 = Theme.Accent,
+                ZIndex = 1203,
+            }, chip)
+            corner(dot, 999)
+            local lbl = mk("TextLabel", {
+                Size = UDim2.new(1, -26, 1, -4),
+                Position = UDim2.fromOffset(21, 2),
+                BackgroundTransparency = 1,
+                Text = "",
+                TextColor3 = Theme.Text,
+                TextWrapped = true,
+                Font = Enum.Font.GothamBold,
+                TextSize = 10,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                ZIndex = 1203,
+            }, chip)
+            pcall(function() lbl.Text = tostring(f.Name()) end)
+            local function paint()
+                chip.BackgroundColor3 = on and Theme.Accent or Theme.Background
+                lbl.TextColor3 = on and Color3.new(0, 0, 0) or Theme.Text
+                dot.BackgroundColor3 = on and Color3.new(0, 0, 0) or Theme.Accent
+                dot.BackgroundTransparency = on and 0.2 or 0.5
+                st.Transparency = on and 0.1 or 0.6
+            end
+            paint()
+            chip.MouseButton1Click:Connect(function()
+                pcall(f.Flip)
+                pcall(function() on = f.Get() == true end)
+                paint()
+            end)
+            pop(chip, 0.03 * i)
+        end
+    end
+    -- mantener 0,6 s sin arrastrar = menú rápido (el clic de ese toque no abre/cierra la ventana)
+    ToggleButton.InputBegan:Connect(function(input)
+        if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
+        QuickMenu.Token = QuickMenu.Token + 1
+        QuickMenu.Fired = false
+        local token, from = QuickMenu.Token, input.Position
+        local moved = false
+        local conn
+        conn = UserInputService.InputChanged:Connect(function(i2)
+            if (i2.UserInputType == Enum.UserInputType.MouseMovement or i2.UserInputType == Enum.UserInputType.Touch)
+                and (Vector2.new(i2.Position.X, i2.Position.Y) - Vector2.new(from.X, from.Y)).Magnitude > 8 then
+                moved = true
+            end
+        end)
+        task.delay(0.6, function()
+            if conn then conn:Disconnect() end
+            if QuickMenu.Token == token and not moved then
+                QuickMenu.Fired = true
+                playSound(Sounds.Click, 0.5)
+                pcall(QuickMenu.Show)
+            end
+        end)
+    end)
+    ToggleButton.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            QuickMenu.Token = QuickMenu.Token + 1 -- soltaste antes de 0,6 s: no abre
+        end
+    end)
 
     local TopBar = mk("Frame", {
         Size = UDim2.new(1, 0, 0, 56),

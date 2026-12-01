@@ -1,4 +1,405 @@
-   end
+
+        end
+        local video = Window.BackgroundVideo
+        if video then
+            local inset = Window.CompactNavigation and 58 or 0
+            video.Position = UDim2.new(0, -inset, 0.5, 0)
+            video.Size = UDim2.new(1, 15 + inset, 1, 30)
+        end
+        TopBar.BackgroundTransparency = full and 1 or 0
+        -- textos legibles sobre la imagen (solo Navidad): contorno oscuro en el título, la insignia, el texto de
+        -- abajo del boombox y los nombres de las pestañas. Con otro tema se restaura el contorno que tenían.
+        local function strokeText(obj)
+            if not (obj:IsA("TextLabel") or obj:IsA("TextButton")) then return end
+            if not (obj:GetAttribute("NavidadTextStroke") or obj:IsDescendantOf(TabList)) then return end
+            if full then
+                if obj:GetAttribute("NavOrigStrokeT") == nil then
+                    obj:SetAttribute("NavOrigStrokeT", obj.TextStrokeTransparency)
+                    obj:SetAttribute("NavOrigStrokeC", obj.TextStrokeColor3)
+                end
+                obj.TextStrokeColor3 = Color3.new(0, 0, 0)
+                obj.TextStrokeTransparency = 0.35
+            elseif obj:GetAttribute("NavOrigStrokeT") ~= nil then
+                obj.TextStrokeTransparency = obj:GetAttribute("NavOrigStrokeT")
+                obj.TextStrokeColor3 = obj:GetAttribute("NavOrigStrokeC")
+                obj:SetAttribute("NavOrigStrokeT", nil)
+                obj:SetAttribute("NavOrigStrokeC", nil)
+            end
+        end
+        for _, obj in ipairs(TabList:GetDescendants()) do strokeText(obj) end
+        for _, obj in ipairs(TopBar:GetDescendants()) do strokeText(obj) end
+        for _, obj in ipairs(Main:GetChildren()) do strokeText(obj) end
+        if Boom and Boom.Icon then
+            local isNav = Window._ApplyNavidadIcon(Boom.Icon)
+            Boom.Icon.Size = isNav and UDim2.new(0, 22, 0, 22) or UDim2.new(0, 14, 0, 14)
+            Boom.Icon.ImageColor3 = isNav and Color3.new(1, 1, 1) or getContrastColor(Theme.Accent)
+        end
+        for _, img in ipairs(Window._NavidadIcons) do
+            if img.Parent then Window._ApplyNavidadIcon(img) end
+        end
+        pcall(Window._SetSnow, full)
+    end
+    Window._ApplyFullBackground()
+    -- al maximizar/restaurar cambia la esquina de Main: el fondo completo la sigue
+    if Main:FindFirstChildOfClass("UICorner") then
+        Main:FindFirstChildOfClass("UICorner"):GetPropertyChangedSignal("CornerRadius"):Connect(Window._ApplyFullBackground)
+    end
+    -- pestañas creadas después (las del script): con Navidad activo reciben el contorno (una sola pasada por frame)
+    TabList.DescendantAdded:Connect(function()
+        if Theme.FullBackground ~= true or Window._FullBgQueued then return end
+        Window._FullBgQueued = true
+        task.defer(function()
+            Window._FullBgQueued = false
+            Window._ApplyFullBackground()
+        end)
+    end)
+
+
+    local Overlay = mk("Frame", {
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundTransparency = 1,
+        ZIndex = 200,
+    }, Main)
+
+    local currentDropdownClose = nil
+
+    local function attachDropdownBehavior(Holder, Click, Chevron, optionsCount, buildPopupContents)
+        local isOpen = false
+        local closePopup
+
+        local function open()
+            if currentDropdownClose then currentDropdownClose() end
+            isOpen = true
+            Chevron.Text = "^"
+
+            local backdrop = mk("TextButton", {
+                Parent = Overlay,
+                Size = UDim2.new(1, 0, 1, 0),
+                BackgroundTransparency = 1,
+                Text = "",
+                ZIndex = 201
+            })
+
+            local relX = Holder.AbsolutePosition.X - Main.AbsolutePosition.X
+            local relY = Holder.AbsolutePosition.Y - Main.AbsolutePosition.Y + Holder.AbsoluteSize.Y + 4
+            local itemH = 32
+            local maxH = 160
+            local contentH = math.max(optionsCount, 1) * (itemH + 4) + 8
+            local popupH = math.min(contentH, maxH)
+
+            local Popup = mk("ScrollingFrame", {
+                Parent = Overlay,
+                Position = UDim2.new(0, relX, 0, relY),
+                Size = UDim2.new(0, Holder.AbsoluteSize.X, 0, popupH),
+                BackgroundColor3 = Theme.Background,
+                BorderSizePixel = 0,
+                ScrollBarThickness = 3,
+                ElasticBehavior = Enum.ElasticBehavior.Never,
+                CanvasPosition = Vector2.new(0, 0),
+                AutomaticCanvasSize = Enum.AutomaticSize.Y,
+                ZIndex = 202
+            })
+            Popup:SetAttribute("ThemeRole", "Background")
+            corner(Popup, 6)
+            stroke(Popup, Theme.Stroke, 1.5, 0)
+            mk("UIListLayout", {Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder}, Popup)
+            mk("UIPadding", {
+                PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 4),
+                PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4)
+            }, Popup)
+
+            closePopup = function()
+                isOpen = false
+                Chevron.Text = "v"
+                backdrop:Destroy()
+                Popup:Destroy()
+                currentDropdownClose = nil
+            end
+            currentDropdownClose = closePopup
+            backdrop.MouseButton1Click:Connect(function() closePopup() end)
+
+            buildPopupContents(Popup, closePopup)
+        end
+
+        Click.MouseButton1Click:Connect(function()
+            if isOpen then
+                if closePopup then closePopup() end
+            else
+                open()
+            end
+        end)
+    end
+
+    local function keyNameToDisplay(keyName)
+        if type(keyName) ~= "string" or keyName == "" then
+            return GetText("Sin tecla", "No key")
+        end
+
+        local displayName = keyName
+        pcall(function()
+            local keyCode = Enum.KeyCode[keyName]
+            if keyCode then
+                local formatted = UserInputService:GetStringForKeyCode(
+                    keyCode,
+                    Enum.KeyCodeStringFormat.Short
+                )
+                if type(formatted) == "string" and formatted ~= "" then
+                    displayName = formatted
+                end
+            end
+        end)
+        return displayName
+    end
+
+    local function updateKeybindButton(entry)
+        if entry and entry.Button and entry.Button.Parent then
+            entry.Button.Text = GetText("Tecla: ", "Key: ") .. keyNameToDisplay(entry.KeyName)
+            entry.Button.TextColor3 = Theme.TextDim
+        end
+    end
+
+    Window.BeginKeybindCapture = function(entry)
+        if not entry or not entry.Button or not entry.Button.Parent then return end
+
+        if Window._keybindCapture and Window._keybindCapture ~= entry then
+            Window._keybindCapture.Capturing = false
+            updateKeybindButton(Window._keybindCapture)
+        end
+
+        entry.Capturing = true
+        Window._keybindCapture = entry
+        entry.Button.Text = GetText("Pulsa una tecla", "Press a key")
+        entry.Button.TextColor3 = Theme.AccentText
+    end
+
+    Window.RegisterKeybind = function(id, button, activate)
+        if type(id) ~= "string" or id == "" or not button or type(activate) ~= "function" then
+            return nil
+        end
+
+        local entry = Window.Keybinds[id] or {}
+        entry.Button = button
+        entry.Activate = activate
+        entry.KeyName = SavedConfig.Keybinds[id]
+        entry.Capturing = false
+
+        entry.Update = function()
+            updateKeybindButton(entry)
+        end
+
+        entry.SetKey = function(keyName)
+            if type(keyName) ~= "string" or keyName == "" then return end
+
+            for otherId, other in pairs(Window.Keybinds) do
+                if otherId ~= id and other.KeyName == keyName then
+                    other.KeyName = nil
+                    SavedConfig.Keybinds[otherId] = nil
+                    if other.Update then other.Update() end
+                end
+            end
+
+            entry.KeyName = keyName
+            SavedConfig.Keybinds[id] = keyName
+            entry.Capturing = false
+            if Window._keybindCapture == entry then
+                Window._keybindCapture = nil
+            end
+            updateKeybindButton(entry)
+            SaveConfig()
+        end
+
+        entry.Clear = function()
+            entry.KeyName = nil
+            SavedConfig.Keybinds[id] = nil
+            entry.Capturing = false
+            if Window._keybindCapture == entry then
+                Window._keybindCapture = nil
+            end
+            updateKeybindButton(entry)
+            SaveConfig()
+        end
+
+        Window.Keybinds[id] = entry
+        updateKeybindButton(entry)
+        return entry
+    end
+
+    Window.ComboMembers = {}
+    Window.ComboSlot = nil
+
+    Window.RefreshComboLabel = function()
+        if not Window.ComboSlot then return end
+        local text
+        if #Window.ComboMembers == 0 then
+            text = GetText("Vacío", "Empty")
+        else
+            local initials = {}
+            for _, member in ipairs(Window.ComboMembers) do
+                table.insert(initials, member.Initial)
+            end
+            text = table.concat(initials, "+")
+        end
+        Window.ComboSlot.Label.Text = text
+        if Window.ComboSlot.FloatLabel then
+            Window.ComboSlot.FloatLabel.Text = text
+        end
+    end
+
+    Window.AddComboMember = function(member)
+        table.insert(Window.ComboMembers, member)
+        Window.RefreshComboLabel()
+    end
+
+    Window.RemoveComboMember = function(member)
+        for i, m in ipairs(Window.ComboMembers) do
+            if m == member then
+                table.remove(Window.ComboMembers, i)
+                break
+            end
+        end
+        Window.RefreshComboLabel()
+    end
+
+    track(UserInputService.InputBegan:Connect(function(input, _gameProcessedEvent)
+        local capture = Window._keybindCapture
+        if capture then
+            if input.UserInputType == Enum.UserInputType.Keyboard then
+                if input.KeyCode == Enum.KeyCode.Escape then
+                    capture.Capturing = false
+                    Window._keybindCapture = nil
+                    updateKeybindButton(capture)
+                elseif input.KeyCode ~= Enum.KeyCode.Unknown then
+                    capture.SetKey(input.KeyCode.Name)
+                end
+            end
+            return
+        end
+
+        if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
+        if input.KeyCode == Enum.KeyCode.Unknown then return end
+
+        local focusedTextBox = nil
+        pcall(function()
+            focusedTextBox = UserInputService:GetFocusedTextBox()
+        end)
+        if focusedTextBox then return end
+
+        local keyName = input.KeyCode.Name
+        for _, entry in pairs(Window.Keybinds) do
+            if entry.KeyName == keyName and type(entry.Activate) == "function" then
+                task.spawn(function()
+                    pcall(entry.Activate)
+                end)
+                break
+            end
+        end
+    end))
+
+    pcall(function()
+        Window.BackgroundVideo = mk("VideoFrame", {
+            Name = "BackgroundVideo",
+            Parent = ContentArea,
+            AnchorPoint = Vector2.new(0, 0.5),
+            Position = UDim2.new(0, 0, 0.5, 0),
+            Size = UDim2.new(1, 15, 1, 30),
+            BackgroundTransparency = 1,
+            Video = "",
+            Looped = true,
+            Playing = false,
+            Volume = 0,
+            Visible = false,
+            Active = false,
+            ZIndex = 5,
+        })
+        corner(Window.BackgroundVideo, 8)
+    end)
+    Window.VideoBackgroundSupported = Window.BackgroundVideo ~= nil
+
+    Window.ApplyFloatingStyle = function()
+        local isCircleStyle = (SavedConfig.FloatingToggleStyle or "Pill") == "Circle"
+        local floatW = isCircleStyle and 64 or 200
+        local floatH = isCircleStyle and 64 or 36
+
+        for _, floatData in ipairs(Window.FloatingToggles or {}) do
+            local win = floatData and floatData.Window
+            if win and win.Parent and win:GetAttribute("SupportsFloatStyle") and not win:GetAttribute("YYPillV5") then
+                local winHasLinkedSlider = win:GetAttribute("HasLinkedSlider")
+                local thisFloatW = winHasLinkedSlider and 200 or floatW
+                local thisFloatH = winHasLinkedSlider and (36 + 40) or floatH
+                local thisIsCircle = isCircleStyle and not winHasLinkedSlider
+
+                local curCenterX = win.Position.X.Offset + win.Size.X.Offset / 2
+                local curCenterY = win.Position.Y.Offset + win.Size.Y.Offset / 2
+
+                win.Size = UDim2.fromOffset(thisFloatW, thisFloatH)
+                win.Position = UDim2.new(
+                    win.Position.X.Scale, curCenterX - thisFloatW / 2,
+                    win.Position.Y.Scale, curCenterY - thisFloatH / 2
+                )
+                win.BackgroundTransparency = thisIsCircle and 0.55 or 0.30
+
+                local existingGradient = win:FindFirstChildOfClass("UIGradient")
+                if thisIsCircle then
+                    if existingGradient then existingGradient:Destroy() end
+                elseif not existingGradient then
+                    mk("UIGradient", {
+                        Color = ColorSequence.new({
+                            ColorSequenceKeypoint.new(0,   Color3.fromRGB(180, 185, 200)),
+                            ColorSequenceKeypoint.new(0.5, Color3.fromRGB(240, 243, 250)),
+                            ColorSequenceKeypoint.new(1,   Color3.fromRGB(180, 185, 200)),
+                        }),
+                        Transparency = NumberSequence.new({
+                            NumberSequenceKeypoint.new(0,   0.45),
+                            NumberSequenceKeypoint.new(0.5, 0.15),
+                            NumberSequenceKeypoint.new(1,   0.45),
+                        }),
+                        Rotation = 90,
+                    }, win)
+                end
+
+                local existingStroke = win:FindFirstChildOfClass("UIStroke")
+                if existingStroke then
+                    existingStroke.Thickness = thisIsCircle and 3 or 2.5
+                end
+
+                local label = win:FindFirstChildOfClass("TextLabel")
+                if label and not winHasLinkedSlider then
+                    label.Size = thisIsCircle and UDim2.new(1, -24, 1, -24) or UDim2.new(1, -24, 1, 0)
+                    label.Position = thisIsCircle and UDim2.new(0, 12, 0, 12) or UDim2.new(0, 12, 0, 0)
+                    label.TextSize = thisIsCircle and 11 or 21
+                    label.TextWrapped = thisIsCircle
+                    label.TextTruncate = thisIsCircle and Enum.TextTruncate.None or Enum.TextTruncate.AtEnd
+                end
+                if floatData.ClampPosition then
+                    pcall(floatData.ClampPosition)
+                end
+            end
+        end
+    end
+    Window.TopBarArt     = TopBarArt
+    Window.TabListArt    = TabListArt
+
+    local LibrarySizePresets = {
+        Small  = { Width = 500,  Height = 430 },
+        Large  = { Width = 760,  Height = 720 },
+        PC     = { Width = 920,  Height = 620 },
+    }
+
+    local LibrarySizeMode = ((SavedConfig.LibrarySizeMode or "Small") == "Large") and "Large" or "Small"
+
+    local function getCurrentLibraryPreset()
+        return LibrarySizePresets[LibrarySizeMode] or LibrarySizePresets.Small
+    end
+
+    Window.DetectPlatformType = function()
+        local preferredInput = nil
+        pcall(function()
+            local preferred = UserInputService.PreferredInput
+            if preferred == Enum.PreferredInput.KeyboardAndMouse then
+                preferredInput = "PC"
+            elseif preferred == Enum.PreferredInput.Touch then
+                preferredInput = "Mobile"
+            end
         end)
         if preferredInput then return preferredInput end
 
@@ -640,315 +1041,4 @@
                     local title = mk("TextLabel", {
                         Size = UDim2.fromOffset(0, 18), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1,
                         Text = name, TextColor3 = Theme.Text, Font = Enum.Font.GothamBold, TextSize = 13,
-                        TextXAlignment = Enum.TextXAlignment.Left, TextTransparency = 1, ZIndex = 2008,
-                    }, texts)
-                    local sub = mk("TextLabel", {
-                        Position = UDim2.fromOffset(0, 18), Size = UDim2.fromOffset(0, 14), AutomaticSize = Enum.AutomaticSize.X,
-                        BackgroundTransparency = 1, Text = on and GetText("Activado", "Enabled") or GetText("Desactivado", "Disabled"),
-                        TextColor3 = on and Theme.Accent or Theme.TextDim, Font = Enum.Font.GothamMedium, TextSize = 11,
-                        TextXAlignment = Enum.TextXAlignment.Left, TextTransparency = 1, ZIndex = 2008,
-                    }, texts)
-                    local mine = toast
-                    -- entra subiendo y se va bajando (animación propia, sin tweens)
-                    task.spawn(function()
-                        local t0 = os.clock()
-                        while mine.Parent do
-                            local t = os.clock() - t0
-                            local a = t < 0.25 and t / 0.25 or (t > 1.5 and math.max(0, 1 - (t - 1.5) / 0.25) or 1)
-                            local e = 1 - (1 - a) ^ 3
-                            mine.Position = UDim2.new(0.5, 0, 1, 10 - 34 * e)
-                            mine.BackgroundTransparency = 1 - 0.95 * e
-                            ts.Transparency = 1 - 0.8 * e
-                            badge.BackgroundTransparency = 1 - e
-                            mark.TextTransparency = 1 - e
-                            title.TextTransparency = 1 - e
-                            sub.TextTransparency = 1 - e
-                            if t > 1.75 then mine:Destroy() break end
-                            RunService.RenderStepped:Wait()
-                        end
-                    end)
-                end
-                for i, o in ipairs(options) do
-                    local btn = mk("TextButton", {
-                        AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(cx, cy), Size = UDim2.fromOffset(10, 25),
-                        AutomaticSize = Enum.AutomaticSize.X, BackgroundColor3 = Theme.Background, Text = "",
-                        AutoButtonColor = false, BackgroundTransparency = 1, ZIndex = 2004,
-                    }, overlay)
-                    mk("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12) }, btn)
-                    corner(btn, 999)
-                    -- el texto va en su propia etiqueta para que el degradé oscurezca solo las letras
-                    local label = mk("TextLabel", {
-                        Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1,
-                        Text = o.fn.Name(), TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = textSize,
-                        TextTransparency = 1, ZIndex = 2005,
-                    }, btn)
-                    local grad = mk("UIGradient", {}, label)
-                    local st = stroke(btn, Theme.Stroke, 1, 1)
-                    local scale = mk("UIScale", { Scale = 0.3 }, btn)
-                    local p = { fn = o.fn, btn = btn, label = label, grad = grad, stroke = st, scale = scale, i = i }
-                    pills[#pills + 1] = p
-                    paint(p)
-                    btn.MouseButton1Click:Connect(function()
-                        if p.dragged then return end
-                        p.fn.Flip()
-                        paint(p)
-                        showToast(p.fn.Name(), p.fn.Get())
-                    end)
-                end
-
-                local k, target, rot = 0, 1, 0
-                local drag = nil
-                local lastMovedAt = 0
-                local closing = false
-                local conn
-                local function close()
-                    if closing then return end
-                    closing, target = true, 0
-                end
-                dot.MouseButton1Click:Connect(close)
-                overlay.MouseButton1Click:Connect(function()
-                    if (drag and drag.moved) or os.clock() - lastMovedAt < 0.3 then return end
-                    close()
-                end)
-                local inputs = {}
-                inputs[#inputs + 1] = overlay.InputBegan:Connect(function(input)
-                    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-                        drag = { a = math.atan2(input.Position.Y - cy, input.Position.X - cx), r0 = rot, moved = false, input = input }
-                    end
-                end)
-                inputs[#inputs + 1] = UserInputService.InputChanged:Connect(function(input)
-                    if not drag then return end
-                    if input.UserInputType == Enum.UserInputType.MouseMovement or input == drag.input then
-                        local a = math.atan2(input.Position.Y - cy, input.Position.X - cx)
-                        if math.abs(a - drag.a) > 0.05 then drag.moved = true end
-                        rot = drag.r0 + (a - drag.a)
-                    end
-                end)
-                inputs[#inputs + 1] = UserInputService.InputEnded:Connect(function(input)
-                    if drag and (input == drag.input or input.UserInputType == Enum.UserInputType.MouseButton1) then
-                        local moved = drag.moved
-                        if moved then lastMovedAt = os.clock() end
-                        for _, p in ipairs(pills) do p.dragged = moved end
-                        task.defer(function()
-                            drag = nil
-                            for _, p in ipairs(pills) do p.dragged = false end
-                        end)
-                    end
-                end)
-                local n = #pills
-                conn = RunService.RenderStepped:Connect(function(dt)
-                    dt = math.min(dt, 0.05)
-                    k = k + (target - k) * math.min(dt * 7, 1)
-                    if not drag then rot = rot + dt * 0.18 end
-                    local e = 1 - (1 - math.clamp(k, 0, 1)) ^ 3
-                    orbit.Size = UDim2.fromOffset(2 * Rx * e, 2 * Ry * e)
-                    if anchor.Parent then anchor.Position = savedPos + UDim2.fromOffset(moveDelta.X * e, moveDelta.Y * e) end
-                    orbitStroke.Transparency = 1 - 0.55 * e
-                    dot.Size = UDim2.fromOffset(40, 40)
-                    for _, p in ipairs(pills) do
-                        local s = math.clamp(k * 1.25 - (p.i - 1) * 0.025, 0, 1)
-                        local ee = 1 - (1 - s) ^ 3
-                        local a = (p.i - 1) / n * math.pi * 2 + rot - math.pi / 2 + (1 - ee) * 1.8
-                        p.btn.Position = UDim2.fromOffset(cx + math.cos(a) * Rx * ee, cy + math.sin(a) * Ry * ee)
-                        p.scale.Scale = 0.3 + 0.7 * ee
-                        p.label.TextTransparency = 1 - ee
-                        p.btn.BackgroundTransparency = 1 - ee * 0.92
-                        p.stroke.Transparency = 1 - ee * (1 - (p.baseStroke or 0.45))
-                    end
-                    if closing and k < 0.03 then
-                        if anchor.Parent then anchor.Position = savedPos end
-                        conn:Disconnect()
-                        for _, c in ipairs(inputs) do c:Disconnect() end
-                        overlay:Destroy()
-                        Window._RadialOpen = false
-                    end
-                end)
-            end
-        end
-
-        function Tab:CreateContentContainer(name)
-            local container = mk("Frame", {
-                Name = name or "ContentContainer",
-                Size = UDim2.new(1, 0, 0, 0),
-                AutomaticSize = Enum.AutomaticSize.Y,
-                BackgroundTransparency = 1,
-                BorderSizePixel = 0,
-                ZIndex = 8,
-            }, TabPage)
-            mk("UIListLayout", {
-                Parent = container,
-                Padding = UDim.new(0, 6),
-                SortOrder = Enum.SortOrder.LayoutOrder,
-                VerticalAlignment = Enum.VerticalAlignment.Top,
-            })
-            return container
-        end
-
-        function Tab:SetContentContainer(container)
-            self._ContentParent = container or TabPage
-            return self._ContentParent
-        end
-
-        function Tab:GetContentContainer()
-            return self._ContentParent or TabPage
-        end
-
-        function Tab:ResetContentContainer()
-            self._ContentParent = TabPage
-            return TabPage
-        end
-
-        -- Selector de secciones al inicio de la pestaña (tipo "Chat | Work").
-        -- segments = { {Id = "mov", Es = "Movimiento", En = "Movement"}, ... }
-        -- assign(child) -> Id de la sección de ese elemento, o nil para que se vea siempre.
-        -- Lo que no es de la sección elegida se aparta (sin padre), no se destruye: conserva estado y conexiones.
-        function Tab:CreateSegments(segments, assign)
-            segments = segments or {}
-            assign = assign or function() return nil end
-            local TweenService = game:GetService("TweenService")
-            local parked = Instance.new("Folder")
-            parked.Name = "YYSegmentParking"
-            local Bar = mk("Frame", {
-                Name = "YYSegments",
-                Size = UDim2.new(1, 0, 0, 44),
-                BackgroundColor3 = Theme.Secondary,
-                BackgroundTransparency = 0.55,
-                BorderSizePixel = 0,
-                LayoutOrder = -1000000000,
-                ZIndex = 9,
-            }, TabPage)
-            Bar:SetAttribute("ThemeRole", "Secondary")
-            corner(Bar, 22)
-            stroke(Bar, Theme.Stroke, 1, 0.55)
-            local Scroll = mk("ScrollingFrame", {
-                Size = UDim2.new(1, -8, 1, -8),
-                Position = UDim2.fromOffset(4, 4),
-                BackgroundTransparency = 1,
-                BorderSizePixel = 0,
-                ScrollBarThickness = 0,
-                ScrollingDirection = Enum.ScrollingDirection.X,
-                AutomaticCanvasSize = Enum.AutomaticSize.X,
-                CanvasSize = UDim2.new(0, 0, 0, 0),
-                ZIndex = 9,
-            }, Bar)
-            mk("UIListLayout", {
-                FillDirection = Enum.FillDirection.Horizontal,
-                Padding = UDim.new(0, 4),
-                SortOrder = Enum.SortOrder.LayoutOrder,
-                VerticalAlignment = Enum.VerticalAlignment.Center,
-            }, Scroll)
-
-            local buttons, selected, applying = {}, nil, false
-            local count = #segments
-            local function apply()
-                if not selected or applying then return end
-                applying = true
-                local pool = {}
-                for _, ch in ipairs(TabPage:GetChildren()) do pool[#pool + 1] = ch end
-                for _, ch in ipairs(parked:GetChildren()) do pool[#pool + 1] = ch end
-                for _, ch in ipairs(pool) do
-                    if ch ~= Bar and ch:IsA("GuiObject") then
-                        local ok, id = pcall(assign, ch)
-                        local show = (not ok) or id == nil or id == selected
-                        local target = show and TabPage or parked
-                        if ch.Parent ~= target then ch.Parent = target end
-                    end
-                end
-                applying = false
-            end
-            local function paint()
-                for id, b in pairs(buttons) do
-                    local on = id == selected
-                    TweenService:Create(b, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-                        { BackgroundTransparency = on and 0.05 or 1, TextTransparency = on and 0 or 0.4 }):Play()
-                end
-            end
-            local function choose(id)
-                selected = id
-                paint()
-                apply()
-                TabPage.CanvasPosition = Vector2.new(0, 0)
-            end
-            -- SetSegments (Favoritos): la lista de secciones se puede rehacer sin crear otra barra
-            local function buildButtons(list)
-            for _, old in pairs(buttons) do pcall(function() old:Destroy() end) end
-            buttons = {}
-            segments = list or {}
-            count = #segments
-            for i, seg in ipairs(segments) do
-                local fits = count > 0 and count <= 4
-                local b = mk("TextButton", {
-                    Name = "Seg_" .. tostring(seg.Id),
-                    LayoutOrder = i,
-                    AutoButtonColor = false,
-                    Size = fits and UDim2.new(1 / count, -4 + 4 / count, 1, 0) or UDim2.new(0, 104, 1, 0),
-                    BackgroundColor3 = Theme.Background,
-                    BackgroundTransparency = 1,
-                    BorderSizePixel = 0,
-                    Text = GetText(seg.Es or tostring(seg.Id), seg.En or seg.Es or tostring(seg.Id)),
-                    TextColor3 = Theme.Text,
-                    TextTransparency = 0.4,
-                    TextScaled = true,
-                    Font = Enum.Font.GothamBold,
-                    ZIndex = 10,
-                }, Scroll)
-                b:SetAttribute("ThemeRole", "Background")
-                b:SetAttribute("ThemeTextRole", "Text")
-                if seg.Es then b:SetAttribute("TextSpanish", seg.Es) end
-                if seg.En then b:SetAttribute("TextEnglish", seg.En) end
-                mk("UITextSizeConstraint", { MaxTextSize = 14, MinTextSize = 9 }, b)
-                mk("UIPadding", {
-                    PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8),
-                    PaddingTop = UDim.new(0, 7), PaddingBottom = UDim.new(0, 7),
-                }, b)
-                corner(b, 18)
-                stroke(b, Theme.Stroke, 1, 0.75)
-                buttons[seg.Id] = b
-                b.MouseButton1Click:Connect(function() choose(seg.Id) end)
-            end
-            end
-            buildButtons(segments)
-            -- lo que se agregue después a la pestaña también se ordena por sección
-            TabPage.ChildAdded:Connect(function(ch)
-                if selected and not applying and ch ~= Bar then task.defer(apply) end
-            end)
-            self._Segments = { Assign = assign, Parked = parked, Bar = Bar }
-            if segments[1] then choose(segments[1].Id) end
-            return {
-                Select = choose,
-                Refresh = apply,
-                GetSelected = function() return selected end,
-                Bar = Bar,
-                Parked = parked,
-                SetSegments = function(list)
-                    buildButtons(list)
-                    local still = false
-                    for _, s in ipairs(segments) do if s.Id == selected then still = true end end
-                    if still then paint() apply() elseif segments[1] then choose(segments[1].Id) end
-                end,
-            }
-        end
-
-        local function Select()
-            TabIconCarousel.ActiveTab = Tab
-            for _, t in pairs(Window.Tabs) do
-                t.Page.Visible = false
-                t.Button.TextColor3 = Theme.Text
-                t.Button.BackgroundColor3 = Theme.Background
-                t.Button.BackgroundTransparency = Theme.TransparentTabs and 1 or 0
-            end
-            TabButton.BackgroundTransparency = 0
-            TabPage.Visible = true
-            TabPage.CanvasPosition = Vector2.new(0, 0)
-            task.defer(function()
-                if TabPage and TabPage.Parent then
-                    TabPage.CanvasPosition = Vector2.new(0, 0)
-                end
-            end)
-            TabButton.TextColor3 = Color3.fromRGB(255, 255, 255)
-            TabButton.BackgroundColor3 = Theme.TabActive
-            if Window._RefreshCompactNavigation then Window._RefreshCompactNavigation() end
-        end
-
-        TabButton.MouseButton1Click:Connect(function()
- 
+                        TextXAli

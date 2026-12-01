@@ -1,4 +1,362 @@
-/ 2) - pos.Y.Scale * viewport.Y
+local shadowOFF     = UDim2.new(0, 3,  0.5, -11)
+            local shadowON      = UDim2.new(1, -27, 0.5, -11)
+            local knobNormal    = UDim2.new(0, 24, 0, 24)
+            local knobSquishON  = UDim2.new(0, 30, 0, 22)
+            local knobSquishOFF = UDim2.new(0, 30, 0, 22)
+
+            local function applyVisual(newState, animate)
+                local t = animate and 0.18 or 0
+                local ti = TweenInfo.new(t, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+
+                local trackColor = newState and Theme.ToggleOn or Theme.AccentOff
+                local barColor   = newState and Theme.ToggleOn or Theme.AccentOff
+                TweenService:Create(Switch,     ti, {BackgroundColor3 = trackColor}):Play()
+                TweenService:Create(AccentBar,  ti, {BackgroundColor3 = barColor}):Play()
+                Switch:SetAttribute("ThemeRole",    newState and "ToggleOn" or "AccentOff")
+                AccentBar:SetAttribute("ThemeRole", newState and "ToggleOn" or "AccentOff")
+
+                local stateText  = "●  " .. (newState and GetText("Activado", "Enabled") or GetText("Desactivado", "Disabled"))
+                local stateColor = newState and Theme.ToggleOn or Theme.TextDim
+                StateLabel.Text = stateText
+                TweenService:Create(StateLabel, ti, {TextColor3 = stateColor, BackgroundColor3 = newState and Theme.ToggleOn or Theme.AccentOff}):Play()
+                StateLabel:SetAttribute("ThemeTextRole", newState and "ToggleOn" or "TextDim")
+                StateLabel:SetAttribute("ThemeRole", newState and "ToggleOn" or "AccentOff")
+                TweenService:Create(HolderStroke, ti, {Color = newState and Theme.ToggleOn or Theme.Stroke, Transparency = newState and 0.35 or 0.55}):Play()
+                HolderStroke:SetAttribute("ThemeRole", newState and "ToggleOn" or "Stroke")
+
+                if animate then
+                    local squishSize = newState and knobSquishON or knobSquishOFF
+                    TweenService:Create(Knob,       TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+                        {Size = squishSize}):Play()
+                    task.delay(0.08, function()
+                        TweenService:Create(Knob,       ti, {Size = knobNormal,
+                            Position = newState and knobON or knobOFF}):Play()
+                        TweenService:Create(KnobShadow, ti, {Position = newState and shadowON or shadowOFF}):Play()
+                    end)
+                else
+                    Knob.Size     = knobNormal
+                    Knob.Position = newState and knobON or knobOFF
+                    KnobShadow.Position = newState and shadowON or shadowOFF
+                end
+            end
+
+            Click.MouseEnter:Connect(function()
+                TweenService:Create(Holder,
+                    TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+                    {BackgroundTransparency = Holder:GetAttribute("OptionCardV5") and 0.04 or RowKit.HOVER}):Play()
+            end)
+            Click.MouseLeave:Connect(function()
+                TweenService:Create(Holder,
+                    TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+                    {BackgroundTransparency = Holder:GetAttribute("OptionCardV5") and 0.08 or RowKit.IDLE}):Play()
+            end)
+
+            Click.MouseButton1Click:Connect(function()
+                state = not state
+                playSound(Sounds.Click, 0.5)
+                RowKit.Press(Holder)
+                applyVisual(state, true)
+                pcall(cb, state)
+            end)
+
+            -- registro para la rueda de los toggles flotantes: nombre, estado y "tocar" (igual que el clic)
+            Window._ToggleFns = Window._ToggleFns or setmetatable({}, { __mode = "k" })
+            Window._ToggleFns[Holder] = {
+                Name = function() return GetText(textSpanish, textEnglish) end,
+                Get = function() return state end,
+                Flip = function()
+                    state = not state
+                    playSound(Sounds.Click, 0.5)
+                    applyVisual(state, true)
+                    pcall(cb, state)
+                end,
+            }
+
+            resetScrollTop(TabPage)
+
+            if not isMirror then
+                Window._RegisterGlobalOption(self, {
+                    Id = nameSpanish .. "::" .. textSpanish,
+                    NameSpanish = textSpanish,
+                    NameEnglish = textEnglish,
+                    Holder = Holder,
+                    Kind = "Toggle",
+                })
+            end
+
+            return {
+                SetValue = function(value)
+                    state = value
+                    playSound(Sounds.Click, 0.3)
+                    applyVisual(state, true)
+                end,
+                GetValue = function()
+                    return state
+                end,
+                Holder = Holder,
+                Switch = Switch,
+                Click = Click
+            }
+        end
+
+        function Tab:CreateDropdown(textSpanish, textEnglish, options, default, callback)
+            options = options or {}
+            local displayText = GetText(textSpanish, textEnglish)
+            local selected = default
+
+            local function selectedDisplay()
+                return selected or GetText("Elegí una opción", "Pick an option")
+            end
+
+            local Holder = mk("Frame", {
+                Parent = TabPage,
+                Size = UDim2.new(1, 0, 0, 64),
+                BackgroundColor3 = Theme.Secondary,
+                BackgroundTransparency = 0.78,
+                ZIndex = 9
+            })
+            Holder:SetAttribute("ThemeRole", "Secondary")
+            corner(Holder, 10)
+            stroke(Holder, Theme.Stroke, 1, 0.55)
+
+            local AccentBar = mk("Frame", {
+                Parent = Holder,
+                Size = UDim2.new(0, 3, 0, 36),
+                Position = UDim2.new(0, 10, 0.5, -18),
+                BackgroundColor3 = Theme.AccentOff,
+                ZIndex = 10
+            })
+            AccentBar:SetAttribute("ThemeRole", "AccentOff")
+            corner(AccentBar, 999)
+
+            local LabelTxt = mk("TextLabel", {
+                Parent = Holder,
+                Size = UDim2.new(1, -140, 0, 22),
+                Position = UDim2.new(0, 22, 0, 13),
+                BackgroundTransparency = 1,
+                Text = displayText,
+                TextColor3 = Theme.Text,
+                Font = Enum.Font.GothamBlack,
+                TextSize = 15,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                TextTruncate = Enum.TextTruncate.AtEnd,
+                ZIndex = 10
+            })
+            LabelTxt:SetAttribute("ThemeTextRole", "Text")
+            LabelTxt:SetAttribute("TextSpanish", textSpanish)
+            LabelTxt:SetAttribute("TextEnglish", textEnglish)
+
+            local StateLabel = mk("TextLabel", {
+                Parent = Holder,
+                Size = UDim2.new(1, -140, 0, 16),
+                Position = UDim2.new(0, 22, 0, 36),
+                BackgroundTransparency = 1,
+                Text = selectedDisplay(),
+                TextColor3 = Theme.TextDim,
+                Font = Enum.Font.GothamMedium,
+                TextSize = 11,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                TextTruncate = Enum.TextTruncate.AtEnd,
+                ZIndex = 10
+            })
+            StateLabel:SetAttribute("ThemeTextRole", "TextDim")
+
+            local ChevronBtn = mk("TextButton", {
+                Parent = Holder,
+                Size = UDim2.new(0, 40, 0, 40),
+                Position = UDim2.new(1, -52, 0.5, -20),
+                BackgroundColor3 = Theme.AccentOff,
+                Text = "v",
+                TextColor3 = Theme.Text,
+                Font = Enum.Font.GothamBlack,
+                TextSize = 16,
+                ZIndex = 10
+            })
+            ChevronBtn:SetAttribute("ThemeRole", "AccentOff")
+            corner(ChevronBtn, 999)
+
+            resetScrollTop(TabPage)
+
+            local function buildPopupContents(Popup, closePopup)
+                for _, optionValue in ipairs(options) do
+                    local Row = mk("TextButton", {
+                        Parent = Popup,
+                        Size = UDim2.new(1, 0, 0, 32),
+                        BackgroundColor3 = Theme.Secondary,
+                        BackgroundTransparency = (optionValue == selected) and 0.4 or 0.78,
+                        Text = "",
+                        ZIndex = 203
+                    })
+                    Row:SetAttribute("ThemeRole", "Secondary")
+                    corner(Row, 6)
+
+                    local RowLabel = mk("TextLabel", {
+                        Parent = Row,
+                        Size = UDim2.new(1, -16, 1, 0),
+                        Position = UDim2.new(0, 10, 0, 0),
+                        BackgroundTransparency = 1,
+                        Text = optionValue,
+                        TextColor3 = Theme.Text,
+                        Font = Enum.Font.GothamMedium,
+                        TextSize = 12,
+                        TextXAlignment = Enum.TextXAlignment.Left,
+                        TextTruncate = Enum.TextTruncate.AtEnd,
+                        ZIndex = 204
+                    })
+                    RowLabel:SetAttribute("ThemeTextRole", "Text")
+
+                    Row.MouseButton1Click:Connect(function()
+                        selected = optionValue
+                        StateLabel.Text = selectedDisplay()
+                        playSound(Sounds.Click, 0.5)
+                        closePopup()
+                        pcall(callback, selected)
+                    end)
+                end
+            end
+
+            attachDropdownBehavior(Holder, ChevronBtn, ChevronBtn, #options, buildPopupContents)
+
+            if Window._RegisterGlobalOption then
+                Window._RegisterGlobalOption(self, {
+                    Id = nameSpanish .. "::" .. textSpanish,
+                    NameSpanish = textSpanish,
+                    NameEnglish = textEnglish,
+                    Holder = Holder,
+                    Kind = "Dropdown",
+                })
+            end
+
+            return {
+                SetValue = function(value)
+                    selected = value
+                    StateLabel.Text = selectedDisplay()
+                end,
+                GetValue = function()
+                    return selected
+                end,
+                Holder = Holder,
+                Click = ChevronBtn
+            }
+        end
+
+        function Tab:CreateFloatingToggleSimple(text, default, callback)
+            local state = default or false
+            local TweenService = game:GetService("TweenService")
+            
+            local FloatingWindow = mk("Frame", {
+                Name = "FloatingToggleSimple_" .. text,
+                Size = UDim2.new(0, 220, 0, 50),
+                Position = UDim2.new(0.5, -110, 0.1, 0),
+                BackgroundColor3 = Theme.Secondary,
+                BackgroundTransparency = 0.3,
+                BorderSizePixel = 0,
+                ZIndex = 150,
+                CanQuery = true,
+                Active = true,
+                Selectable = false,
+            }, Window.ScreenGui)
+            FloatingWindow:SetAttribute("ThemeRole", "Secondary")
+            
+            corner(FloatingWindow, 999)
+            
+            stroke(FloatingWindow, Theme.Accent, 2, 0.5)
+            buildAnimatedBorder(FloatingWindow, Theme.Border, UDim.new(1, 0), true)
+            
+            local TextContainer = mk("Frame", {
+                Size = UDim2.new(1, -10, 1, 0),
+                Position = UDim2.new(0, 5, 0, 0),
+                BackgroundTransparency = 1,
+                BorderSizePixel = 0,
+                ZIndex = 151
+            }, FloatingWindow)
+            
+            local NameLabel = mk("TextLabel", {
+                Size = UDim2.new(0.6, 0, 1, 0),
+                Position = UDim2.new(0, 0, 0, 0),
+                BackgroundTransparency = 1,
+                Text = text,
+                TextColor3 = Theme.Text,
+                Font = Enum.Font.GothamBold,
+                TextSize = 14,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                TextYAlignment = Enum.TextYAlignment.Center,
+                ZIndex = 151
+            }, TextContainer)
+            NameLabel:SetAttribute("ThemeTextRole", "Text")
+            
+            local StateLabel = mk("TextLabel", {
+                Size = UDim2.new(0.35, 0, 1, 0),
+                Position = UDim2.new(0.65, 0, 0, 0),
+                BackgroundTransparency = 1,
+                Text = state and "ON" or "OFF",
+                TextColor3 = state and Theme.ToggleOn or Theme.TextDim,
+                Font = Enum.Font.GothamBold,
+                TextSize = 14,
+                TextXAlignment = Enum.TextXAlignment.Right,
+                TextYAlignment = Enum.TextYAlignment.Center,
+                ZIndex = 151
+            }, TextContainer)
+            StateLabel:SetAttribute("ThemeTextRole", state and "ToggleOn" or "TextDim")
+            
+            local shimmerGradient = Instance.new("UIGradient")
+            shimmerGradient.Rotation = 90
+            shimmerGradient.ColorSequence = ColorSequence.new({
+                ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255), 0.9),
+                ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 255, 255), 0),
+                ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 255, 255), 0.9)
+            })
+            shimmerGradient.Parent = FloatingWindow
+            
+            local shimmerTween = TweenService:Create(
+                shimmerGradient,
+                TweenInfo.new(2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true, 0),
+                {Offset = Vector2.new(1, 0)}
+            )
+            shimmerTween:Play()
+            track(shimmerTween)
+            
+            local originalSize = FloatingWindow.Size
+            local pulseSize = UDim2.new(0, 230, 0, 55)
+            
+            local pulseTween = TweenService:Create(
+                FloatingWindow,
+                TweenInfo.new(2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true, 0),
+                {Size = pulseSize}
+            )
+            pulseTween:Play()
+            track(pulseTween)
+            
+            local ClickDetector = mk("TextButton", {
+                Size = UDim2.new(1, 0, 1, 0),
+                BackgroundTransparency = 1,
+                Text = "",
+                AutoButtonColor = false,
+                Active = true,
+                Selectable = false,
+                ZIndex = 152
+            }, FloatingWindow)
+            
+            local isDragging = false
+            local dragStart = nil
+            local dragStartPos = nil
+            local isHovering = false
+
+            local function clampSimpleFloatingWindow()
+                if not FloatingWindow or not FloatingWindow.Parent then return end
+                local viewport = Window.ScreenGui.AbsoluteSize
+                local windowSize = FloatingWindow.AbsoluteSize
+                if viewport.X <= 0 or viewport.Y <= 0 or windowSize.X <= 0 or windowSize.Y <= 0 then return end
+
+                local margin = 8
+                local pos = FloatingWindow.Position
+                local minX = margin - pos.X.Scale * viewport.X
+                local maxX = viewport.X - windowSize.X - margin - pos.X.Scale * viewport.X
+                local minY = margin - pos.Y.Scale * viewport.Y
+                local maxY = viewport.Y - windowSize.Y - margin - pos.Y.Scale * viewport.Y
+                local x = maxX < minX and ((viewport.X - windowSize.X) / 2) - pos.X.Scale * viewport.X
+                    or math.clamp(pos.X.Offset, minX, maxX)
+                local y = maxY < minY and ((viewport.Y - windowSize.Y) / 2) - pos.Y.Scale * viewport.Y
                     or math.clamp(pos.Y.Offset, minY, maxY)
 
                 if x ~= pos.X.Offset or y ~= pos.Y.Offset then
@@ -646,373 +1004,4 @@
                 corner(PrevBtn, 19)
                 stroke(PrevBtn, Theme.Stroke, 1, 0.5)
 
-                local NextBtn = mk("TextButton", {
-                    Parent = Viewport,
-                    Size = UDim2.new(0, 38, 0, 38),
-                    Position = UDim2.new(1, -42, 0.5, -19),
-                    BackgroundColor3 = Theme.Background,
-                    BackgroundTransparency = 0.18,
-                    BorderSizePixel = 0,
-                    Text = "›",
-                    TextColor3 = Theme.Text,
-                    Font = Enum.Font.GothamBold,
-                    TextSize = 30,
-                    AutoButtonColor = false,
-                    ZIndex = 60
-                })
-                corner(NextBtn, 19)
-                stroke(NextBtn, Theme.Stroke, 1, 0.5)
-
-                local DotHolder = mk("Frame", {
-                    Parent = SliderSection,
-                    Size = UDim2.new(1, -80, 0, 16),
-                    Position = UDim2.new(0, 40, 0, 114),
-                    BackgroundTransparency = 1,
-                    BorderSizePixel = 0,
-                    ZIndex = 60
-                })
-                mk("UIListLayout", {
-                    Parent = DotHolder,
-                    FillDirection = Enum.FillDirection.Horizontal,
-                    HorizontalAlignment = Enum.HorizontalAlignment.Center,
-                    VerticalAlignment = Enum.VerticalAlignment.Center,
-                    Padding = UDim.new(0, 6),
-                    SortOrder = Enum.SortOrder.LayoutOrder
-                })
-
-                Carousel = {
-                    Section = SliderSection,
-                    Viewport = Viewport,
-                    PrevBtn = PrevBtn,
-                    NextBtn = NextBtn,
-                    DotHolder = DotHolder,
-                    Cards = {},
-                    Dots = {},
-                    ActiveIndex = 1,
-                    Reflow = nil,
-                    GoTo = nil,
-                }
-                Tab._LastSliderCarousel = Carousel
-
-                local function refreshDots()
-                    local count = #Carousel.Cards
-                    for i, dot in ipairs(Carousel.Dots) do
-                        dot.BackgroundColor3 = (i == Carousel.ActiveIndex) and Theme.Text or Theme.AccentOff
-                        dot.BackgroundTransparency = (i == Carousel.ActiveIndex) and 0 or 0.35
-                        dot.Size = (i == Carousel.ActiveIndex)
-                            and UDim2.new(0, 20, 0, 7)
-                            or UDim2.new(0, 7, 0, 7)
-                    end
-                    Carousel.PrevBtn.Visible = count > 1
-                    Carousel.NextBtn.Visible = count > 1
-                    Carousel.DotHolder.Visible = count > 1
-                end
-
-                local function reflow()
-                    local count = #Carousel.Cards
-                    if count == 0 then
-                        refreshDots()
-                        return
-                    end
-
-                    local viewportWidth = Carousel.Viewport.AbsoluteSize.X
-                    local cardWidth = math.clamp(viewportWidth * 0.52, 240, 320)
-                    local cardHeight = 96
-                    local step = cardWidth * 0.78
-                    local centerX = viewportWidth * 0.5 - cardWidth * 0.5
-
-                    for i, cardData in ipairs(Carousel.Cards) do
-                        local card = cardData.Holder
-                        if card and card.Parent then
-                            local offset = (i - Carousel.ActiveIndex) * step
-                            local distance = math.abs(i - Carousel.ActiveIndex)
-                            local targetX = centerX + offset
-                            local targetWidth = distance == 0 and cardWidth or cardWidth * 0.86
-                            local targetHeight = distance == 0 and cardHeight or cardHeight * 0.90
-                            local targetY = 4 + (cardHeight - targetHeight) * 0.5
-                            local isActive = distance == 0
-
-                            TweenService:Create(
-                                card,
-                                TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-                                {
-                                    Position = UDim2.new(0, targetX, 0, targetY),
-                                    Size = UDim2.new(0, targetWidth, 0, targetHeight),
-                                    BackgroundTransparency = isActive and 0.12 or 0.72
-                                }
-                            ):Play()
-                            card.ZIndex = isActive and 50 or 20 - math.min(distance, 4)
-                            for _, descendant in ipairs(card:GetDescendants()) do
-                                if descendant:IsA("GuiObject") then
-                                    descendant.ZIndex = isActive and 51 or 21 - math.min(distance, 4)
-                                end
-                                if descendant:IsA("TextLabel") or descendant:IsA("TextButton") then
-                                    descendant.TextTransparency = isActive and 0 or 0.35
-                                elseif descendant:IsA("ImageLabel") or descendant:IsA("ImageButton") then
-                                    descendant.ImageTransparency = isActive and 0 or 0.35
-                                end
-                            end
-                        end
-                    end
-                    refreshDots()
-                end
-                Carousel.Reflow = reflow
-
-                local function goTo(index)
-                    local count = #Carousel.Cards
-                    if count == 0 then return end
-                    Carousel.ActiveIndex = math.clamp(index, 1, count)
-                    reflow()
-                end
-                Carousel.GoTo = goTo
-
-                PrevBtn.MouseButton1Click:Connect(function()
-                    goTo(Carousel.ActiveIndex - 1)
-                end)
-                NextBtn.MouseButton1Click:Connect(function()
-                    goTo(Carousel.ActiveIndex + 1)
-                end)
-
-                local swipeStartX = nil
-                Viewport.InputBegan:Connect(function(input)
-                    if input.UserInputType == Enum.UserInputType.MouseButton1
-                    or input.UserInputType == Enum.UserInputType.Touch then
-                        swipeStartX = input.Position.X
-                    end
-                end)
-                Viewport.InputEnded:Connect(function(input)
-                    if swipeStartX and (input.UserInputType == Enum.UserInputType.MouseButton1
-                    or input.UserInputType == Enum.UserInputType.Touch) then
-                        local deltaX = input.Position.X - swipeStartX
-                        swipeStartX = nil
-                        if math.abs(deltaX) >= 45 then
-                            if deltaX < 0 then
-                                goTo(Carousel.ActiveIndex + 1)
-                            else
-                                goTo(Carousel.ActiveIndex - 1)
-                            end
-                        end
-                    end
-                end)
-
-                Carousel._resizeConnection = Viewport:GetPropertyChangedSignal("AbsoluteSize"):Connect(reflow)
-            end
-
-            local Holder = mk("Frame", {
-                Parent = Carousel.Viewport,
-                Size = UDim2.new(0, 300, 0, 96),
-                Position = UDim2.new(0, 0, 0, 10),
-                BackgroundColor3 = Theme.Secondary,
-                BackgroundTransparency = 0.72,
-                BorderSizePixel = 0,
-                ClipsDescendants = true,
-                Active = true,
-                ZIndex = 53
-            })
-            Holder:SetAttribute("ThemeRole", "Secondary")
-            Holder:SetAttribute("IsSliderHolder", true)
-            corner(Holder, 14)
-            stroke(Holder, Theme.Stroke, 1.5, 0.45)
-            buildAnimatedBorder(Holder, Theme.Border, UDim.new(0, 14), true)
-            Holder.Visible = not SlidersHidden
-
-            table.insert(Carousel.Cards, {Holder = Holder})
-
-            local dot = mk("Frame", {
-                Parent = Carousel.DotHolder,
-                Size = UDim2.new(0, 7, 0, 7),
-                BackgroundColor3 = Theme.AccentOff,
-                BackgroundTransparency = 0.35,
-                BorderSizePixel = 0,
-                LayoutOrder = #Carousel.Dots + 1,
-                ZIndex = 31
-            })
-            corner(dot, 4)
-            table.insert(Carousel.Dots, dot)
-
-            Holder.Destroying:Connect(function()
-                for i, cardData in ipairs(Carousel.Cards) do
-                    if cardData.Holder == Holder then
-                        table.remove(Carousel.Cards, i)
-                        break
-                    end
-                end
-                if Carousel.ActiveIndex > #Carousel.Cards then
-                    Carousel.ActiveIndex = math.max(1, #Carousel.Cards)
-                end
-                for i, existingDot in ipairs(Carousel.Dots) do
-                    if existingDot == dot then
-                        table.remove(Carousel.Dots, i)
-                        pcall(function() existingDot:Destroy() end)
-                        break
-                    end
-                end
-                if Carousel.Reflow then Carousel.Reflow() end
-            end)
-
-            Carousel.Reflow()
-
-            local LabelTxt = mk("TextLabel", {
-                Parent = Holder,
-                Size = UDim2.new(1, -154, 0, 22),
-                Position = UDim2.new(0, 18, 0, 12),
-                BackgroundTransparency = 1,
-                Text = text,
-                TextColor3 = Theme.Text,
-                Font = Enum.Font.GothamBold,
-                TextSize = 14,
-                TextXAlignment = Enum.TextXAlignment.Left,
-                TextTruncate = Enum.TextTruncate.AtEnd,
-                ZIndex = 16
-            })
-            LabelTxt:SetAttribute("ThemeRole", "Text")
-
-            local ValueLabel = mk("TextLabel", {
-                Parent = Holder,
-                Size = UDim2.new(0, 58, 0, 22),
-                Position = UDim2.new(1, -146, 0, 12),
-                BackgroundTransparency = 1,
-                Text = tostring(math.floor(value * 100) / 100),
-                TextColor3 = Theme.Accent,
-                Font = Enum.Font.GothamBold,
-                TextSize = 15,
-                TextXAlignment = Enum.TextXAlignment.Right,
-                ZIndex = 51
-            })
-            ValueLabel:SetAttribute("ThemeRole", "Accent")
-
-            local MinLabel = mk("TextLabel", {
-                Parent = Holder,
-                Size = UDim2.new(0, 55, 0, 15),
-                Position = UDim2.new(0, 18, 1, -22),
-                BackgroundTransparency = 1,
-                Text = tostring(min),
-                TextColor3 = Theme.AccentOff,
-                Font = Enum.Font.GothamMedium,
-                TextSize = 10,
-                TextXAlignment = Enum.TextXAlignment.Left,
-                ZIndex = 16
-            })
-            MinLabel:SetAttribute("ThemeRole", "AccentOff")
-
-            local MaxLabel = mk("TextLabel", {
-                Parent = Holder,
-                Size = UDim2.new(0, 55, 0, 15),
-                Position = UDim2.new(1, -73, 1, -22),
-                BackgroundTransparency = 1,
-                Text = tostring(max),
-                TextColor3 = Theme.AccentOff,
-                Font = Enum.Font.GothamMedium,
-                TextSize = 10,
-                TextXAlignment = Enum.TextXAlignment.Right,
-                ZIndex = 16
-            })
-            MaxLabel:SetAttribute("ThemeRole", "AccentOff")
-
-            local SliderBackground = mk("Frame", {
-                Parent = Holder,
-                Size = UDim2.new(1, -36, 0, 6),
-                Position = UDim2.new(0, 18, 0, 62),
-                BackgroundColor3 = Theme.SliderTrack,
-                BackgroundTransparency = 0.18,
-                BorderSizePixel = 0,
-                Active = true,
-                ZIndex = 51
-            })
-            SliderBackground:SetAttribute("ThemeRole", "SliderTrack")
-            corner(SliderBackground, 3)
-
-            local SliderFill = mk("Frame", {
-                Parent = SliderBackground,
-                Size = UDim2.new(0, 0, 1, 0),
-                Position = UDim2.new(0, 0, 0, 0),
-                BackgroundColor3 = Theme.SliderFill,
-                BorderSizePixel = 0,
-                ZIndex = 52
-            })
-            SliderFill:SetAttribute("ThemeRole", "SliderFill")
-            corner(SliderFill, 3)
-
-            local SliderThumb = mk("Frame", {
-                Parent = Holder,
-                Size = UDim2.new(0, 18, 0, 26),
-                Position = UDim2.new(0, 18, 0, 57),
-                BackgroundColor3 = Theme.SliderThumb,
-                BorderSizePixel = 0,
-                Active = true,
-                ZIndex = 53
-            })
-            SliderThumb:SetAttribute("ThemeRole", "SliderThumb")
-            corner(SliderThumb, 9)
-            stroke(SliderThumb, Theme.Stroke, 1, 0.55)
-
-            local ThumbGlow = mk("Frame", {
-                Parent = SliderThumb,
-                Size = UDim2.new(1, 8, 1, 8),
-                Position = UDim2.new(0, -4, 0, -4),
-                BackgroundColor3 = Theme.SliderThumb,
-                BackgroundTransparency = 0.76,
-                BorderSizePixel = 0,
-                ZIndex = 52
-            })
-            ThumbGlow:SetAttribute("ThemeRole", "SliderThumb")
-            corner(ThumbGlow, 12)
-
-            local function UpdateSlider(percentage, commit, animate)
-                percentage = math.clamp(percentage, 0, 1)
-                pendingValue = min + (max - min) * percentage
-                if commit then
-                    value = pendingValue
-                end
-
-                local barWidth = SliderBackground.AbsoluteSize.X
-                local targetSize = UDim2.new(percentage, 0, 1, 0)
-                local thumbTarget = UDim2.new(0, 18 + barWidth * percentage - 9, 0, 57)
-
-                if animate then
-                    TweenService:Create(SliderFill, TweenInfo.new(0.05), {Size = targetSize}):Play()
-                    TweenService:Create(
-                        SliderThumb,
-                        TweenInfo.new(0.04, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-                        {Position = thumbTarget}
-                    ):Play()
-                    TweenService:Create(
-                        ThumbGlow,
-                        TweenInfo.new(0.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
-                        {BackgroundTransparency = 0.4}
-                    ):Play()
-                else
-                    SliderFill.Size = targetSize
-                    SliderThumb.Position = thumbTarget
-                    ThumbGlow.BackgroundTransparency = 0.4
-                end
-
-                ValueLabel.Text = tostring(math.floor(pendingValue * 100) / 100)
-
-                if commit then
-                    task.spawn(function()
-                        pcall(callback, value)
-                    end)
-                end
-            end
-
-            local function isThisCardActive()
-                for i, cardData in ipairs(Carousel.Cards) do
-                    if cardData.Holder == Holder then
-                        return i == Carousel.ActiveIndex
-                    end
-                end
-                return false
-            end
-
-            local function OnSliderClick(input)
-                if not isThisCardActive() then return end
-                if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-                    isDragging = true
-                    TweenService:Create(
-                        SliderThumb,
-                        TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-                        {Size = UDim2.new(0, 21, 0, 30)}
-                    ):Play()
-                end
-            
+                local NextBtn = mk("TextButton", 
