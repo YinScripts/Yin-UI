@@ -458,6 +458,10 @@ ngDirection.InOut, -1, false),
     local MaximizeButton = createWindowControl("Maximize", 115006761963973, 2, "Pantalla completa")
     local CloseButton = createWindowControl("Close", 111128342524640, 3, "Cerrar")
 
+    -- v2 buscador (pedido de Nick: "se ve medio feo"): panel más compacto con animación al abrir, caja de búsqueda
+    -- tipo píldora que se ilumina al escribir, botón para borrar, contador de resultados, atajos por pestaña cuando
+    -- está vacío, tarjetas con barra de color, coincidencia resaltada y un destello sobre la opción al elegirla.
+    -- Se mantienen los mismos nombres (GlobalSearch.Overlay/Backdrop/Panel/Box/Results/Empty/Close/Refresh/SetOpen).
     GlobalSearch.Overlay = mk("Frame", {
         Name = "GlobalSearch.Overlay",
         Size = UDim2.fromScale(1, 1),
@@ -469,7 +473,7 @@ ngDirection.InOut, -1, false),
     GlobalSearch.Backdrop = mk("TextButton", {
         Size = UDim2.fromScale(1, 1),
         BackgroundColor3 = Color3.fromRGB(0, 0, 0),
-        BackgroundTransparency = 0.42,
+        BackgroundTransparency = 0.35,
         Text = "",
         AutoButtonColor = false,
         ZIndex = 1000,
@@ -478,165 +482,262 @@ ngDirection.InOut, -1, false),
     GlobalSearch.Panel = mk("Frame", {
         AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.fromScale(0.5, 0.5),
-        Size = UDim2.fromOffset(500, 500),
+        Size = UDim2.fromOffset(460, 420),
         BackgroundColor3 = Theme.Background,
+        ClipsDescendants = true,
         ZIndex = 1001,
     }, GlobalSearch.Overlay)
     GlobalSearch.Panel:SetAttribute("ThemeRole", "Background")
-    corner(GlobalSearch.Panel, 12)
-    stroke(GlobalSearch.Panel, Theme.Stroke, 1.5, 0.28)
-
-    GlobalSearch.Accent = mk("Frame", {
-        Parent = GlobalSearch.Panel,
-        Size = UDim2.new(1, -40, 0, 2),
-        Position = UDim2.fromOffset(20, 58),
+    corner(GlobalSearch.Panel, 18)
+    GlobalSearch.PanelStroke = mk("UIStroke", { Color = Theme.Accent, Thickness = 1.5, Transparency = 0.45 }, GlobalSearch.Panel)
+    GlobalSearch.PanelStroke:SetAttribute("ThemeRole", "Accent")
+    GlobalSearch.Scale = mk("UIScale", { Scale = 1 }, GlobalSearch.Panel)
+    -- brillo suave arriba (degradé del color del tema que se apaga hacia abajo)
+    GlobalSearch.Glow = mk("Frame", {
+        Size = UDim2.new(1, 0, 0, 120),
         BackgroundColor3 = Theme.Accent,
+        BackgroundTransparency = 0.82,
         BorderSizePixel = 0,
-        ZIndex = 1003,
-    })
-    corner(GlobalSearch.Accent, 999)
-    GlobalSearch.Accent:SetAttribute("ThemeRole", "Accent")
+        ZIndex = 1001,
+    }, GlobalSearch.Panel)
+    GlobalSearch.Glow:SetAttribute("ThemeRole", "Accent")
+    mk("UIGradient", {
+        Rotation = 90,
+        Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 1) }),
+    }, GlobalSearch.Glow)
 
+    -- cabecera: ícono en círculo + título + subtítulo + cerrar redondo
+    GlobalSearch.IconBg = mk("Frame", {
+        Size = UDim2.fromOffset(38, 38),
+        Position = UDim2.fromOffset(18, 16),
+        BackgroundColor3 = Theme.Accent,
+        BackgroundTransparency = 0.78,
+        ZIndex = 1002,
+    }, GlobalSearch.Panel)
+    GlobalSearch.IconBg:SetAttribute("ThemeRole", "Accent")
+    corner(GlobalSearch.IconBg, 999)
     GlobalSearch.Icon = mk("ImageLabel", {
-        Parent = GlobalSearch.Panel,
-        Size = UDim2.fromOffset(24, 24),
-        Position = UDim2.fromOffset(20, 16),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromScale(0.5, 0.5),
+        Size = UDim2.fromOffset(20, 20),
         BackgroundTransparency = 1,
         Image = "rbxassetid://83456197177232",
         ImageColor3 = Theme.Accent,
         ScaleType = Enum.ScaleType.Fit,
         ZIndex = 1003,
-    })
+    }, GlobalSearch.IconBg)
     GlobalSearch.Icon:SetAttribute("ThemeImageRole", "Accent")
 
     GlobalSearch.Title = mk("TextLabel", {
-        Parent = GlobalSearch.Panel,
-        Size = UDim2.new(1, -88, 0, 24),
-        Position = UDim2.fromOffset(52, 11),
+        Size = UDim2.new(1, -130, 0, 22),
+        Position = UDim2.fromOffset(66, 16),
         BackgroundTransparency = 1,
         Text = GetText("Buscar en Yin Yang", "Search Yin Yang"),
         TextColor3 = Theme.Text,
         Font = Enum.Font.GothamBlack,
         TextSize = 17,
         TextXAlignment = Enum.TextXAlignment.Left,
-       
- ZIndex = 1002,
-    })
+        ZIndex = 1002,
+    }, GlobalSearch.Panel)
     GlobalSearch.Title:SetAttribute("ThemeTextRole", "Text")
 
     GlobalSearch.Subtitle = mk("TextLabel", {
-        Parent = GlobalSearch.Panel,
-        Size = UDim2.new(1, -88, 0, 17),
-        Position = UDim2.fromOffset(52, 33),
+        Size = UDim2.new(1, -130, 0, 15),
+        Position = UDim2.fromOffset(66, 38),
         BackgroundTransparency = 1,
-        Text = GetText("Encuentra cualquier función rápidamente", "Find any feature quickly"),
+        Text = GetText("Encontrá cualquier función al toque", "Find any feature instantly"),
         TextColor3 = Theme.TextDim,
         Font = Enum.Font.GothamMedium,
-        TextSize = 10,
+        TextSize = 11,
         TextXAlignment = Enum.TextXAlignment.Left,
         ZIndex = 1002,
-    })
+    }, GlobalSearch.Panel)
     GlobalSearch.Subtitle:SetAttribute("ThemeTextRole", "TextDim")
 
     GlobalSearch.Close = mk("TextButton", {
-        Parent = GlobalSearch.Panel,
-        Size = UDim2.fromOffset(30, 30),
-        Position = UDim2.new(1, -42, 0, 10),
+        Size = UDim2.fromOffset(32, 32),
+        Position = UDim2.new(1, -48, 0, 19),
         BackgroundColor3 = Theme.Secondary,
-        BackgroundTransparency = 0.15,
-        Text = "×",
+        BackgroundTransparency = 0.2,
+        Text = "X",
         TextColor3 = Theme.TextDim,
-        Font = Enum.Font.GothamBold,
-        TextSize = 20,
+        Font = Enum.Font.GothamBlack,
+        TextSize = 13,
         AutoButtonColor = false,
         ZIndex = 1004,
-    })
+    }, GlobalSearch.Panel)
     GlobalSearch.Close:SetAttribute("ThemeRole", "Secondary")
-    corner(GlobalSearch.Close, 8)
-    stroke(GlobalSearch.Close, Theme.Stroke, 1, 0.65)
+    GlobalSearch.Close:SetAttribute("ThemeTextRole", "TextDim")
+    corner(GlobalSearch.Close, 999)
 
+    -- caja de búsqueda tipo píldora
     GlobalSearch.Holder = mk("Frame", {
-        Parent = GlobalSearch.Panel,
-        Size = UDim2.new(1, -40, 0, 48),
-        Position = UDim2.fromOffset(20, 74),
+        Size = UDim2.new(1, -36, 0, 44),
+        Position = UDim2.fromOffset(18, 68),
         BackgroundColor3 = Theme.Secondary,
-        BackgroundTransparency = 0.08,
+        BackgroundTransparency = 0.05,
         ZIndex = 1002,
-    })
+    }, GlobalSearch.Panel)
     GlobalSearch.Holder:SetAttribute("ThemeRole", "Secondary")
-    corner(GlobalSearch.Holder, 9)
-    stroke(GlobalSearch.Holder, Theme.Stroke, 1, 0.48)
+    corner(GlobalSearch.Holder, 999)
+    GlobalSearch.HolderStroke = mk("UIStroke", { Color = Theme.Stroke, Thickness = 1.2, Transparency = 0.5 }, GlobalSearch.Holder)
 
-    mk("ImageLabel", {
-        Parent = GlobalSearch.Holder,
-        Size = UDim2.fromOffset(19, 19),
-        Position = UDim2.fromOffset(12, 12),
+    GlobalSearch.BoxIcon = mk("ImageLabel", {
+        Size = UDim2.fromOffset(18, 18),
+        Position = UDim2.fromOffset(16, 13),
         BackgroundTransparency = 1,
         Image = "rbxassetid://83456197177232",
         ImageColor3 = Theme.TextDim,
         ScaleType = Enum.ScaleType.Fit,
         ZIndex = 1003,
-    })
+    }, GlobalSearch.Holder)
 
     GlobalSearch.Box = mk("TextBox", {
-        Parent = GlobalSearch.Holder,
-        Size = UDim2.new(1, -54, 1, 0),
-        Position = UDim2.fromOffset(46, 0),
+        Size = UDim2.new(1, -86, 1, 0),
+        Position = UDim2.fromOffset(44, 0),
         BackgroundTransparency = 1,
         Text = "",
         PlaceholderText = GetText("Buscar una función...", "Search a feature..."),
         PlaceholderColor3 = Theme.TextDim,
         TextColor3 = Theme.Text,
         Font = Enum.Font.GothamMedium,
-        TextSize = 13,
+        TextSize = 14,
         TextXAlignment = Enum.TextXAlignment.Left,
         ClearTextOnFocus = false,
         ZIndex = 1003,
-    })
+    }, GlobalSearch.Holder)
     GlobalSearch.Box:SetAttribute("ThemeTextRole", "Text")
 
+    GlobalSearch.Clear = mk("TextButton", {
+        AnchorPoint = Vector2.new(1, 0.5),
+        Position = UDim2.new(1, -8, 0.5, 0),
+        Size = UDim2.fromOffset(28, 28),
+        BackgroundColor3 = Theme.Background,
+        BackgroundTransparency = 0.2,
+        Text = "X",
+        TextColor3 = Theme.TextDim,
+        Font = Enum.Font.GothamBlack,
+        TextSize = 11,
+        AutoButtonColor = false,
+        Visible = false,
+        ZIndex = 1004,
+    }, GlobalSearch.Holder)
+    GlobalSearch.Clear:SetAttribute("ThemeRole", "Background")
+    corner(GlobalSearch.Clear, 999)
+
+    GlobalSearch.Count = mk("TextLabel", {
+        Size = UDim2.new(1, -36, 0, 16),
+        Position = UDim2.fromOffset(22, 118),
+        BackgroundTransparency = 1,
+        Text = "",
+        TextColor3 = Theme.TextDim,
+        Font = Enum.Font.GothamBold,
+        TextSize = 10,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 1002,
+    }, GlobalSearch.Panel)
+    GlobalSearch.Count:SetAttribute("ThemeTextRole", "TextDim")
+
     GlobalSearch.Results = mk("ScrollingFrame", {
-        Parent = GlobalSearch.Panel,
-        Size = UDim2.new(1, -40, 1, -138),
-        Position = UDim2.fromOffset(20, 134),
+        Size = UDim2.new(1, -28, 1, -146),
+        Position = UDim2.fromOffset(18, 138),
         BackgroundTransparency = 1,
         BorderSizePixel = 0,
-        ScrollBarThickness = 2,
+        ScrollBarThickness = 3,
         ScrollBarImageColor3 = Theme.Accent,
         CanvasSize = UDim2.new(0, 0, 0, 0),
         AutomaticCanvasSize = Enum.AutomaticSize.Y,
         ZIndex = 1002,
     }, GlobalSearch.Panel)
     mk("UIListLayout", {
-        Padding = UDim.new(0, 7),
+        Padding = UDim.new(0, 8),
         SortOrder = Enum.SortOrder.LayoutOrder,
     }, GlobalSearch.Results)
+    mk("UIPadding", { PaddingBottom = UDim.new(0, 8), PaddingRight = UDim.new(0, 6) }, GlobalSearch.Results)
 
-    GlobalSearch.Empty = mk("TextLabel", {
-        Parent = GlobalSearch.Results,
-        Size = UDim2.new(1, 0, 0, 100),
+    -- estado vacío: ícono grande + texto + atajos por pestaña
+    GlobalSearch.Empty = mk("Frame", {
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
         BackgroundTransparency = 1,
-        Text = GetText("Escribe para buscar una función", "Type to search for a feature"),
+        LayoutOrder = 0,
+        ZIndex = 1003,
+    }, GlobalSearch.Results)
+    mk("UIListLayout", {
+        Padding = UDim.new(0, 10),
+        HorizontalAlignment = Enum.HorizontalAlignment.Center,
+        SortOrder = Enum.SortOrder.LayoutOrder,
+    }, GlobalSearch.Empty)
+    mk("UIPadding", { PaddingTop = UDim.new(0, 14) }, GlobalSearch.Empty)
+    GlobalSearch.EmptyIcon = mk("ImageLabel", {
+        Size = UDim2.fromOffset(46, 46),
+        BackgroundTransparency = 1,
+        Image = "rbxassetid://83456197177232",
+        ImageColor3 = Theme.Accent,
+        ImageTransparency = 0.55,
+        ScaleType = Enum.ScaleType.Fit,
+        LayoutOrder = 1,
+        ZIndex = 1003,
+    }, GlobalSearch.Empty)
+    GlobalSearch.EmptyIcon:SetAttribute("ThemeImageRole", "Accent")
+    GlobalSearch.EmptyText = mk("TextLabel", {
+        Size = UDim2.new(1, -20, 0, 18),
+        BackgroundTransparency = 1,
+        Text = "",
         TextColor3 = Theme.TextDim,
         Font = Enum.Font.GothamMedium,
         TextSize = 12,
-        TextXAlignment = Enum.TextXAlignment.Center,
-        TextYAlignment = Enum.TextYAlignment.Center,
+        LayoutOrder = 2,
         ZIndex = 1003,
-    })
-    GlobalSearch.Empty:SetAttribute("ThemeTextRole", "TextDim")
+    }, GlobalSearch.Empty)
+    GlobalSearch.EmptyText:SetAttribute("ThemeTextRole", "TextDim")
+    GlobalSearch.Chips = mk("Frame", {
+        Size = UDim2.new(1, -10, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundTransparency = 1,
+        LayoutOrder = 3,
+        ZIndex = 1003,
+    }, GlobalSearch.Empty)
+    mk("UIGridLayout", {
+        CellSize = UDim2.fromOffset(96, 30),
+        CellPadding = UDim2.fromOffset(8, 8),
+        HorizontalAlignment = Enum.HorizontalAlignment.Center,
+        SortOrder = Enum.SortOrder.LayoutOrder,
+    }, GlobalSearch.Chips)
 
     GlobalSearch.Open = false
 
     function GlobalSearch.UpdateSize()
         local viewport = ScreenGui.AbsoluteSize
         if viewport.X <= 0 or viewport.Y <= 0 then return end
-        local width = math.min(500, math.max(290, viewport.X - 24))
-        local height = math.min(500, math.max(300, viewport.Y - 24))
+        local width = math.min(460, math.max(280, viewport.X - 24))
+        local height = math.min(420, math.max(280, viewport.Y - 24))
         GlobalSearch.Panel.Size = UDim2.fromOffset(width, height)
     end
     track(ScreenGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(GlobalSearch.UpdateSize))
     GlobalSearch.UpdateSize()
+
+    local function gsEscape(s)
+        return (tostring(s):gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"))
+    end
+    -- resalta la parte que coincide con lo escrito (sin distinguir mayúsculas)
+    local function gsHighlight(text, query)
+        text = tostring(text or "")
+        if query == "" then return gsEscape(text) end
+        local a, b = string.find(string.lower(text), query, 1, true)
+        if not a then return gsEscape(text) end
+        local c = Theme.Accent
+        local hex = string.format("#%02X%02X%02X", math.floor(c.R * 255), math.floor(c.G * 255), math.floor(c.B * 255))
+        return gsEscape(text:sub(1, a - 1)) .. '<font color="' .. hex .. '"><b>' .. gsEscape(text:sub(a, b)) .. "</b></font>" .. gsEscape(text:sub(b + 1))
+    end
+    local GS_KIND = {
+        Toggle = { "Interruptor", "Toggle" }, Slider = { "Deslizador", "Slider" }, Button = { "Botón", "Button" },
+        Dropdown = { "Lista", "Dropdown" }, Floating = { "Flotante", "Floating" }, Script = { "Script", "Script" },
+    }
+    local function gsKind(kind)
+        local k = GS_KIND[tostring(kind or "")]
+        return k and GetText(k[1], k[2]) or tostring(kind or GetText("Función", "Feature"))
+    end
 
     function GlobalSearch.ClearResults()
         for _, child in ipairs(GlobalSearch.Results:GetChildren()) do
@@ -646,12 +747,70 @@ ngDirection.InOut, -1, false),
         end
     end
 
+    -- atajos: una píldora por pestaña que tenga opciones (tocarla busca esa pestaña)
+    function GlobalSearch.BuildChips()
+        for _, c in ipairs(GlobalSearch.Chips:GetChildren()) do
+            if c:IsA("GuiButton") then c:Destroy() end
+        end
+        local seen, order = {}, 0
+        for _, entry in ipairs(Window._GlobalOptionRegistry or {}) do
+            local tab = entry.Tab
+            if tab and not seen[tab] and tab.NameSpanish then
+                seen[tab] = true
+                order = order + 1
+                if order > 9 then break end
+                local chip = mk("TextButton", {
+                    BackgroundColor3 = Theme.Secondary,
+                    BackgroundTransparency = 0.1,
+                    Text = GetText(tab.NameSpanish, tab.NameEnglish or tab.NameSpanish),
+                    TextColor3 = Theme.Text,
+                    Font = Enum.Font.GothamBold,
+                    TextSize = 11,
+                    TextTruncate = Enum.TextTruncate.AtEnd,
+                    AutoButtonColor = false,
+                    LayoutOrder = order,
+                    ZIndex = 1004,
+                }, GlobalSearch.Chips)
+                chip:SetAttribute("ThemeRole", "Secondary")
+                chip:SetAttribute("ThemeTextRole", "Text")
+                corner(chip, 999)
+                mk("UIStroke", { Color = Theme.Accent, Thickness = 1, Transparency = 0.6, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, chip)
+                chip.MouseButton1Click:Connect(function()
+                    playSound(Sounds.Click, 0.5)
+                    GlobalSearch.Box.Text = GetText(tab.NameSpanish, tab.NameEnglish or tab.NameSpanish)
+                end)
+            end
+        end
+        GlobalSearch.Chips.Visible = order > 0
+    end
+
+    -- destello sobre la opción elegida (para encontrarla en la pestaña)
+    local function gsFlash(holder)
+        if not (holder and holder.Parent) then return end
+        local f = mk("Frame", {
+            Size = UDim2.fromScale(1, 1),
+            BackgroundColor3 = Theme.Accent,
+            BackgroundTransparency = 0.55,
+            BorderSizePixel = 0,
+            ZIndex = (holder.ZIndex or 1) + 5,
+        }, holder)
+        corner(f, 10)
+        local tw = TweenService:Create(f, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 })
+        tw:Play()
+        task.delay(1, function() pcall(function() f:Destroy() end) end)
+    end
+
     function GlobalSearch.Refresh()
         GlobalSearch.ClearResults()
-        local query = string.lower((GlobalSearch.Box.Text or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+        local raw = (GlobalSearch.Box.Text or ""):gsub("^%s+", ""):gsub("%s+$", "")
+        local query = string.lower(raw)
+        GlobalSearch.Clear.Visible = raw ~= ""
         if query == "" then
-            GlobalSearch.Empty.Text = GetText("Escribe para buscar una función", "Type to search for a feature")
+            GlobalSearch.EmptyText.Text = GetText("Escribí para buscar, o tocá una pestaña:", "Type to search, or tap a tab:")
+            GlobalSearch.EmptyIcon.Visible = true
             GlobalSearch.Empty.Visible = true
+            GlobalSearch.Count.Text = ""
+            GlobalSearch.BuildChips()
             return
         end
 
@@ -662,11 +821,12 @@ ngDirection.InOut, -1, false),
             local tabES = string.lower(tostring(entry.Tab and entry.Tab.NameSpanish or ""))
             local tabEN = string.lower(tostring(entry.Tab and entry.Tab.NameEnglish or ""))
             local score = nil
-            for _, value in ipairs({nameES, nameEN, tabES, tabEN}) do
+            for i, value in ipairs({nameES, nameEN, tabES, tabEN}) do
                 if value ~= "" then
                     local found = string.find(value, query, 1, true)
                     if found then
-                        local candidate = found == 1 and 0 or 1
+                        -- primero lo que empieza igual, después lo que lo contiene, al final lo que coincide por pestaña
+                        local candidate = (found == 1 and 0 or 1) + (i > 2 and 2 or 0)
                         score = score == nil and candidate or math.min(score, candidate)
                     end
                 end
@@ -683,105 +843,145 @@ ngDirection.InOut, -1, false),
 
         GlobalSearch.Empty.Visible = #matches == 0
         if #matches == 0 then
-            GlobalSearch.Empty.Text = GetText("No encontramos esa función", "No matching feature found")
+            GlobalSearch.EmptyText.Text = GetText("No encontramos esa función", "No matching feature found")
+            GlobalSearch.Chips.Visible = false
+            GlobalSearch.Count.Text = ""
             return
         end
+        local shown = math.min(#matches, 30)
+        GlobalSearch.Count.Text = (#matches == 1) and GetText("1 RESULTADO", "1 RESULT")
+            or (GetText("%d RESULTADOS", "%d RESULTS"):format(#matches))
 
-        for index = 1, math.min(#matches, 20) do
+        for index = 1, shown do
             local entry = matches[index].entry
             local result = mk("TextButton", {
-                Parent = GlobalSearch.Results,
-                Size = UDim2.new(1, -4, 0, 62),
+                Size = UDim2.new(1, 0, 0, 58),
                 BackgroundColor3 = Theme.Secondary,
                 BackgroundTransparency = 0.12,
                 Text = "",
                 AutoButtonColor = false,
                 LayoutOrder = index,
                 ZIndex = 1003,
-            })
+            }, GlobalSearch.Results)
             result:SetAttribute("ThemeRole", "Secondary")
-            corner(result, 9)
-            stroke(result, Theme.Stroke, 1, 0.62)
+            corner(result, 12)
+            local rs = mk("UIStroke", { Color = Theme.Stroke, Thickness = 1, Transparency = 0.7, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, result)
+            local rScale = mk("UIScale", { Scale = 1 }, result)
 
-            local resultIconFrame = mk("Frame", {
-                Parent = result,
-                Size = UDim2.fromOffset(38, 38),
-                Position = UDim2.fromOffset(10, 12),
-                BackgroundColor3 = Theme.Background,
-                BackgroundTransparency = 0.10,
+            local bar = mk("Frame", {
+                Size = UDim2.new(0, 3, 1, -20),
+                Position = UDim2.fromOffset(0, 10),
+                BackgroundColor3 = Theme.Accent,
                 BorderSizePixel = 0,
                 ZIndex = 1004,
-            })
-            resultIconFrame:SetAttribute("ThemeRole", "Background")
-            corner(resultIconFrame, 10)
-            stroke(resultIconFrame, Theme.Stroke, 1, 0.68)
+            }, result)
+            bar:SetAttribute("ThemeRole", "Accent")
+            corner(bar, 999)
 
-            local resultIcon = mk("ImageLabel", {
-                Parent = resultIconFrame,
+            local resultIconFrame = mk("Frame", {
+                Size = UDim2.fromOffset(36, 36),
+                Position = UDim2.fromOffset(12, 11),
+                BackgroundColor3 = Theme.Accent,
+                BackgroundTransparency = 0.82,
+                BorderSizePixel = 0,
+                ZIndex = 1004,
+            }, result)
+            resultIconFrame:SetAttribute("ThemeRole", "Accent")
+            corner(resultIconFrame, 10)
+
+            mk("ImageLabel", {
+                AnchorPoint = Vector2.new(0.5, 0.5),
+                Position = UDim2.fromScale(0.5, 0.5),
                 Size = UDim2.fromOffset(20, 20),
-                Position = UDim2.fromOffset(9, 9),
                 BackgroundTransparency = 1,
                 Image = entry.Icon or (entry.Tab and entry.Tab.IconAsset) or "rbxassetid://83456197177232",
                 ImageColor3 = Theme.Text,
                 ScaleType = Enum.ScaleType.Fit,
                 ZIndex = 1005,
-            })
+            }, resultIconFrame)
 
             local resultTitle = mk("TextLabel", {
-                Parent = result,
-                Size = UDim2.new(1, -116, 0, 22),
-                Position = UDim2.fromOffset(60, 8),
+                Size = UDim2.new(1, -100, 0, 20),
+                Position = UDim2.fromOffset(58, 9),
                 BackgroundTransparency = 1,
-                Text = GetText(entry.NameSpanish, entry.NameEnglish),
+                RichText = true,
+                Text = gsHighlight(GetText(entry.NameSpanish, entry.NameEnglish), query),
                 TextColor3 = Theme.Text,
                 Font = Enum.Font.GothamBold,
                 TextSize = 13,
                 TextXAlignment = Enum.TextXAlignment.Left,
                 TextTruncate = Enum.TextTruncate.AtEnd,
                 ZIndex = 1004,
-            })
+            }, result)
             resultTitle:SetAttribute("ThemeTextRole", "Text")
 
-            local tabName = entry.Tab and GetText(entry.Tab.NameSpanish, entry.Tab.NameEnglish) or GetText("General", "General")
-            local resultMeta = mk("TextLabel", {
-                Parent = result,
-                Size = UDim2.new(1, -116, 0, 16),
-                Position = UDim2.fromOffset(60, 32),
+            -- etiquetas: pestaña (color del tema) + tipo
+            local tags = mk("Frame", {
+                Size = UDim2.new(1, -100, 0, 18),
+                Position = UDim2.fromOffset(58, 31),
                 BackgroundTransparency = 1,
-                Text = tabName .. "  ·  " .. tostring(entry.Kind or "Feature"),
-                TextColor3 = Theme.TextDim,
-                Font = Enum.Font.GothamMedium,
-                TextSize = 10,
-                TextXAlignment = Enum.TextXAlignment.Left,
-                TextTruncate = Enum.TextTruncate.AtEnd,
                 ZIndex = 1004,
-            })
-            resultMeta:SetAttribute("ThemeTextRole", "TextDim")
+            }, result)
+            mk("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), VerticalAlignment = Enum.VerticalAlignment.Center }, tags)
+            local function tag(text, accent)
+                local t = mk("TextLabel", {
+                    Size = UDim2.fromOffset(0, 16),
+                    AutomaticSize = Enum.AutomaticSize.X,
+                    BackgroundColor3 = accent and Theme.Accent or Theme.Background,
+                    BackgroundTransparency = accent and 0.75 or 0.3,
+                    Text = text,
+                    TextColor3 = accent and Theme.Text or Theme.TextDim,
+                    Font = Enum.Font.GothamBold,
+                    TextSize = 9,
+                    ZIndex = 1005,
+                }, tags)
+                corner(t, 999)
+                mk("UIPadding", { PaddingLeft = UDim.new(0, 7), PaddingRight = UDim.new(0, 7) }, t)
+                return t
+            end
+            tag(string.upper(entry.Tab and GetText(entry.Tab.NameSpanish, entry.Tab.NameEnglish) or GetText("General", "General")), true)
+            tag(gsKind(entry.Kind), false)
 
             local resultArrow = mk("TextLabel", {
-                Parent = result,
-                Size = UDim2.fromOffset(30, 62),
-                Position = UDim2.new(1, -38, 0, 0),
+                Size = UDim2.fromOffset(30, 58),
+                Position = UDim2.new(1, -36, 0, 0),
                 BackgroundTransparency = 1,
-                Text = "›",
+                Text = ">",
                 TextColor3 = Theme.TextDim,
-                Font = Enum.Font.GothamBold,
-                TextSize = 24,
-                TextXAlignment = Enum.TextXAlignment.Center,
-                TextYAlignment = Enum.TextYAlignment.Center,
+                Font = Enum.Font.GothamBlack,
+                TextSize = 16,
                 ZIndex = 1004,
-            })
+            }, result)
             resultArrow:SetAttribute("ThemeTextRole", "TextDim")
+
+            -- entrada escalonada
+            rScale.Scale = 0.94
+            result.BackgroundTransparency = 0.6
+            task.delay(math.min(index, 10) * 0.025, function()
+                if result.Parent then
+                    TweenService:Create(rScale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+                    TweenService:Create(result, TweenInfo.new(0.2), { BackgroundTransparency = 0.12 }):Play()
+                end
+            end)
 
             result.MouseEnter:Connect(function()
                 TweenService:Create(result, TweenInfo.new(0.12), {BackgroundTransparency = 0.02}):Play()
-                TweenService:Create(resultArrow, TweenInfo.new(0.12), {TextColor3 = Theme.Accent}):Play()
+                TweenService:Create(rs, TweenInfo.new(0.12), {Transparency = 0.35, Color = Theme.Accent}):Play()
+                TweenService:Create(resultArrow, TweenInfo.new(0.12), {TextColor3 = Theme.Accent, Position = UDim2.new(1, -32, 0, 0)}):Play()
             end)
             result.MouseLeave:Connect(function()
                 TweenService:Create(result, TweenInfo.new(0.15), {BackgroundTransparency = 0.12}):Play()
-                TweenService:Create(resultArrow, TweenInfo.new(0.15), {TextColor3 = Theme.TextDim}):Play()
+                TweenService:Create(rs, TweenInfo.new(0.15), {Transparency = 0.7, Color = Theme.Stroke}):Play()
+                TweenService:Create(resultArrow, TweenInfo.new(0.15), {TextColor3 = Theme.TextDim, Position = UDim2.new(1, -36, 0, 0)}):Play()
+            end)
+            result.MouseButton1Down:Connect(function()
+                TweenService:Create(rScale, TweenInfo.new(0.08), { Scale = 0.97 }):Play()
+            end)
+            result.MouseButton1Up:Connect(function()
+                TweenService:Create(rScale, TweenInfo.new(0.12), { Scale = 1 }):Play()
             end)
             result.MouseButton1Click:Connect(function()
+                playSound(Sounds.Click, 0.5)
                 if entry.Tab and entry.Tab.Select then
                     GlobalSearch.SetOpen(false)
                     entry.Tab.Select()
@@ -789,6 +989,7 @@ ngDirection.InOut, -1, false),
                         if entry.Holder and entry.Holder.Parent and entry.Tab.Page then
                             local y = entry.Holder.AbsolutePosition.Y - entry.Tab.Page.AbsolutePosition.Y + entry.Tab.Page.CanvasPosition.Y - 8
                             entry.Tab.Page.CanvasPosition = Vector2.new(0, math.max(0, y))
+                            task.delay(0.15, gsFlash, entry.Holder)
                         end
                     end)
                 end
@@ -798,17 +999,38 @@ ngDirection.InOut, -1, false),
 
     function GlobalSearch.SetOpen(open)
         GlobalSearch.Open = open
-        GlobalSearch.Overlay.Visible = open
         if open then
+            GlobalSearch.Overlay.Visible = true
             GlobalSearch.UpdateSize()
             GlobalSearch.Refresh()
+            -- entrada: el panel crece un poco y el fondo se oscurece
+            GlobalSearch.Scale.Scale = 0.92
+            GlobalSearch.Backdrop.BackgroundTransparency = 1
+            TweenService:Create(GlobalSearch.Scale, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+            TweenService:Create(GlobalSearch.Backdrop, TweenInfo.new(0.2), { BackgroundTransparency = 0.35 }):Play()
             task.defer(function()
                 pcall(function() GlobalSearch.Box:CaptureFocus() end)
             end)
         else
             GlobalSearch.Box:ReleaseFocus()
+            GlobalSearch.Overlay.Visible = false
         end
     end
+
+    -- la píldora se ilumina con el color del tema mientras escribís
+    GlobalSearch.Box.Focused:Connect(function()
+        TweenService:Create(GlobalSearch.HolderStroke, TweenInfo.new(0.15), { Color = Theme.Accent, Transparency = 0.1 }):Play()
+        TweenService:Create(GlobalSearch.BoxIcon, TweenInfo.new(0.15), { ImageColor3 = Theme.Accent }):Play()
+    end)
+    GlobalSearch.Box.FocusLost:Connect(function()
+        TweenService:Create(GlobalSearch.HolderStroke, TweenInfo.new(0.2), { Color = Theme.Stroke, Transparency = 0.5 }):Play()
+        TweenService:Create(GlobalSearch.BoxIcon, TweenInfo.new(0.2), { ImageColor3 = Theme.TextDim }):Play()
+    end)
+    GlobalSearch.Clear.MouseButton1Click:Connect(function()
+        playSound(Sounds.Click, 0.5)
+        GlobalSearch.Box.Text = ""
+        pcall(function() GlobalSearch.Box:CaptureFocus() end)
+    end)
 
     GlobalSearch.Backdrop.MouseButton1Click:Connect(function()
         GlobalSearch.SetOpen(false)
@@ -829,246 +1051,4 @@ ngDirection.InOut, -1, false),
     end)
 
     MaximizeButton.MouseButton1Click:Connect(function()
-        playSound(Sounds.Click, 0.6)
-        applyMaximizedState(not isMaximized)
-    end)
-
-    CloseButton.MouseButton1Click:Connect(function()
-        playSound(Sounds.Click, 0.6)
-        shutdownUI()
-    end)
-
-    if title_text and (string.find(title_text, "Yin") or string.find(title_text, "Yang")) then
-        local animValue = 0
-        local animSpeed = 0.3
-        local origColor = TitleLabel.TextColor3
-        
-        track(RunService.RenderStepped:Connect(function()
-            if PerfOpt.Flags.NoDecorAnim then return end
-            animValue = (animValue + animSpeed) % 360
-            
-            local sine = 0.6 + 0.4 * ((math.sin(math.rad(animValue)) + 1) / 2)
-            
-            if string.find(title_text, "Yin Yang") or string.find(title_text, "yin yang") then
-                TitleLabel.TextColor3 = Color3.new(
-                    (Theme.TitleText or Theme.Accent).R * sine,
-                    (Theme.TitleText or Theme.Accent).G * sine,
-                    (Theme.TitleText or Theme.Accent).B * sine
-                )
-            else
-                TitleLabel.TextColor3 = Color3.new(
-                    (Theme.TitleText or Theme.Accent).R * sine,
-                    (Theme.TitleText or Theme.Accent).G * sine,
-                    (Theme.TitleText or Theme.Accent).B * sine
-                )
-            end
-        end))
-    end
-
-    do
-        local drag = false
-        local dragStart, startPos
-        TopBar.InputBegan:Connect(function(input)
-            if (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) and not isMaximized then
-                drag = true
-                dragStart = input.Position
-                startPos = Main.Position
-            end
-        end)
-        track(UserInputService.InputChanged:Connect(function(input)
-            if drag and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-                local delta = input.Position - dragStart
-                Main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
-            end
-        end))
-        track(UserInputService.InputEnded:Connect(function(input)
-            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-                drag = false
-            end
-        end))
-    end
-
-    local Body = mk("Frame", {
-        Size = UDim2.new(1, 0, 1, -56),
-        Position = UDim2.new(0, 0, 0, 56),
-        BackgroundTransparency = 1,
-        ZIndex = 6
-    }, Main)
-
-    local TabList = mk("ScrollingFrame", {
-        Size = UDim2.new(0, 110, 1, 0),
-        Position = UDim2.new(0, 0, 0, 0),
-        BackgroundColor3 = Theme.Background,
-        BorderSizePixel = 0,
-        ScrollBarThickness = 3,
-        ElasticBehavior = Enum.ElasticBehavior.Never,
-        CanvasPosition = Vector2.new(0, 0),
-        AutomaticCanvasSize = Enum.AutomaticSize.Y,
-        ZIndex = 7
-    }, Body)
-    TabList:SetAttribute("ThemeRole", "Background")
-    corner(TabList, 10)
-    TabListArt = mk("ImageLabel", {
-        Name = "TabListArt",
-        Position = UDim2.new(0, 0, 0, 0),
-        Size = UDim2.new(0, 110, 1, 0),
-        BackgroundTransparency = 1,
-        Image = ThemeTabListImages[startTheme] or "",
-        ImageTransparency = 0.12,
-        ScaleType = Enum.ScaleType.Crop,
-        ZIndex = 6,
-        ClipsDescendants = true,
-    }, Body)
-    corner(TabListArt, 10)
-    mk("UIListLayout", {
-        Padding = UDim.new(0, 3),
-        SortOrder = Enum.SortOrder.LayoutOrder,
-        VerticalAlignment = Enum.VerticalAlignment.Top,
-    }, TabList)
-    mk("UIPadding", {PaddingTop = UDim.new(0, 4), PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6)}, TabList)
-    local TabListDivider = mk("Frame", {Parent = Body, Size = UDim2.new(0, 3, 1, 0), Position = UDim2.new(0, 108, 0, 0), BackgroundColor3 = Theme.Stroke, BackgroundTransparency = 0.1, BorderSizePixel = 0, ZIndex = 8, Visible = false}, Body) -- v15: línea divisoria oculta
-    TabListDivider:SetAttribute("ThemeRole", "Stroke")
-    local TabListDividerGlow = mk("Frame", {Parent = TabListDivider, Name = "TabListDividerGlow", Size = UDim2.new(0, 9, 1, 0), Position = UDim2.new(0, -3, 0, 0), BackgroundColor3 = Theme.Stroke, BackgroundTransparency = 0.8, BorderSizePixel = 0, ZIndex = 7}, TabListDivider)
-    TabListDividerGlow:SetAttribute("ThemeRole", "Stroke")
-
-    local TabCarousel = mk("Frame", {
-        Name = "OptionalIconCarousel",
-        Parent = Body,
-        Size = UDim2.new(1, -12, 0, 48),
-        Position = UDim2.new(0, 6, 1, -48),
-        BackgroundColor3 = Theme.Background,
-        BackgroundTransparency = 0,
-        BorderSizePixel = 0,
-        Active = true,
-        Visible = false,
-        ZIndex = 16,
-        ClipsDescendants = true,
-    }, Body)
-    TabCarousel:SetAttribute("ThemeRole", "Background")
-    corner(TabCarousel, 10)
-    stroke(TabCarousel, Theme.Stroke, 1.2, 0.2)
-
-    local TabCarouselViewport = mk("Frame", {
-        Name = "Viewport",
-        Parent = TabCarousel,
-        Size = UDim2.new(1, 0, 1, 0),
-        Position = UDim2.new(0, 0, 0, 0),
-        BackgroundTransparency = 1,
-        BorderSizePixel = 0,
-        Active = true,
-        ZIndex = 17,
-        ClipsDescendants = true,
-    }, TabCarousel)
-
-    local CatImage = mk("ImageLabel", {
-        Name = "CatImage",
-        Parent = Body,
-        AnchorPoint = Vector2.new(0, 1),
-        Size = UDim2.new(0, 92, 0, 92),
-        Position = UDim2.new(0, 36, 1, 26),
-        BackgroundTransparency = 1,
-        Image = "rbxassetid://117233533763069",
-        ScaleType = Enum.ScaleType.Fit,
-        ZIndex = 9,
-    }, Body)
-
-    -- Iconos normales: descarga en segundo plano y conserva el recurso original si falla.
-    local YinIcons = { cache = {}, loading = {}, waiting = {} }
-    function YinIcons.get(name, callback)
-        if YinIcons.cache[name] then callback(YinIcons.cache[name]); return end
-        if type(writefile) ~= "function" or type(getcustomasset) ~= "function" then return end
-        local queue = YinIcons.waiting[name] or {}
-        YinIcons.waiting[name] = queue
-        table.insert(queue, callback)
-        if YinIcons.loading[name] then return end
-        YinIcons.loading[name] = true
-        task.spawn(function()
-            local ok, asset = pcall(function()
-                local path = "YinUI_Icon_v1_" .. name .. ".png"
-                if type(isfile) ~= "function" or not isfile(path) then
-                    local data = game:HttpGet("https://raw.githubusercontent.com/YinScripts/Yin-UI/refs/heads/main/assets/iconos-yin/" .. name .. ".png")
-                    if type(data) ~= "string" or #data < 100 then return nil end
-                    writefile(path, data)
-                end
-                return getcustomasset(path)
-            end)
-            YinIcons.loading[name] = nil
-            local callbacks = YinIcons.waiting[name] or {}
-            YinIcons.waiting[name] = nil
-            if ok and type(asset) == "string" and asset ~= "" then
-                YinIcons.cache[name] = asset
-                for _, fn in ipairs(callbacks) do pcall(fn, asset) end
-            end
-        end)
-    end
-    function YinIcons.apply(image, name, allowed)
-        if not image or not name or (allowed and not allowed()) then return end
-        YinIcons.get(name, function(asset)
-            if image.Parent and Theme.ThemeName ~= "Navidad" and (not allowed or allowed()) then
-                image.Image = asset
-                image.ImageColor3 = Color3.new(1, 1, 1)
-            end
-        end)
-    end
-    YinIcons.tabs = { Home="home", Inicio="home", Favs="favorites", Favo="favorites", Themes="palette", Temas="palette", Effects="effects", Efectos="effects", Shaders="color_wheel", Settings="settings", Ajustes="settings", Chat="chat", Credits="info", ["Créditos"]="info", Logo="logo", Classic="diamonds", Spotify="music", ["Fan Art"]="fanart", All="all", Player="player", Players="players", Games="games", Map="map", Emotes="emotes", Movement="movement", Move="movement", Extra="grid_add", Avatar="player", Emote="emotes", Color="color_wheel" }
-    YinIcons.stats = { ["rbxassetid://99086270459218"]="music", ["rbxassetid://90955646581059"]="players", ["rbxassetid://80031485123484"]="ping", ["rbxassetid://126144525731859"]="server", ["rbxassetid://128054256171328"]="time", ["rbxassetid://84609306530754"]="region", ["rbxassetid://88363727246005"]="status" }
-    -- El tema externo tiene prioridad por cada pestaña y botón.
-    function YinIcons.applyTab(image, english, spanish)
-        local function hasNoThemedIcon()
-            local icons = ThemeTabIcons[Theme.ThemeName]
-            return not (icons and (icons[english] or icons[spanish]))
-        end
-        YinIcons.apply(image, YinIcons.tabs[english] or YinIcons.tabs[spanish], hasNoThemedIcon)
-    end
-    function YinIcons.applyControl(image, key)
-        local function hasNoThemedIcon()
-            local icons = Theme.WindowIcons or {}
-            return not icons[key]
-        end
-        YinIcons.apply(image, ({ Search="search", Minimize="minimize", Maximize="maximize", Close="close" })[key], hasNoThemedIcon)
-    end
-
-    local function applyThemeExtras()
-        CatImage.Visible = (Theme.ThemeName == "Dark") and not (Window and Window.CompactNavigation)
-        TabListDivider.Visible = false -- v15: sin línea divisoria
-        if Theme.TransparentTabs then
-            TabList.BackgroundTransparency = 1
-        end
-        if Window and Window.Tabs then
-            for _, t in pairs(Window.Tabs) do
-                if t.Button and t.Page then
-                    t.Button.BackgroundTransparency = (Theme.TransparentTabs and not t.Page.Visible) and 1 or 0
-                end
-            end
-        end
-        local sizes = Theme.IconSizes or {}
-        local windowIcons = Theme.WindowIcons or {}
-        local controlSize = math.clamp(tonumber(sizes.Window) or 28, 16, 30)
-        local searchSize = math.clamp(tonumber(sizes.Search) or 22, 14, 30)
-        local controlKeys = { GlobalSearch = "Search", Minimize = "Minimize", Maximize = "Maximize", Close = "Close" }
-        for _, control in ipairs(WindowControls:GetChildren()) do
-            local key = controlKeys[control.Name]
-            if key and control:IsA("ImageButton") then
-                control.Image = windowIcons[key] or control:GetAttribute("DefaultImage") or control.Image
-                YinIcons.applyControl(control, key)
-                local controlPx = key == "Search" and searchSize or controlSize
-                control.Size = UDim2.fromOffset(controlPx, controlPx)
-            end
-        end
-        -- Aplicar la paleta tanto al iniciar como al cambiar de tema.
-        TopBarCounter.BackgroundColor3 = Theme.PillBackground or Theme.Secondary or Theme.Background
-        local outline = TopBarCounter:FindFirstChild("CounterOutline")
-        local gradient = outline and outline:FindFirstChild("CounterGradient")
-        if gradient then
-            local accent = Theme.Border or Theme.Accent
-            local light = Theme.BorderLight or Theme.Accent
-            gradient.Color = ColorSequence.new(accent, light)
-        end
-        local divider = TopBarCounter:FindFirstChild("CounterDivider")
-        if divider then divider.BackgroundColor3 = Theme.Accent end
-        TopBarOnlineLabel.TextColor3 = Theme.Text
-        local counterIcon = TopBarCounter:FindFirstChild("CounterIcon")
-        if counterIcon then
-            counterIcon.ImageColor3 = Theme.Counter or Theme.Accent
-            YinIcons.get("online-crest-mono", function(asset)
-        
+        playSound(Sounds.Click, 

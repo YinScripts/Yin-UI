@@ -1,4 +1,295 @@
-nLabel.ZIndex = 9
+   end
+        end)
+        if preferredInput then return preferredInput end
+
+        local hasKeyboard, hasMouse, hasTouch = false, false, false
+        pcall(function() hasKeyboard = UserInputService.KeyboardEnabled end)
+        pcall(function() hasMouse    = UserInputService.MouseEnabled    end)
+        pcall(function() hasTouch    = UserInputService.TouchEnabled    end)
+
+        local screenX = 0
+        pcall(function()
+            screenX = workspace.CurrentCamera.ViewportSize.X
+        end)
+
+        if hasKeyboard and hasMouse and not hasTouch then return "PC"     end
+        if hasTouch and not hasMouse and not hasKeyboard then return "Mobile" end
+        return (screenX >= 1080) and "PC" or "Mobile"
+    end
+
+    Window.UpdateWindowSize = function()
+        local effectiveMode = LibrarySizeMode
+
+        local platformMode = SavedConfig.PlatformMode or "Auto"
+        if platformMode == "Auto" then
+            if Window.DetectPlatformType() == "PC" then
+                effectiveMode = "PC"
+            end
+        elseif platformMode == "PC" then
+            effectiveMode = "PC"
+        end
+
+        local preset = LibrarySizePresets[effectiveMode] or LibrarySizePresets.Small
+        local screen  = ScreenGui.AbsoluteSize
+        local width   = preset.Width
+        local height  = preset.Height
+
+        if screen.X > 0 and screen.Y > 0 then
+            width  = math.min(width,  math.floor(screen.X * 0.92))
+            height = math.min(height, math.floor(screen.Y * 0.92))
+        end
+
+        shownSize = UDim2.new(0, width, 0, height)
+        if Main and not isMaximized then
+            Main.Size        = shownSize
+            normalWindowSize = shownSize
+        end
+    end
+
+    Window.UpdateWindowSize()
+    ScreenGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(Window.UpdateWindowSize)
+
+    function Window:SetLibraryVersion(isLarge)
+        LibrarySizeMode = isLarge and "Large" or "Small"
+        self.LibrarySizeMode = LibrarySizeMode
+        self.LibraryHeight = getCurrentLibraryPreset().Height
+        SavedConfig.LibrarySizeMode = LibrarySizeMode
+        SavedConfig.LibraryHeight = self.LibraryHeight
+        SaveConfig()
+        Window.UpdateWindowSize()
+    end
+
+    Window.LibrarySizeMode = LibrarySizeMode
+    Window.LibraryHeight = getCurrentLibraryPreset().Height
+
+    -- Opcional: reutiliza la mecanica de iconos de TestUI_sprite_v7 sin cambiar
+    -- la navegacion original por defecto. Solo se activa desde Ajustes.
+    local TabIconCarousel = {
+        Enabled = false,
+        Items = {},
+        Offset = 0,
+        Velocity = 0,
+        ViewW = 0,
+        Anim = nil,
+        ActiveTab = nil,
+        Spin = 0,
+        LastOffset = 0,
+    }
+
+    local TAB_ICON_SIZE = 42
+    local TAB_ICON_GAP = 6
+    local TAB_ICON_STEP = TAB_ICON_SIZE + TAB_ICON_GAP
+    local TAB_DRAG_THRESHOLD = 7
+    local TAB_FRICTION = 4.2
+    local TAB_SPIN_GAIN = 0.6
+    local TAB_SPIN_MAX = 24
+    local TAB_SPIN_DECAY = 9
+
+    local function tabCarouselScale()
+        local s = MainScale.Scale
+        if type(s) ~= "number" or s < 0.05 then return 1 end
+        return s
+    end
+
+    local function applyTabCarouselSpin()
+        local spin = TabIconCarousel.Spin
+        for _, item in ipairs(TabIconCarousel.Items) do
+            local rotor = item.Tab and item.Tab.IconLabel
+            if rotor then
+                rotor.Rotation = spin * (0.6 + 0.8 * (item.Dist or 0))
+            end
+        end
+    end
+
+    local function renderTabCarousel()
+        if not TabIconCarousel.Enabled then return end
+        local count = #TabIconCarousel.Items
+        local viewW = TabIconCarousel.ViewW
+        if count == 0 or viewW <= 0 then return end
+
+        local length = count * TAB_ICON_STEP
+        TabIconCarousel.Offset = TabIconCarousel.Offset % length
+        local moved = ((TabIconCarousel.Offset - (TabIconCarousel.LastOffset or TabIconCarousel.Offset) + length / 2) % length) - length / 2
+        TabIconCarousel.LastOffset = TabIconCarousel.Offset
+        TabIconCarousel.Spin = math.clamp(TabIconCarousel.Spin - moved * TAB_SPIN_GAIN, -TAB_SPIN_MAX, TAB_SPIN_MAX)
+
+        for index, item in ipairs(TabIconCarousel.Items) do
+            local x = (((index - 1) * TAB_ICON_STEP - TabIconCarousel.Offset + TAB_ICON_SIZE) % length) - TAB_ICON_SIZE
+            item.Button.Position = UDim2.new(0, x + TAB_ICON_SIZE / 2, 0.5, 0)
+            local d = math.abs((x + TAB_ICON_SIZE / 2) - viewW / 2) / math.max(viewW / 2, 1)
+            local edge = math.clamp((d - 0.6) / 0.4, 0, 1)
+            item.Scale.Scale = 1 - 0.2 * edge
+            item.Dist = math.clamp(d, 0, 1)
+        end
+        applyTabCarouselSpin()
+    end
+
+    local function focusTabCarousel(tab, animate)
+        if not TabIconCarousel.Enabled or TabIconCarousel.ViewW <= 0 then return end
+        local index
+        for i, item in ipairs(TabIconCarousel.Items) do
+            if item.Tab == tab then
+                index = i
+                break
+            end
+        end
+        if not index then return end
+
+        local length = #TabIconCarousel.Items * TAB_ICON_STEP
+        local target = (index - 1) * TAB_ICON_STEP + TAB_ICON_SIZE / 2 - TabIconCarousel.ViewW / 2
+        local delta = (target - TabIconCarousel.Offset + length / 2) % length - length / 2
+        TabIconCarousel.Velocity = 0
+
+        if animate then
+            TabIconCarousel.Anim = {
+                From = TabIconCarousel.Offset,
+                To = TabIconCarousel.Offset + delta,
+                T0 = os.clock(),
+                Dur = 0.35,
+            }
+        else
+            TabIconCarousel.Anim = nil
+            TabIconCarousel.Offset = TabIconCarousel.Offset + delta
+            renderTabCarousel()
+            TabIconCarousel.Spin = 0
+            applyTabCarouselSpin()
+        end
+    end
+
+    local function relayoutTabCarousel()
+        if not TabIconCarousel.Enabled then return end
+        TabIconCarousel.ViewW = TabCarouselViewport.AbsoluteSize.X / tabCarouselScale()
+        TabIconCarousel.Anim = nil
+        TabIconCarousel.Velocity = 0
+        renderTabCarousel()
+        if TabIconCarousel.ActiveTab then
+            focusTabCarousel(TabIconCarousel.ActiveTab, false)
+        end
+    end
+
+    local carouselPress = nil
+
+    local function onTabCarouselPress(input, item)
+        local inputType = input.UserInputType
+        if inputType ~= Enum.UserInputType.MouseButton1 and inputType ~= Enum.UserInputType.Touch then return end
+        if carouselPress then return end
+
+        TabIconCarousel.Anim = nil
+        TabIconCarousel.Velocity = 0
+        carouselPress = {
+            Input = input,
+            StartX = input.Position.X,
+            LastX = input.Position.X,
+            LastT = os.clock(),
+            Moved = false,
+            Item = item,
+        }
+    end
+
+    function Window._RegisterCarouselTab(tab, button, onSelect)
+        for _, existing in ipairs(TabIconCarousel.Items) do
+            if existing.Tab == tab then return end
+        end
+
+        local item = {
+            Tab = tab,
+            Button = button,
+            Select = onSelect,
+            Scale = mk("UIScale", {Scale = 1}, button),
+        }
+        table.insert(TabIconCarousel.Items, item)
+
+        button.InputBegan:Connect(function(input)
+            if TabIconCarousel.Enabled then
+                onTabCarouselPress(input, item)
+            end
+        end)
+    end
+
+    function Window._RefreshTabIconLayout()
+        local useCarousel = (SavedConfig.TabIconLayout or "Original") == "Carousel"
+        TabIconCarousel.Enabled = useCarousel
+
+        if useCarousel then
+            if Window.CompactNavigation and Window.SetCompactNavigation then
+                Window:SetCompactNavigation(false)
+            end
+            local navOpenBtn = Body:FindFirstChild("CompactNavigationOpen")
+            local navCloseBtn = Body:FindFirstChild("CompactNavigationClose")
+            if navOpenBtn then navOpenBtn.Visible = false end
+            if navCloseBtn then navCloseBtn.Visible = false end
+            ContentArea.Size = UDim2.new(1, 0, 1, -48)
+            ContentArea.Position = UDim2.new(0, 0, 0, 0)
+            TabList.Visible = false
+            TabListArt.Visible = false
+            TabListDivider.Visible = false
+            TabListDividerGlow.Visible = false
+            CatImage.Visible = false
+            TabCarousel.Visible = true
+
+            for _, tab in ipairs(Window.Tabs) do
+                if tab.Button and tab.Button.Parent ~= TabCarouselViewport then
+                    tab.Button.Parent = TabCarouselViewport
+                end
+                if tab.Button then
+                    tab.Button.Size = UDim2.fromOffset(TAB_ICON_SIZE, TAB_ICON_SIZE)
+                    tab.Button.AnchorPoint = Vector2.new(0.5, 0.5)
+                    tab.Button.Rotation = 0
+                    tab.Button.Text = ""
+                    tab.Button.TextXAlignment = Enum.TextXAlignment.Center
+                    tab.Button.Position = UDim2.new(0, TAB_ICON_SIZE / 2, 0.5, 0)
+                    tab.Button.ZIndex = 18
+                    tab.Button.BackgroundTransparency = Theme.TransparentTabs and 1 or 0
+                end
+                if tab.IconLabel then
+                    local iconSize = math.clamp((tonumber((Theme.IconSizes or {}).Tab) or 24) + 3, 12, 35)
+                    tab.IconLabel.Size = UDim2.fromOffset(iconSize, iconSize)
+                    tab.IconLabel.Position = UDim2.new(0.5, -(iconSize / 2), 0.5, -(iconSize / 2))
+                    tab.IconLabel.ZIndex = 19
+                    tab.IconLabel.Visible = true
+                end
+                if tab.NameLabel then
+                    tab.NameLabel.Visible = false
+                end
+                if tab.SpotifyMark then
+                    tab.SpotifyMark.Visible = false
+                end
+            end
+
+            TabIconCarousel.ViewW = TabCarouselViewport.AbsoluteSize.X / tabCarouselScale()
+            renderTabCarousel()
+            if TabIconCarousel.ActiveTab then
+                focusTabCarousel(TabIconCarousel.ActiveTab, false)
+            end
+        else
+            local navOpenBtn = Body:FindFirstChild("CompactNavigationOpen")
+            local navCloseBtn = Body:FindFirstChild("CompactNavigationClose")
+            if navOpenBtn then navOpenBtn.Visible = not Window.CompactNavigation end
+            if navCloseBtn then navCloseBtn.Visible = Window.CompactNavigation == true end
+            ContentArea.Size = UDim2.new(1, -110, 1, 0)
+            ContentArea.Position = UDim2.new(0, 110, 0, 0)
+            TabCarousel.Visible = false
+            TabList.Visible = true
+            TabListArt.Visible = true
+            TabListDivider.Visible = false -- v15: sin línea divisoria
+            TabListDividerGlow.Visible = false
+
+            for _, tab in ipairs(Window.Tabs) do
+                if tab.Button then
+                    tab.Button.Parent = TabList
+                    tab.Button.Size = UDim2.new(1, 0, 0, 32)
+                    tab.Button.AnchorPoint = Vector2.new(0, 0)
+                    tab.Button.Rotation = -3
+                    tab.Button.Text = ""
+                    tab.Button.TextXAlignment = Enum.TextXAlignment.Left
+                    tab.Button.ZIndex = 8
+                    tab.Button.BackgroundTransparency = Theme.TransparentTabs and 1 or 0
+                end
+                if tab.IconLabel then
+                    local iconSize = math.clamp(tonumber((Theme.IconSizes or {}).Tab) or 24, 12, 32)
+                    tab.IconLabel.Size = UDim2.fromOffset(iconSize, iconSize)
+                    tab.IconLabel.Position = UDim2.new(0, 7, 0.5, -(iconSize / 2))
+                    tab.IconLabel.ZIndex = 9
                     tab.IconLabel.Rotation = 0
                     tab.IconLabel.Visible = true
                 end
@@ -660,249 +951,4 @@ nLabel.ZIndex = 9
         end
 
         TabButton.MouseButton1Click:Connect(function()
-            if not TabIconCarousel.Enabled then
-                Select()
-            end
-        end)
-
-        TabButton.MouseEnter:Connect(function()
-            local isActive = (TabPage.Visible)
-            if not isActive then
-                TweenService:Create(TabButton, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-                    {BackgroundTransparency = 0.30}):Play()
-            end
-        end)
-        TabButton.MouseLeave:Connect(function()
-            local isActive = (TabPage.Visible)
-            if not isActive then
-                TweenService:Create(TabButton, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-                    {BackgroundTransparency = (Window._SpotifyAmbient and Window._SpotifyAmbient.Active) and 1 or (Theme.TransparentTabs and 1 or 0)}):Play()
-            end
-        end)
-        TabButton.InputBegan:Connect(function(inp)
-            if inp.UserInputType == Enum.UserInputType.Touch then
-                local isActive = (TabPage.Visible)
-                if not isActive then
-                    TweenService:Create(TabButton, TweenInfo.new(0.10, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-                        {BackgroundTransparency = 0.35}):Play()
-                end
-            end
-        end)
-        TabButton.InputEnded:Connect(function(inp)
-            if inp.UserInputType == Enum.UserInputType.Touch then
-                local isActive = (TabPage.Visible)
-                if not isActive then
-                    TweenService:Create(TabButton, TweenInfo.new(0.20, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-                        {BackgroundTransparency = (Window._SpotifyAmbient and Window._SpotifyAmbient.Active) and 1 or (Theme.TransparentTabs and 1 or 0)}):Play()
-                end
-            end
-        end)
-
-        table.insert(Window.Tabs, Tab)
-        Tab.Select = Select
-        if Window._RegisterCompactTab then Window._RegisterCompactTab(Tab) end
-        Window._RegisterCarouselTab(Tab, TabButton, Select)
-        if #Window.Tabs == 1 then Select() end
-        if SavedConfig.TabIconLayout == "Carousel" then
-            Window._RefreshTabIconLayout()
-        end
-
-
-        function Tab:CreateFloatingToggle(textSpanish, textEnglishOrDefault, defaultOrCallback, callback, creditInfo)
-            local textEnglish = textSpanish
-            local default, cb
-
-            if type(textEnglishOrDefault) == "string" then
-                textEnglish = textEnglishOrDefault
-                default = defaultOrCallback
-                cb = callback
-            else
-                default = textEnglishOrDefault
-                cb = defaultOrCallback
-            end
-
-            local displayText = GetText(textSpanish, textEnglish)
-            local state = default or false
-            local isFloating = false
-            local isLocked = false
-
-
-            local tog = self:CreateToggle(textSpanish, textEnglish, state, function(newState)
-                state = newState
-                pcall(cb, state)
-            end, nil, creditInfo)
-
-            local Holder     = tog.Holder
-            local HolderSwitch = tog.Switch
-            local HolderClick  = tog.Click
-
-            local credHasBadge = type(creditInfo) == "table" and (creditInfo.imageId or creditInfo.name) and true or false
-            local credHasDesc  = type(creditInfo) == "table" and type(creditInfo.description) == "string" and #creditInfo.description > 0
-            local hasCredit    = credHasBadge or credHasDesc
-            local credZoneH    = (credHasBadge and credHasDesc) and 110 or 90
-            local credRowY     = credZoneH + 4
-
-            Holder.Size = hasCredit and UDim2.new(1, 0, 0, credZoneH + 38) or UDim2.new(1, 0, 0, 92)
-            HolderSwitch.Position = hasCredit and UDim2.new(1, -66, 0, math.floor(credZoneH / 2) - 14) or UDim2.new(1, -66, 0, 18)
-
-            local DetachBtn = mk("TextButton", {
-                Parent = Holder,
-                Size = UDim2.new(0, 28, 0, 28),
-                Position = UDim2.new(1, -130, 0, 18),
-                BackgroundColor3 = Theme.Accent,
-                Text = "↗",
-                TextColor3 = Color3.fromRGB(0, 0, 0),
-                Font = Enum.Font.GothamBold,
-                TextSize = 13,
-                ZIndex = 15
-            })
-            corner(DetachBtn, 6)
-            RowKit.Control(DetachBtn, true)
-
-            local PinBtn = mk("ImageButton", {
-                Parent = Holder,
-                Size = UDim2.new(0, 28, 0, 28),
-                Position = UDim2.new(1, -98, 0, 18),
-                BackgroundColor3 = Theme.Secondary,
-                Image = "rbxassetid://83537941312438",
-                ImageColor3 = Theme.Text,
-                ScaleType = Enum.ScaleType.Stretch,
-                ZIndex = 15
-            })
-            corner(PinBtn, 6)
-            stroke(PinBtn, Theme.Stroke, 1, 0.5)
-            RowKit.Control(PinBtn)
-
-            local favId = nameSpanish .. "::" .. textSpanish
-            FloatingPillV5.Studio.Register(favId, textSpanish, textEnglish, nameSpanish, "Toggle")
-            local isFavorite = SavedFavoriteIds[favId] or false
-            local FavBtn = mk("ImageButton", {
-                Parent = Holder,
-                Size = UDim2.new(0, 30, 0, 30),
-                Position = UDim2.new(1, -164, 0, 17),
-                BackgroundTransparency = 1,
-                Image = isFavorite and "rbxassetid://113655648685815" or "rbxassetid://90877976276431",
-                ScaleType = Enum.ScaleType.Fit,
-                ZIndex = 15
-            })
-
-            local isInCombo = false
-            local ComboBtn = mk("ImageButton", {
-                Parent = Holder,
-                Size = UDim2.new(0, 24, 0, 24),
-                Position = UDim2.new(1, -194, 0, 20),
-                BackgroundColor3 = Theme.Secondary,
-                Image = "rbxassetid://114334068728895",
-                ImageColor3 = Theme.TextDim,
-                ScaleType = Enum.ScaleType.Fit,
-                ZIndex = 15
-            })
-            corner(ComboBtn, 6)
-            stroke(ComboBtn, Theme.Stroke, 1, 0.5)
-            ComboBtn:SetAttribute("ThemeImageRole", "TextDim")
-            RowKit.Control(ComboBtn)
-
-            local KeybindBtn = mk("TextButton", {
-                Parent = Holder,
-                Size = UDim2.new(0, 150, 0, 20),
-                Position = UDim2.new(1, -164, 1, -27),
-                BackgroundColor3 = Theme.Secondary,
-                BackgroundTransparency = 0.12,
-                Text = GetText("Tecla: Sin tecla", "Key: No key"),
-                TextColor3 = Theme.TextDim,
-                Font = Enum.Font.GothamBold,
-                TextSize = 10,
-                TextXAlignment = Enum.TextXAlignment.Center,
-                TextTruncate = Enum.TextTruncate.AtEnd,
-                AutoButtonColor = false,
-                Active = true,
-                Selectable = false,
-                ZIndex = 15,
-            })
-            KeybindBtn:SetAttribute("ThemeRole", "Secondary")
-            KeybindBtn:SetAttribute("ThemeTextRole", "TextDim")
-            corner(KeybindBtn, 6)
-            stroke(KeybindBtn, Theme.Stroke, 1, 0.45)
-            RowKit.Control(KeybindBtn)
-            KeybindBtn.BackgroundTransparency = 0.35
-
-            if hasCredit then
-                ComboBtn.Position   = UDim2.new(0, 22,   0, credRowY + 2)
-                FavBtn.Position     = UDim2.new(0, 50,   0, credRowY - 3)
-                DetachBtn.Position  = UDim2.new(0, 88,   0, credRowY)
-                PinBtn.Position     = UDim2.new(0, 120,  0, credRowY)
-                KeybindBtn.Position = UDim2.new(1, -132, 0, credRowY + 3)
-                for _, child in ipairs(Holder:GetChildren()) do
-                    if child:IsA("Frame") and child.Size.X.Offset == 3 and child.Size.Y.Offset == 36 then
-                        child.Position = UDim2.new(0, 10, 0, math.floor(credZoneH / 2) - 18)
-                        break
-                    end
-                end
-            end
-
-            local _linkedSliderRef    = nil
-            local _linkedSliderFavRow = nil
-            local _dialList = nil -- sliders del tambor (LinkDial)
-            local _dialFavRows = {} -- copias de esos sliders en Favo
-            local favRow = nil
-            local toggleFloating
-            local toggleLock
-            local favoriteControlRefreshers = {}
-
-            local function syncFavoriteRow()
-                favoriteControlRefreshers = {}
-                if favRow then
-                    pcall(function() favRow.Holder:Destroy() end)
-                    favRow = nil
-                end
-                for _, row in ipairs(_dialFavRows) do pcall(function() row.Holder:Destroy() end) end
-                _dialFavRows = {}
-                if _linkedSliderFavRow then
-                    pcall(function() _linkedSliderFavRow.Holder:Destroy() end)
-                    _linkedSliderFavRow = nil
-                end
-
-                if isFavorite and AutoTabFavoritosRef then
-                    favRow = AutoTabFavoritosRef:CreateToggle(textSpanish, textEnglish, state, function(newState)
-                        state = newState
-                        tog.SetValue(newState)
-                        pcall(cb, newState)
-                    end, true)
-                    favRow.Holder:SetAttribute("YYFavTab", nameSpanish) -- sección de Favo = pestaña de origen
-                    Window._AddFavoriteFloatControls(
-                        favRow.Holder, toggleFloating, toggleLock,
-                        function() return isFloating end,
-                        function() return isLocked end,
-                        function(refresh) table.insert(favoriteControlRefreshers, refresh) end
-                    )
-
-                    if _linkedSliderRef then
-                        local liveValue = _linkedSliderRef._value or 50
-                        if type(_linkedSliderRef.Get) == "function" then
-                            local okGet, gotValue = pcall(_linkedSliderRef.Get)
-                            if okGet and type(gotValue) == "number" then liveValue = gotValue end
-                        end
-                        _linkedSliderFavRow = AutoTabFavoritosRef:CreateSlider(
-                            _linkedSliderRef._labelES or "Slider",
-                            _linkedSliderRef._min     or 0,
-                            _linkedSliderRef._max     or 100,
-                            liveValue,
-                            function(newVal)
-                                _linkedSliderRef._value = newVal
-                                if _linkedSliderRef._callback then
-                                    pcall(_linkedSliderRef._callback, newVal)
-                                end
-                            end,
-                            true
-                        )
-                        pcall(function() _linkedSliderFavRow.Holder:SetAttribute("YYFavTab", nameSpanish) end)
-                    end
-                    -- Arreglo (Nick: "al poner una opción en favoritos no trae sus sliders"): también se copian los
-                    -- sliders del tambor (LinkDial), que es como el script une cada toggle con sus sliders.
-                    for _, entry in ipairs(_dialList or {}) do
-                        local src = type(entry) == "table" and entry.Slider
-                        if type(src) == "table" and src ~= _linkedSliderRef then
-                            local liveValue = src._value or src._min or 0
-                            if type(src.Get) == "function" then
-                                local okGet, gotValue = pcall(src.Get)
-                            
+ 

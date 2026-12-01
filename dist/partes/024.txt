@@ -1,4 +1,256 @@
-      -- ---------- acciones del avatar del jugador (u = 0..1 dentro de la acción) ----------
+new(0.5, 0, 0.5, 0),
+                    BackgroundTransparency = 1,
+                    Image = iconId and ("rbxassetid://" .. tostring(iconId)) or "",
+                    ScaleType = Enum.ScaleType.Fit,
+                    ZIndex = 11,
+                })
+
+                if Window and Window._NavidadIcons then
+                    table.insert(Window._NavidadIcons, StatIcon)
+                    Window._ApplyNavidadIcon(StatIcon)
+                end
+
+                local Title = mk("TextLabel", {
+                    Parent = Card,
+                    Size = UDim2.new(1, -46, 0, 15),
+                    Position = UDim2.new(0, 38, 0, 5),
+                    BackgroundTransparency = 1,
+                    Text = GetText(titleES, titleEN),
+                    Font = Enum.Font.GothamBold,
+                    TextSize = 11,
+                    TextWrapped = false,
+                    TextTruncate = Enum.TextTruncate.AtEnd,
+                    TextColor3 = Theme.TextDim,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    ZIndex = 10,
+                })
+                Title:SetAttribute("ThemeTextRole", "TextDim")
+                Title:SetAttribute("TextSpanish", titleES)
+                Title:SetAttribute("TextEnglish", titleEN)
+
+                local Value = mk("TextLabel", {
+                    Parent = Card,
+                    Size = UDim2.new(1, -46, 0, 19),
+                    Position = UDim2.new(0, 38, 0, 21),
+                    BackgroundTransparency = 1,
+                    Text = valueText or "...",
+                    Font = Enum.Font.GothamBlack,
+                    TextSize = 14,
+                    TextWrapped = false,
+                    TextColor3 = Theme.Text,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    TextTruncate = Enum.TextTruncate.AtEnd,
+                    ZIndex = 10,
+                })
+                Value:SetAttribute("ThemeTextRole", "Text")
+
+                local Dot = mk("Frame", {
+                    Parent = Card,
+                    Size = UDim2.fromOffset(6, 6),
+                    AnchorPoint = Vector2.new(0, 0.5),
+                    Position = UDim2.new(0, 38, 1, -8),
+                    BackgroundColor3 = Color3.fromRGB(46, 213, 115),
+                    BorderSizePixel = 0,
+                    Visible = false,
+                    ZIndex = 11,
+                })
+                corner(Dot, 999)
+
+                local Subtitle = mk("TextLabel", {
+                    Parent = Card,
+                    Size = UDim2.new(1, -20, 0, 24),
+                    Position = UDim2.new(0, 10, 1, -26),
+                    BackgroundTransparency = 1,
+                    Text = GetText(subES, subEN),
+                    Font = Enum.Font.GothamMedium,
+                    TextSize = 10,
+                    TextWrapped = true,
+                    TextColor3 = Theme.TextDim,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    TextYAlignment = Enum.TextYAlignment.Bottom,
+                    Visible = false,
+                    ZIndex = 10,
+                })
+                Subtitle:SetAttribute("ThemeTextRole", "TextDim")
+                Subtitle:SetAttribute("TextSpanish", subES)
+                Subtitle:SetAttribute("TextEnglish", subEN)
+
+                return Card, Value, Subtitle, Dot
+            end
+
+            local function createViewport(parent)
+                local ViewportWrap = mk("Frame", {
+                    Parent = parent,
+                    Size = UDim2.new(0.44, 0, 0, 190),
+                    Position = UDim2.new(0.5, 0, 0, 23),
+                    AnchorPoint = Vector2.new(0.5, 0),
+                    BackgroundTransparency = 1,
+                    BorderSizePixel = 0,
+                    ClipsDescendants = false,
+                    ZIndex = 10,
+                })
+
+
+                local Halo = mk("Frame", {
+                    Parent = ViewportWrap,
+                    Size = UDim2.new(0, 170, 0, 170),
+                    AnchorPoint = Vector2.new(0.5, 0.5),
+                    Position = UDim2.new(0.5, 0, 0.55, 0),
+                    BackgroundColor3 = Theme.Accent,
+                    BackgroundTransparency = 1,
+                    BorderSizePixel = 0,
+                    ZIndex = 10,
+                })
+                Halo:SetAttribute("ThemeRole", "Accent")
+                corner(Halo, 999)
+                mk("UIGradient", {
+                    Parent = Halo,
+                    Rotation = 90,
+                    Transparency = NumberSequence.new({
+                        NumberSequenceKeypoint.new(0, 0.35),
+                        NumberSequenceKeypoint.new(1, 1),
+                    }),
+                })
+
+                local Viewport = Instance.new("ViewportFrame")
+                Viewport.Name = "HomeAvatarViewport"
+                Viewport.Parent = ViewportWrap
+                Viewport.Size = UDim2.new(1, 0, 1, 0)
+                Viewport.Position = UDim2.new(0, 0, 0, 0)
+                Viewport.BackgroundTransparency = 1
+                Viewport.BorderSizePixel = 0
+                Viewport.ZIndex = 11
+                Viewport.Ambient = Color3.fromRGB(255, 255, 255)
+                pcall(function() Viewport.LightColor = Color3.fromRGB(255, 255, 255) end)
+                pcall(function() Viewport.LightDirection = Vector3.new(-0.3, -1, -0.2) end)
+
+                local World = Instance.new("WorldModel")
+                World.Parent = Viewport
+
+                local Camera = Instance.new("Camera")
+                Camera.Parent = Viewport
+                Viewport.CurrentCamera = Camera
+
+                local function cleanModel(model)
+                    for _, obj in ipairs(model:GetDescendants()) do
+                        if obj:IsA("Script") or obj:IsA("LocalScript") or obj:IsA("ModuleScript") then
+                            pcall(function() obj:Destroy() end)
+                        end
+                    end
+                end
+
+                local function getSourceModel()
+                    local source = LocalPlayer.Character
+                    if source and source.Parent then
+                        local ok, clone = pcall(function()
+                            return source:Clone()
+                        end)
+                        if ok and clone then
+                            return clone
+                        end
+                    end
+
+                    local ok, model = pcall(function()
+                        return Players:CreateHumanoidModelFromUserId(LocalPlayer.UserId)
+                    end)
+                    if ok and model then
+                        return model
+                    end
+                    return nil
+                end
+
+                -- ==================== ANIMACIÓN PROPIA (R6 y R15, por código) ====================
+                -- Se mueven los Motor6D girando su C0 alrededor de la propia articulación, en el espacio del
+                -- torso (X = derecha, Y = arriba, -Z = adelante): así la misma pose sirve para R6 y R15.
+                local HomeAnim = {}
+                -- articulación abstracta -> nombres reales (R15 primero, R6 después)
+                HomeAnim.JOINTS = {
+                    Root = { "Root", "RootJoint" },
+                    Waist = { "Waist" },
+                    Neck = { "Neck" },
+                    RShoulder = { "RightShoulder", "Right Shoulder" },
+                    LShoulder = { "LeftShoulder", "Left Shoulder" },
+                    RElbow = { "RightElbow" },
+                    LElbow = { "LeftElbow" },
+                    RHip = { "RightHip", "Right Hip" },
+                    LHip = { "LeftHip", "Left Hip" },
+                    RKnee = { "RightKnee" },
+                    LKnee = { "LeftKnee" },
+                }
+                function HomeAnim.Rig(model)
+                    local rig = { joints = {}, count = 0, r15 = model:FindFirstChild("UpperTorso") ~= nil }
+                    for key, names in pairs(HomeAnim.JOINTS) do
+                        for _, n in ipairs(names) do
+                            local m = model:FindFirstChild(n, true)
+                            if m and m:IsA("Motor6D") then
+                                rig.joints[key] = { motor = m, base = m.C0 }
+                                rig.count += 1
+                                break
+                            end
+                        end
+                    end
+                    -- R6 no tiene cintura: lo de la cintura va al RootJoint
+                    if not rig.joints.Waist and rig.joints.Root then
+                        rig.waistIsRoot = true
+                    end
+                    -- largo y grosor de la pierna (para sentarse justo en el piso)
+                    local function sizeY(n) local p = model:FindFirstChild(n) return p and p:IsA("BasePart") and p.Size.Y or 0 end
+                    local function sizeX(n) local p = model:FindFirstChild(n) return p and p:IsA("BasePart") and p.Size.X or 0 end
+                    if rig.r15 then
+                        rig.legLen = sizeY("RightUpperLeg") + sizeY("RightLowerLeg") + sizeY("RightFoot")
+                        rig.legThick = math.max(sizeX("RightUpperLeg"), 0.6)
+                    else
+                        rig.legLen = sizeY("Right Leg")
+                        rig.legThick = math.max(sizeX("Right Leg"), 0.6)
+                    end
+                    if rig.legLen <= 0 then rig.legLen = 2 end
+                    return rig
+                end
+                -- pose = { Key = { rx, ry, rz [, dy] } en grados (dy: subir/bajar en studs, solo Root)
+                local function rotC0(j, a)
+                    local base = j.base
+                    local p = base.Position
+                    local rot = CFrame.Angles(math.rad(a[1] or 0), math.rad(a[2] or 0), math.rad(a[3] or 0))
+                    local lift = Vector3.new(0, a[4] or 0, 0)
+                    return CFrame.new(p + lift) * rot * CFrame.new(-p) * base
+                end
+                function HomeAnim.Apply(rig, pose)
+                    local waist = pose.Waist
+                    for key, j in pairs(rig.joints) do
+                        local a = pose[key]
+                        if key == "Root" and rig.waistIsRoot and waist then
+                            a = { (a and a[1] or 0) + waist[1], (a and a[2] or 0) + waist[2], (a and a[3] or 0) + waist[3], a and a[4] or 0 }
+                        end
+                        if a then
+                            j.motor.C0 = rotC0(j, a)
+                        else
+                            j.motor.C0 = j.base
+                        end
+                    end
+                end
+                function HomeAnim.Reset(rig)
+                    for _, j in pairs(rig.joints) do
+                        pcall(function() j.motor.C0 = j.base end)
+                    end
+                end
+                -- suma pose b * peso sobre a
+                local function addPose(a, b, w)
+                    for key, v in pairs(b) do
+                        local cur = a[key]
+                        if not cur then
+                            cur = { 0, 0, 0, 0 }
+                            a[key] = cur
+                        end
+                        cur[1] = (cur[1] or 0) + (v[1] or 0) * w
+                        cur[2] = (cur[2] or 0) + (v[2] or 0) * w
+                        cur[3] = (cur[3] or 0) + (v[3] or 0) * w
+                        cur[4] = (cur[4] or 0) + (v[4] or 0) * w
+                    end
+                end
+                local function ease(x) return x * x * (3 - 2 * x) end
+                local sin = math.sin
+
+                -- ---------- acciones del avatar del jugador (u = 0..1 dentro de la acción) ----------
                 HomeAnim.Actions = {
                     -- saludar: brazo derecho arriba y la mano va y viene
                     wave = { dur = 2.6, pose = function(u, t)
@@ -534,232 +786,4 @@
                         local okRig, rig = pcall(HomeAnim.Rig, model)
                         if okRig and rig and rig.count >= 4 then
                             HomeAnim.PlayerCtl = HomeAnim.Player(rig)
-                            startAnimLoop()
-                            return
-                        end
-                        pcall(function()
-                            local humanoid = model:FindFirstChildOfClass("Humanoid")
-                            if not humanoid then return end
-                            local animator = humanoid:FindFirstChildOfClass("Animator")
-                            if not animator then
-                                animator = Instance.new("Animator")
-                                animator.Parent = humanoid
-                            end
-                            local animIds = {
-                                "rbxassetid://616010382",
-                                "rbxassetid://507766388",
-                                "rbxassetid://180435571",
-                            }
-                            local loaded = false
-                            for _, animId in ipairs(animIds) do
-                                if loaded then break end
-                                local ok, result = pcall(function()
-                                    local anim = Instance.new("Animation")
-                                    anim.AnimationId = animId
-                                    local track = animator:LoadAnimation(anim)
-                                    track.Priority = Enum.AnimationPriority.Action4
-                                    track.Looped = true
-                                    track:Play()
-                                    loaded = true
-                                end)
-                                if not ok then
-                                    warn("[YinYang Home] Animación no cargó: " .. animId .. " | " .. tostring(result))
-                                end
-                            end
-                        end)
-                    end)
-                else
-                    local fallback = mk("TextLabel", {
-                        Parent = ViewportWrap,
-                        Size = UDim2.new(1, 0, 1, 0),
-                        BackgroundTransparency = 1,
-                        Text = GetText("Cargando avatar...", "Loading avatar..."),
-                        Font = Enum.Font.GothamBold,
-                        TextSize = 14,
-                        TextColor3 = Theme.TextDim,
-                        ZIndex = 12,
-                    })
-                    fallback:SetAttribute("ThemeTextRole", "TextDim")
-                end
-
-                if model then
-                    local Spin = mk("TextButton", {
-                        Parent = ViewportWrap,
-                        Size = UDim2.new(0.7, 0, 0.75, 0),
-                        AnchorPoint = Vector2.new(0.5, 0),
-                        Position = UDim2.new(0.5, 0, 0.2, 0),
-                        BackgroundTransparency = 1,
-                        Text = "",
-                        AutoButtonColor = false,
-                        ZIndex = 12,
-                    })
-                    local spinInput, spinLastX, spinAngle = nil, nil, 0
-                    local spinMoved = 0
-                    Spin.InputBegan:Connect(function(input)
-                        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-                            if HomeAnim.OwnerHit and HomeAnim.OwnerHit(input.Position) then return end -- es el owner
-                            spinInput, spinLastX = input, input.Position.X
-                            spinMoved = 0
-                        end
-                    end)
-                    track(UserInputService.InputChanged:Connect(function(input)
-                        if not spinInput or not spinLastX then return end
-                        if input ~= spinInput and input.UserInputType ~= Enum.UserInputType.MouseMovement then return end
-                        local dx = input.Position.X - spinLastX
-                        spinLastX = input.Position.X
-                        spinMoved += math.abs(dx)
-                        if dx ~= 0 and model.Parent then
-                            spinAngle = spinAngle + dx * 0.012
-                            pcall(function()
-                                model:PivotTo(CFrame.new(0, 0, 0) * CFrame.Angles(0, math.rad(180) + spinAngle, 0))
-                            end)
-                        end
-                    end))
-                    track(UserInputService.InputEnded:Connect(function(input)
-                        if spinInput and (input == spinInput or input.UserInputType == Enum.UserInputType.MouseButton1) then
-                            spinInput, spinLastX = nil, nil
-                            -- un toque (sin arrastrar) hace que tu personaje salude
-                            if spinMoved < 6 and HomeAnim.PlayerCtl then
-                                HomeAnim.PlayerCtl.Trigger("wave")
-                            end
-                        end
-                    end))
-                end
-
-                return ViewportWrap
-            end
-
-            local function shorten(text)
-                text = tostring(text or "")
-                if #text <= 14 then
-                    return text
-                end
-                return text:sub(1, 10) .. "..."
-            end
-
-            local hourNow = tonumber(os.date("%H")) or 12
-            local greetES = (hourNow >= 5 and hourNow < 12) and "Buenos días," or ((hourNow >= 12 and hourNow < 20) and "Buenas tardes," or "Buenas noches,")
-            local greetEN = (hourNow >= 5 and hourNow < 12) and "Good morning," or ((hourNow >= 12 and hourNow < 20) and "Good afternoon," or "Good evening,")
-            local NameLabel = mk("TextLabel", {
-                Parent = HomeRoot,
-                Size = UDim2.new(0.44, 0, 0, 20),
-                Position = UDim2.new(0.28, 0, 0, 207),
-                BackgroundTransparency = 1,
-                Text = GetText(greetES, greetEN),
-                Font = Enum.Font.GothamBold,
-                TextSize = 13,
-                TextColor3 = Theme.Text,
-                TextXAlignment = Enum.TextXAlignment.Center,
-                ZIndex = 11,
-            })
-            NameLabel:SetAttribute("ThemeTextRole", "Text")
-            NameLabel:SetAttribute("TextSpanish", greetES)
-            NameLabel:SetAttribute("TextEnglish", greetEN)
-
-            local UserLabel = mk("TextLabel", {
-                Parent = HomeRoot,
-                Size = UDim2.new(0.44, 0, 0, 30),
-                Position = UDim2.new(0.28, 0, 0, 226),
-                BackgroundTransparency = 1,
-                Text = LocalPlayer.DisplayName or LocalPlayer.Name,
-                Font = Enum.Font.GothamBold,
-                TextSize = 24,
-                TextColor3 = Theme.Text,
-                TextXAlignment = Enum.TextXAlignment.Center,
-                TextTruncate = Enum.TextTruncate.AtEnd,
-                ZIndex = 11,
-            })
-            UserLabel:SetAttribute("ThemeTextRole", "Text")
-            UserLabel.Font = Enum.Font.GothamBlack
-            UserLabel.TextSize = 21
-
-            local Handle = mk("TextLabel", {
-                Parent = HomeRoot,
-                Size = UDim2.new(0, 0, 0, 20),
-                AutomaticSize = Enum.AutomaticSize.X,
-                AnchorPoint = Vector2.new(0.5, 0),
-                Position = UDim2.new(0.5, 0, 0, 255),
-                BackgroundColor3 = Theme.Accent,
-                BackgroundTransparency = 0.86,
-                Text = "@" .. tostring(LocalPlayer.Name),
-                Font = Enum.Font.GothamBold,
-                TextSize = 11,
-                TextColor3 = Theme.Text,
-                ZIndex = 13,
-            })
-            Handle:SetAttribute("ThemeRole", "Accent")
-            Handle:SetAttribute("ThemeTextRole", "Text")
-            corner(Handle, 999)
-            mk("UIPadding", {Parent = Handle, PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10)})
-
-            createViewport(HomeRoot)
-
-            local cardH = 50
-            local row1 = 55
-            local row2 = 119
-            local row3 = 183
-            -- Opción 4: el avatar queda al centro y las estadísticas a ambos lados.
-            local leftColX = 0.01
-            local rightColX = 0.70
-            local cardW = 0.29
-
-            local _, playersVal, playersSub = makeStatCard(HomeRoot, leftColX, row1, cardW, cardH, 90955646581059, "Jugadores", "Players", "1", "Conectado", "Connected")
-            local pingCard, pingVal, pingSub = makeStatCard(HomeRoot, rightColX, row2, cardW, cardH, 80031485123484, "Ping", "Ping", "0 ms", "Estado de red", "Network state")
-            local idCard, idVal = makeStatCard(HomeRoot, leftColX, row2, cardW, cardH, 126144525731859, "ID del servidor", "Server ID", "N/A", "Tocar para copiar", "Tap to copy")
-
-            local _, timeVal = makeStatCard(HomeRoot, rightColX, row1, cardW, cardH, 128054256171328, "Tiempo", "Time", "00:00:00", "Servidor en vivo", "Server live")
-            local _, regionVal = makeStatCard(HomeRoot, leftColX, row3, cardW, cardH, 84609306530754, "Región", "Region", "ES-ES", "Detectado automáticamente", "Automatically detected")
-            local _, statusVal, statusSub, statusDot = makeStatCard(HomeRoot, rightColX, row3, cardW, cardH, 88363727246005, "Estado", "Status", "Healthy", "Todo funcionando", "All systems operational")
-
-            for _, dynamic in ipairs({playersSub, pingSub, statusSub}) do
-                dynamic:SetAttribute("TextSpanish", nil)
-                dynamic:SetAttribute("TextEnglish", nil)
-            end
-            statusDot.Visible = true
-            statusVal.Position = UDim2.new(0, 38, 0, 18)
-            statusVal.Size = UDim2.new(1, -46, 0, 15)
-            statusSub.Visible = true
-            statusSub.TextSize = 9
-            statusSub.Position = UDim2.new(0, 48, 1, -15)
-            statusSub.Size = UDim2.new(1, -55, 0, 12)
-            local statusHalo = mk("UIStroke", {Parent = statusDot, Color = statusDot.BackgroundColor3, Thickness = 0, Transparency = 0.2})
-            pcall(function()
-                TweenService:Create(statusHalo, TweenInfo.new(1.2, Enum.EasingStyle.Sine, Enum.EasingDirection.Out, -1, false, 0.4), {Thickness = 4, Transparency = 1}):Play()
-            end)
-
-            local pingBars = {}
-            local BarsHolder = mk("Frame", {
-                Parent = pingCard,
-                Size = UDim2.fromOffset(18, 13),
-                AnchorPoint = Vector2.new(1, 0),
-                Position = UDim2.new(1, -18, 0, 23),
-                BackgroundTransparency = 1,
-                ZIndex = 11,
-            })
-            local function layoutPing()
-                local showBars = pingCard.AbsoluteSize.X >= 130
-                BarsHolder.Visible = showBars
-                pingVal.Size = UDim2.new(1, showBars and -66 or -46, 0, 19)
-            end
-            track(pingCard:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutPing))
-            layoutPing()
-            for b = 1, 4 do
-                local bar = mk("Frame", {
-                    Parent = BarsHolder,
-                    Size = UDim2.new(0, 3, b / 4, 0),
-                    AnchorPoint = Vector2.new(0, 1),
-                    Position = UDim2.new(0, (b - 1) * 5, 1, 0),
-                    BackgroundColor3 = Theme.TextDim,
-                    BorderSizePixel = 0,
-                    ZIndex = 11,
-                })
-                corner(bar, 2)
-                pingBars[b] = bar
-            end
-
-            idVal.Text = shorten((game.JobId ~= "" and game.JobId) or "N/A (Studio)")
-
-            local copyButton = mk("TextButton", {
-                Parent = idCard,
-                Size = UDim2.fromScale(1, 1),
-                Position = UDim2.fromScale(0, 0),
+                            

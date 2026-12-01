@@ -1,4 +1,280 @@
-unction()
+dex == SpotifyState.SelectedIndex and Color3.fromRGB(100, 220, 120) or spotifyDim,
+            TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 12,
+        })
+        Artist.Name = "SongArtist"
+
+        local Duration = mk("TextLabel", {
+            Parent = Row, Size = UDim2.fromOffset(44, 16), Position = UDim2.new(1, -50, 1, -22),
+            BackgroundTransparency = 1, Text = track.Duration, Font = Enum.Font.GothamMedium, TextSize = 9,
+            TextColor3 = spotifyDim, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 12,
+        })
+        Duration.Name = "SongDuration"
+
+        local Plus = mk("ImageButton", {
+            Parent = Row, Size = UDim2.fromOffset(28, 28), AnchorPoint = Vector2.new(1, 1),
+            Position = UDim2.new(1, -7, 1, -5), BackgroundTransparency = 1, Image = "",
+            ImageColor3 = spotifyText, AutoButtonColor = false, ZIndex = 16, Active = true, Visible = false,
+        })
+        Plus.Name = "SongPlus"
+
+        local Play = mk("ImageButton", {
+            Parent = Row, Size = UDim2.fromOffset(30, 30), AnchorPoint = Vector2.new(1, 1),
+            Position = UDim2.new(1, -8, 0, coverPad + coverSize - 4), BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            BackgroundTransparency = 0, Image = asset(135609604299893), ImageColor3 = Color3.fromRGB(0, 0, 0),
+            AutoButtonColor = false, ZIndex = 17, Active = true,
+        })
+        Play.Name = "SongPlay"
+        corner(Play, 999)
+
+        bindRowTap(TapArea, function() SpotifyState.FavQueue = false playTrack(index) end)
+        Cover.Activated:Connect(function()
+            SpotifyState.FavQueue = false
+            playTrack(index)
+        end)
+
+        local _plusFired = false
+        local _playFired = false
+        local function fireLike()
+            if _plusFired then return end
+            _plusFired = true
+            toggleTrackLike(index)
+            task.defer(function() _plusFired = false end)
+        end
+        local function firePlay()
+            if _playFired then return end
+            _playFired = true
+            SpotifyState.FavQueue = false
+            playTrack(index)
+            task.defer(function() _playFired = false end)
+        end
+        Plus.Activated:Connect(fireLike)
+        Play.Activated:Connect(firePlay)
+
+        SpotifyState.RowButtons[index] = {
+            Row = Row, Accent = Accent, Cover = Cover, Title = Title, Artist = Artist,
+            Duration = Duration, Plus = Plus, Play = Play, TapArea = TapArea,
+        }
+
+        applySpotifyRowLayout(SpotifyState.RowButtons[index])
+        updateTrackRow(SpotifyState.RowButtons[index], index)
+        return Row
+    end
+clearSongRows = function()
+        for _, child in ipairs(SongList:GetChildren()) do
+            if child ~= SongListLayout and not child:IsA("UIPadding") then
+                safeDestroy(child)
+            end
+        end
+        SpotifyState.RowButtons = {}
+        SpotifyState._FavoritesTile = nil
+        SpotifyState._MySongsTile = nil
+        updateSongListCanvas()
+    end
+
+    local function renderCatalog(catalog)
+        clearSongRows()
+        SPage.CanvasPosition = Vector2.new(0, 0)
+
+        SpotifyState.Catalog = {}
+        for i, track in ipairs(catalog or {}) do
+            local normalized = normalizeTrack(track, i)
+            if normalized then
+                normalized.IsUserSong = false
+                table.insert(SpotifyState.Catalog, normalized)
+            end
+        end
+
+        SpotifyState.UserSongs = {}
+        for _, track in ipairs(loadUserSongs()) do
+            if type(track) == "table"
+                and type(track.Name) == "string"
+                and type(track.Artist) == "string"
+                and type(track.AudioURL) == "string"
+                and isDirectMp3Url(track.AudioURL) then
+                local preparedTrack = table.clone(track)
+                preparedTrack.AudioURL = normalizeDownloadUrl(preparedTrack.AudioURL)
+                if type(preparedTrack.CoverURL) == "string" then
+                    preparedTrack.CoverURL = normalizeDownloadUrl(preparedTrack.CoverURL)
+                end
+                local normalized = normalizeTrack(preparedTrack, #SpotifyState.Catalog + 1)
+                if normalized then
+                    normalized.IsUserSong = true
+                    table.insert(SpotifyState.UserSongs, normalized)
+                    table.insert(SpotifyState.Catalog, normalized)
+                end
+            end
+        end
+
+        if #SpotifyState.Catalog == 0 then
+            -- Spotify no muestra estado del catálogo en la vista visual.
+            PlayerSongTitle.Text = GetText("Catálogo vacío", "Empty catalog")
+            PlayerSongArtist.Text = GetText("Revisa el repositorio remoto", "Check the remote repository")
+            PlayerMeta.Text = GetText("Sin canciones disponibles", "No songs available")
+            AlbumArt.Image = ""
+            ProgressTimeLeft.Text = "0:00"
+            ProgressTimeRight.Text = "0:00"
+            ProgressFill.Size = UDim2.new(0, 0, 1, 0)
+            syncPlaybackUI()
+            return
+        end
+
+        -- Spotify no muestra el contador del catálogo en la vista visual.
+        loadSpotifyFavorites()
+        renderSongRows()
+        updateSongListCanvas()
+        updateSpotifyCanvas()
+
+        local order = getRenderOrder()
+        selectTrack(order[1] or 1)
+        updateProgress(SpotifyState.Catalog[1], SpotifyState.CurrentSound)
+        syncPlaybackUI()
+    end
+
+    local function loadCatalogFromRemote()
+        destroyAllSpotifySounds()
+        local catalogData = nil
+
+        local okRemote, remoteResult = pcall(function()
+            local raw = game:HttpGet(SPOTIFY_CATALOG_URL, true)
+            local loader = loadstring(raw)
+            if not loader then
+                error("loadstring_failed")
+            end
+            return loader()
+        end)
+
+        if okRemote and type(remoteResult) == "table" then
+            if type(remoteResult.Catalog) == "table" then
+                catalogData = remoteResult.Catalog
+            elseif type(remoteResult.catalog) == "table" then
+                catalogData = remoteResult.catalog
+            else
+                catalogData = remoteResult
+            end
+        else
+            warn("[Spotify] No se pudo cargar el catálogo remoto: " .. tostring(remoteResult))
+        end
+
+        if type(catalogData) ~= "table" then
+            catalogData = {}
+        end
+
+        SpotifyState.CatalogLoaded = true
+        renderCatalog(catalogData)
+        updateSpotifyCanvas()
+        -- Arreglo (Nick: "al entrar a Spotify la primera vez se congela medio segundo"): la primera vez que se abría
+        -- la pestaña, el layout veía tarjetas sin medir y re-armaba TODO el catálogo de golpe. Ahora se hace acá,
+        -- en segundo plano y con la pestaña cerrada, así al abrirla ya está listo y no hay nada que rehacer.
+        task.delay(0.5, function()
+            if SPage.Visible then return end
+            local t0 = os.clock()
+            pcall(refreshSpotifyUILayout)
+            SpotifyState._PrewarmMs = math.floor((os.clock() - t0) * 1000)
+        end)
+    end
+
+    do
+        local staticTranslations = {
+            ["Favoritos"] = "Favorites",
+            ["Tus canciones favoritas"] = "Your favorite songs",
+            ["Ajustes de reproducción"] = "Playback settings",
+            ["El catálogo se carga desde GitHub"] = "The catalog loads from GitHub",
+        }
+        for _, element in ipairs(SpotifyShell:GetDescendants()) do
+            if element:IsA("TextLabel") or element:IsA("TextButton") then
+                local english = staticTranslations[element.Text]
+                if english then
+                    element:SetAttribute("TextSpanish", element.Text)
+                    element:SetAttribute("TextEnglish", english)
+                    element.Text = GetText(element.Text, english)
+                end
+            end
+        end
+    end
+
+    table.insert(YLang.Listeners, function()
+        local titleSpanish, titleEnglish = "Selecciona una canción", "Select a song"
+        if PlayerSongTitle.Text == titleSpanish or PlayerSongTitle.Text == titleEnglish then
+            PlayerSongTitle.Text = GetText(titleSpanish, titleEnglish)
+        end
+        local artistSpanish, artistEnglish = "El catálogo se carga desde GitHub", "The catalog loads from GitHub"
+        if PlayerSongArtist.Text == artistSpanish or PlayerSongArtist.Text == artistEnglish then
+            PlayerSongArtist.Text = GetText(artistSpanish, artistEnglish)
+        end
+        local metaPairs = {
+            {"Esperando canción", "Waiting for a song"},
+            {"Pausado por el temporizador", "Paused by sleep timer"},
+            {"Reproducción pausada", "Playback paused"},
+            {"Reproducción activa", "Playback active"},
+        }
+        for _, pair in ipairs(metaPairs) do
+            if PlayerMeta.Text == pair[1] or PlayerMeta.Text == pair[2] then
+                PlayerMeta.Text = GetText(pair[1], pair[2])
+                break
+            end
+        end
+        if FP.Title and (FP.Title.Text == titleSpanish or FP.Title.Text == titleEnglish) then
+            FP.Title.Text = GetText(titleSpanish, titleEnglish)
+        end
+    end)
+
+    SpotifyPages:JumpTo(PlayerPage)
+    refreshSpotifyCatalogMode()
+    syncPlaybackUI()
+    pcall(refreshSpotifyUILayout)
+    updateSongListCanvas()
+    updateSpotifyCanvas()
+    task.defer(function()
+        pcall(updateSongListCanvas)
+        pcall(updateSpotifyCanvas)
+    end)
+    task.spawn(loadCatalogFromRemote)
+
+    RepeatBtn.MouseButton1Click:Connect(function()
+        SpotifyState.IsRepeat = not SpotifyState.IsRepeat
+        if SpotifyState.CurrentSound then
+            pcall(function()
+                SpotifyState.CurrentSound.Looped = SpotifyState.IsRepeat
+                if SpotifyState.IsRepeat and SpotifyState.CurrentSound.TimePosition > 0 then
+                    local len = SpotifyState.CurrentSound.TimeLength
+                    if len > 0 and (len - SpotifyState.CurrentSound.TimePosition) < 0.5 then
+                        SpotifyState.CurrentSound.TimePosition = 0
+                        SpotifyState.CurrentSound:Play()
+                    end
+                end
+            end)
+        end
+        syncPlaybackUI()
+    end)
+
+    LikeBtn.MouseButton1Click:Connect(function()
+        toggleTrackLike(SpotifyState.SelectedIndex)
+    end)
+
+    PlayPauseBtnOuter.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.Touch or
+           input.UserInputType == Enum.UserInputType.MouseButton1 then
+            PlayPauseBtn.MouseButton1Click:Fire()
+        end
+    end)
+
+    PlayPauseBtn.MouseButton1Click:Connect(function()
+        if SpotifyState.CurrentSound then
+            if SpotifyState.IsPlaying then
+                SpotifyState.IsPlaying = false
+                pcall(function()
+                    SpotifyState.CurrentPausedPosition = math.max(0, tonumber(SpotifyState.CurrentSound.TimePosition) or 0)
+                    SpotifyState.CurrentSound:Pause()
+                end)
+                PlayerMeta.Text = GetText("Reproducción pausada", "Playback paused")
+            else
+                SpotifyState.IsPlaying = true
+                pcall(function()
+                    if SpotifyState.CurrentSound and SpotifyState.CurrentPausedPosition and SpotifyState.CurrentPausedPosition > 0 then
+                        SpotifyState.CurrentSound.TimePosition = math.max(0, SpotifyState.CurrentPausedPosition)
+                    end
+                    SpotifyState.CurrentSound:Play()
+                    task.defer(function()
                         if SpotifyState.CurrentSound and SpotifyState.IsPlaying and SpotifyState.CurrentPausedPosition and SpotifyState.CurrentPausedPosition > 0 then
                             pcall(function()
                                 SpotifyState.CurrentSound.TimePosition = math.max(0, SpotifyState.CurrentPausedPosition)
