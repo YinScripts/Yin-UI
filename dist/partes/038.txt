@@ -1,4 +1,96 @@
-ec.Name
+dos", "Every how many seconds", { 3, 120, 1, 15, "s" }, 15, function(v) ED.rec.IdleSound.Interval = v end)
+    local idleVol = slider(SoundCard, 5, "Volumen de fondo", "Ambient volume", { 0, 1, 0.05, 0.15, "" }, 0.15, function(v) ED.rec.IdleSound.Volume = v end)
+    refreshSoundCard = function()
+        clickBox.Text = ED.rec.ClickSound.Id or ""
+        clickVol.Set(ED.rec.ClickSound.Volume or 0.6, false)
+        idleBox.Text = ED.rec.IdleSound.Id or ""
+        idleEvery.Set(ED.rec.IdleSound.Interval or 15, false)
+        idleVol.Set(ED.rec.IdleSound.Volume or 0.15, false)
+    end
+
+    -- =====================================================================
+    -- 6) COMPARTIR
+    -- =====================================================================
+    sectionTitle(Content, "COMPARTIR", "SHARE", 11, "Pasale el código a un amigo y él lo pega acá", "Send the code to a friend and they paste it here")
+    local ShareCard = card(Content, 12)
+    pad(ShareCard, 10, 10, 10, 10)
+    list(ShareCard, 8)
+    local CodeBox = mk("TextBox", {
+        Parent = ShareCard,
+        Size = UDim2.new(1, 0, 0, 32),
+        BackgroundColor3 = Theme.Background,
+        BackgroundTransparency = 0.2,
+        BorderSizePixel = 0,
+        Text = "",
+        PlaceholderColor3 = Theme.TextDim,
+        TextColor3 = Theme.Text,
+        TextSize = 10,
+        Font = Enum.Font.Code,
+        ClearTextOnFocus = false,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        LayoutOrder = 1,
+        ZIndex = Z + 4,
+    })
+    CodeBox:SetAttribute("ThemeRole", "Background")
+    CodeBox:SetAttribute("ThemeTextRole", "Text")
+    CodeBox:SetAttribute("PlaceholderSpanish", "Pegá acá un código YYLOGO1:...")
+    CodeBox:SetAttribute("PlaceholderEnglish", "Paste a YYLOGO1:... code here")
+    CodeBox.PlaceholderText = GetText("Pegá acá un código YYLOGO1:...", "Paste a YYLOGO1:... code here")
+    corner(CodeBox, 9)
+    pad(CodeBox, 0, 10, 10, 0)
+    local shareRow = mk("Frame", { Parent = ShareCard, Size = UDim2.new(1, 0, 0, 32), BackgroundTransparency = 1, LayoutOrder = 2, ZIndex = Z + 3 })
+    local CopyBtn = button(shareRow, "Copiar código", "Copy code", "Accent", { Size = UDim2.new(0.5, -4, 1, 0), TextSize = 11 })
+    local ImportBtn = button(shareRow, "Cargar código", "Load code", "Secondary", { Size = UDim2.new(0.5, -4, 1, 0), Position = UDim2.new(0.5, 4, 0, 0), TextSize = 11 })
+    CopyBtn.MouseButton1Click:Connect(function()
+        local saved = recToSaved(ED.rec, "share")
+        if not saved then
+            setStatus("Agregá al menos una imagen antes de copiar", "Add at least one image before copying", Color3.fromRGB(235, 90, 90))
+            return
+        end
+        local code = CL.Export(saved)
+        CodeBox.Text = code
+        if type(setclipboard) == "function" then
+            pcall(setclipboard, code)
+            setStatus("Código copiado: pegalo en un chat para compartirlo", "Code copied: paste it in a chat to share it", Color3.fromRGB(80, 200, 120))
+        else
+            setStatus("Tu ejecutor no copia al portapapeles: el código quedó en el cuadro", "Your executor can't copy: the code is in the box", Theme.Accent)
+        end
+    end)
+    ImportBtn.MouseButton1Click:Connect(function()
+        local rec = CL.Import(CodeBox.Text)
+        if not rec then
+            setStatus("Ese código no es válido (tiene que empezar con YYLOGO1:)", "That code isn't valid (it must start with YYLOGO1:)", Color3.fromRGB(235, 90, 90))
+            return
+        end
+        loadRecIntoEditor(recFromIcon(CL.ToIcon(rec), rec.Name), false)
+        setStatus("Logo \"" .. rec.Name .. "\" cargado: tocá Crear logo para guardarlo", "Logo \"" .. rec.Name .. "\" loaded: tap Create logo to save it", Color3.fromRGB(80, 200, 120))
+    end)
+
+    -- =====================================================================
+    -- ABRIR / CERRAR / GUARDAR
+    -- =====================================================================
+    local function stopLoop()
+        if LS.loop then LS.loop:Disconnect() LS.loop = nil end
+    end
+    local function closeEditor()
+        stopLoop()
+        activeSlider = nil
+        if LS.realLive then setRealLive(false) end
+        setGhost(false)
+        TweenService:Create(PanelScale, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0.94 }):Play()
+        task.delay(0.15, function() Overlay.Visible = false end)
+    end
+
+    openEditor = function(id)
+        ED.editingId = id
+        local saved = id and CL.Logos[id]
+        if saved then
+            ED.rec = recFromIcon(CL.ToIcon(saved), saved.Name)
+        else
+            ED.rec = blankRec()
+        end
+        NameBox.Text = ED.rec.Name
         L(Title, saved and "Editar logo" or "Estudio de Logos", saved and "Edit logo" or "Logo Studio")
         L(SaveBtn, saved and "Guardar cambios" or "Crear logo", saved and "Save changes" or "Create logo")
         L(Status, "", "")
@@ -652,135 +744,4 @@ ec.Name
                 for _, other in ipairs(LP.cards) do
                     LP.paint(other, other.key == "ClassicYinYang", true)
                 end
-            end
-            LS.RefreshCards()
-        end)
-    end
-
-    function LS.RefreshCards()
-        for i = #LP.cards, 1, -1 do
-            if LP.cards[i].custom then
-                LP.cards[i].card:Destroy()
-                table.remove(LP.cards, i)
-            end
-        end
-        for i, id in ipairs(CL.Order) do
-            local rec = CL.Logos[id]
-            if rec and IconCatalog.Icons[CL.Key(id)] then
-                customCard(id, rec, i)
-            end
-        end
-        local n = #CL.Order
-        if n == 0 then
-            L(MineSub, "Creá tu propio botón flotante con tus imágenes", "Create your own floating button with your images")
-        else
-            L(MineSub, n .. " de " .. CL.Max .. " · tocá uno para usarlo", n .. " of " .. CL.Max .. " · tap one to use it")
-        end
-    end
-    LS.RefreshCards()
-    LP.studio = LS
-    PR.check()
-    end
-    BuildLogoStudio()
-
-    local firstIcon = nil
-    for i, name in ipairs(IconCatalog.Order or { "ClassicYinYang" }) do
-        local data = IconCatalog.Icons[name]
-        if data then
-            firstIcon = firstIcon or name
-            CreateIconCard(name, data, i)
-        end
-    end
-    LP.setHero(IconCatalog.Icons[SavedConfig.SelectedLogoIcon or ""] and SavedConfig.SelectedLogoIcon or firstIcon)
-    end
-    BuildLogoTab()
-
-    function Window:CreateClassicTab()
-    local TabClassic = Window:CreateTab("Classic", "Classic", "rbxassetid://99086270459218")
-    local ClassicPage = TabClassic.Page
-
-    ClassicPage.AutomaticCanvasSize = Enum.AutomaticSize.Y
-    ClassicPage.CanvasSize = UDim2.new(0, 0, 0, 0)
-    ClassicPage.ScrollBarThickness = 2
-    ClassicPage.ScrollingEnabled = true
-    ClassicPage.BackgroundTransparency = 1
-    ClassicPage:SetAttribute("ThemeRole", "Background")
-
-    local classicScripts = LoadClassicManifest()
-    local CL = {holders = {}}
-
-    CL.hero = mk("Frame", {
-        Parent = ClassicPage,
-        Size = UDim2.new(1, 0, 0, 92),
-        BackgroundColor3 = Theme.Secondary,
-        BackgroundTransparency = 0.35,
-        BorderSizePixel = 0,
-        ZIndex = 9,
-    })
-    CL.hero:SetAttribute("ThemeRole", "Secondary")
-    corner(CL.hero, 16)
-    stroke(CL.hero, Theme.Stroke, 1, 0.55)
-    CL.emblem = mk("Frame", {
-        Parent = CL.hero,
-        Size = UDim2.fromOffset(60, 60),
-        Position = UDim2.new(0, 14, 0.5, -30),
-        BackgroundColor3 = Theme.Accent,
-        BackgroundTransparency = 0.8,
-        BorderSizePixel = 0,
-        ZIndex = 10,
-    })
-    CL.emblem:SetAttribute("ThemeRole", "Accent")
-    corner(CL.emblem, 18)
-    local emblemRing = stroke(CL.emblem, Theme.Accent, 1.5, 0.3)
-    emblemRing:SetAttribute("ThemeRole", "Accent")
-    mk("ImageLabel", {
-        Parent = CL.emblem,
-        Size = UDim2.fromOffset(38, 38),
-        Position = UDim2.new(0.5, -19, 0.5, -19),
-        BackgroundTransparency = 1,
-        Image = "rbxassetid://99086270459218",
-        ScaleType = Enum.ScaleType.Fit,
-        ZIndex = 11,
-    })
-    CL.title = mk("TextLabel", {
-        Parent = CL.hero,
-        Size = UDim2.new(1, -100, 0, 24),
-        Position = UDim2.new(0, 88, 0, 14),
-        BackgroundTransparency = 1,
-        Text = "Classic",
-        TextColor3 = Theme.Text,
-        Font = Enum.Font.GothamBlack,
-        TextSize = 20,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        ZIndex = 10,
-    })
-    CL.title:SetAttribute("ThemeTextRole", "Text")
-    CL.sub = mk("TextLabel", {
-        Parent = CL.hero,
-        Size = UDim2.new(1, -100, 0, 14),
-        Position = UDim2.new(0, 88, 0, 38),
-        BackgroundTransparency = 1,
-        Text = GetText("Scripts clásicos de Yin Yang · tocá uno para cargarlo", "Classic Yin Yang scripts · tap one to load it"),
-        TextColor3 = Theme.TextDim,
-        Font = Enum.Font.GothamMedium,
-        TextSize = 10,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        TextTruncate = Enum.TextTruncate.AtEnd,
-        ZIndex = 10,
-    })
-    CL.sub:SetAttribute("ThemeTextRole", "TextDim")
-    CL.sub:SetAttribute("TextSpanish", "Scripts clásicos de Yin Yang · tocá uno para cargarlo")
-    CL.sub:SetAttribute("TextEnglish", "Classic Yin Yang scripts · tap one to load it")
-    CL.chips = mk("Frame", {
-        Parent = CL.hero,
-        Size = UDim2.new(1, -100, 0, 20),
-        Position = UDim2.new(0, 88, 0, 58),
-        BackgroundTransparency = 1,
-        ZIndex = 10,
-    })
-    mk("UIListLayout", {Parent = CL.chips, FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder})
-    function CL.chip(order, role)
-        local c = mk("TextLabel", {
-            Parent = CL.chips,
-            Size = UDim2.new(0, 0, 1, 0),
-            AutomaticSize = Enum.AutomaticSize.
+         

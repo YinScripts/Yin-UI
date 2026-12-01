@@ -1,4 +1,103 @@
-= UDim2.new(0, 2, 0.5, -12)
+            corner(Switch, 999)
+
+            local Knob = mk("Frame", {
+                Parent = Switch,
+                Size = UDim2.fromOffset(24, 24),
+                Position = UDim2.new(0, 2, 0.5, -12),
+                BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                ZIndex = 12
+            })
+            corner(Knob, 999)
+
+            local Spinner = mk("Frame", {
+                Parent = Knob,
+                Size = UDim2.new(1, -4, 1, -4),
+                Position = UDim2.new(0, 2, 0, 2),
+                BackgroundTransparency = 1,
+                Visible = false,
+                ZIndex = 13
+            })
+            local SpinnerArc = stroke(Spinner, Theme.Accent, 2.5, 0)
+            SpinnerArc.LineJoinMode = Enum.LineJoinMode.Round
+            local SpinnerGradient = Instance.new("UIGradient", Spinner)
+            SpinnerGradient.Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0),
+                NumberSequenceKeypoint.new(0.85, 0.85),
+                NumberSequenceKeypoint.new(1, 1),
+            })
+            corner(Spinner, 999)
+            local spinnerSpin
+            local function startSpinner()
+                Spinner.Visible = true
+                spinnerSpin = RunService.Heartbeat:Connect(function(dt)
+                    SpinnerGradient.Rotation = (SpinnerGradient.Rotation + dt * 360) % 360
+                end)
+            end
+            local function stopSpinner()
+                if spinnerSpin then spinnerSpin:Disconnect(); spinnerSpin = nil end
+                Spinner.Visible = false
+            end
+
+            buildAnimatedBorder(Holder, Theme.ToggleOn, UDim.new(0, 12), true)
+
+            local Click = mk("TextButton", {
+                Parent = Holder,
+                Size = UDim2.new(1, 0, 1, 0),
+                BackgroundTransparency = 1,
+                Text = "",
+                ZIndex = 14
+            })
+
+            local function spawnRipple(inputPosition)
+                local btnPos  = Holder.AbsolutePosition
+                local btnSize = Holder.AbsoluteSize
+                local relX    = inputPosition.X - btnPos.X
+                local relY    = inputPosition.Y - btnPos.Y
+                local dX      = math.max(relX, btnSize.X - relX)
+                local dY      = math.max(relY, btnSize.Y - relY)
+                local maxR    = math.sqrt(dX*dX + dY*dY) * 2.1
+                local Ripple  = Instance.new("Frame")
+                Ripple.Name                 = "LiquidRipple"
+                Ripple.AnchorPoint          = Vector2.new(0.5, 0.5)
+                Ripple.BackgroundColor3     = Theme.Accent
+                Ripple.BackgroundTransparency = 0.6
+                Ripple.BorderSizePixel      = 0
+                Ripple.Size                 = UDim2.fromOffset(1, 1)
+                Ripple.Position             = UDim2.fromOffset(relX, relY)
+                Ripple.ZIndex               = 13
+                Ripple.Parent               = Holder
+                local rc = Instance.new("UICorner")
+                rc.CornerRadius = UDim.new(1, 0)
+                rc.Parent       = Ripple
+                local ex = TweenService:Create(Ripple,
+                    TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+                    { Size = UDim2.fromOffset(maxR, maxR), BackgroundTransparency = 0.78 })
+                ex:Play()
+                ex.Completed:Connect(function()
+                    local fd = TweenService:Create(Ripple,
+                        TweenInfo.new(0.25, Enum.EasingStyle.Sine, Enum.EasingDirection.Out),
+                        { BackgroundTransparency = 1 })
+                    fd:Play()
+                    fd.Completed:Connect(function() pcall(function() Ripple:Destroy() end) end)
+                end)
+            end
+            track(Click.InputBegan:Connect(function(inp)
+                if inp.UserInputType == Enum.UserInputType.MouseButton1
+                or inp.UserInputType == Enum.UserInputType.Touch then
+                    spawnRipple(inp.Position)
+                end
+            end))
+
+            track(Click.MouseEnter:Connect(function()
+                TweenService:Create(Holder, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+                    { BackgroundTransparency = 0.62 }):Play()
+            end))
+            track(Click.MouseLeave:Connect(function()
+                TweenService:Create(Holder, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+                    { BackgroundTransparency = 0.78 }):Play()
+            end))
+
+            local knobOFF = UDim2.new(0, 2, 0.5, -12)
             local knobON  = UDim2.new(1, -26, 0.5, -12)
 
             local function setVisualState(newState)
@@ -809,79 +908,4 @@
                             RHip = { 90, 0, 6 }, LHip = { 84, 0, -8 },
                             RKnee = { -12, 0, 0 }, LKnee = { -28, 0, 0 },
                         }
-                    end
-                    -- colgando: los miembros siguen al balanceo con retraso y tiemblan según la velocidad
-                    local function heldPose(t, wob)
-                        local r = ctl.roll
-                        local f1, f2 = sin(t * 11) * wob, sin(t * 13 + 1.3) * wob
-                        return {
-                            Root = { ctl.pitch * 0.4, 0, 0, 0 },
-                            Waist = { -ctl.pitch * 0.3, f1 * 6, r * 0.25 },
-                            Neck = { -22 + f2 * 10, r * 0.5, -r * 0.7 + f1 * 8 },
-                            RShoulder = { f1 * 35, 0, 18 - r * 0.9 + f2 * 22 }, LShoulder = { -f2 * 35, 0, -18 - r * 0.9 - f1 * 22 },
-                            RElbow = { 0, 0, 18 + f2 * 20 }, LElbow = { 0, 0, -18 - f1 * 20 },
-                            RHip = { f2 * 38, 0, 5 - r * 0.6 }, LHip = { -f1 * 38, 0, -5 - r * 0.6 },
-                            RKnee = { -12 - math.abs(f1) * 35, 0, 0 }, LKnee = { -12 - math.abs(f2) * 35, 0, 0 },
-                        }
-                    end
-                    -- cayendo: agita brazos y piernas
-                    local function fallPose(t)
-                        local a, b = sin(t * 17), sin(t * 15 + 1)
-                        return {
-                            Neck = { 14, 0, a * 6 },
-                            Waist = { 6, 0, b * 4 },
-                            RShoulder = { 0, 0, 135 + a * 25 }, LShoulder = { 0, 0, -135 + b * 25 },
-                            RElbow = { 0, 0, 25 + b * 20 }, LElbow = { 0, 0, -25 - a * 20 },
-                            RHip = { 25 + a * 30, 0, 8 }, LHip = { 25 - a * 30, 0, -8 },
-                            RKnee = { -40 - b * 20, 0, 0 }, LKnee = { -40 + b * 20, 0, 0 },
-                        }
-                    end
-                    -- aterrizaje: se agacha por el golpe y rebota
-                    local function landPose(u)
-                        local k = sin(math.min(u, 1) * math.pi) -- 0 -> 1 -> 0
-                        return {
-                            Root = { 12 * k, 0, 0, -0.45 * k },
-                            Neck = { -14 * k, 0, 0 },
-                            RShoulder = { 25 * k, 0, 40 * k }, LShoulder = { 25 * k, 0, -40 * k },
-                            RHip = { 45 * k, 0, 4 }, LHip = { 45 * k, 0, -4 },
-                            RKnee = { -70 * k, 0, 0 }, LKnee = { -70 * k, 0, 0 },
-                        }
-                    end
-                    -- caminar de vuelta
-                    local function walkPose(ph)
-                        local s = sin(ph)
-                        return {
-                            Root = { 0, s * 5, 0, math.abs(sin(ph)) * 0.08 },
-                            Waist = { 3, -s * 6, 0 },
-                            Neck = { -2, s * 4, 0 },
-                            RShoulder = { -s * 28, 0, 6 }, LShoulder = { s * 28, 0, -6 },
-                            RElbow = { 15, 0, 0 }, LElbow = { 15, 0, 0 },
-                            RHip = { s * 30, 0, 0 }, LHip = { -s * 30, 0, 0 },
-                            RKnee = { -math.max(0, -s) * 45, 0, 0 }, LKnee = { -math.max(0, s) * 45, 0, 0 },
-                        }
-                    end
-
-                    local function facing()
-                        return env.home - env.home.Position
-                    end
-                    local function moveShadow(p, height)
-                        if not env.shadow then return end
-                        local ahead = ctl.state == "sit" and (env.home.LookVector * (env.H * 0.18)) or Vector3.new()
-                        local s = math.clamp(1 - height / (env.H * 2.2), 0.35, 1)
-                        env.shadow.Size = Vector3.new(0.05, env.H * 0.85 * s, env.H * 0.85 * s)
-                        env.shadow.Transparency = 0.62 + (1 - s) * 0.25
-                        env.shadow.CFrame = CFrame.new(p.X + ahead.X, env.floorY + 0.03, p.Z + ahead.Z) * CFrame.Angles(0, 0, math.rad(90))
-                    end
-                    function ctl.SetHome(cf)
-                        env.home = cf
-                        if ctl.state == "sit" then
-                            env.model:PivotTo(cf)
-                            moveShadow(cf.Position, 0)
-                        end
-                    end
-                    -- dónde está "el agarre" (pecho) respecto al centro del personaje
-                    local function holdOffset() return env.H * 0.2 end
-                    function ctl.Grab()
-                        if not env then return end
-                        local piv = env.model:GetPivot()
-                        ctl.hold = piv.Position + 
+   

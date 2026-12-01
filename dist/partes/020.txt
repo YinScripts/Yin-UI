@@ -1,4 +1,45 @@
-      local ap, as, op = anchor.AbsolutePosition, anchor.AbsoluteSize, overlay.AbsolutePosition
+ == page or cur.Parent == parked) then tab, top = t, cur break end
+                end
+                if not tab then return end
+                local seg = tab._Segments
+                local function segOf(child)
+                    if not seg then return true end
+                    local ok, id = pcall(seg.Assign, child)
+                    return ok and id or nil
+                end
+                local mySeg = segOf(top)
+                local options = {}
+                local fns = Window._ToggleFns or {}
+                for h, fn in pairs(fns) do
+                    if h ~= holder and h.Parent then
+                        local c = h
+                        local page, parked = tab.Page, seg and seg.Parked
+                        while c and c.Parent and c.Parent ~= page and c.Parent ~= parked do c = c.Parent end
+                        if c and c.Parent and (c.Parent == page or c.Parent == parked) and segOf(c) == mySeg then
+                            options[#options + 1] = { fn = fn, order = c.LayoutOrder }
+                        end
+                    end
+                end
+                if #options == 0 then return end
+                table.sort(options, function(a, b) return a.order < b.order end)
+                while #options > 16 do table.remove(options) end
+
+                Window._RadialOpen = true
+                local gui = Window.ScreenGui
+                local view = gui.AbsoluteSize
+                local overlay = mk("TextButton", {
+                    Name = "YYRadial", Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, Text = "",
+                    AutoButtonColor = false, ZIndex = 2000,
+                }, gui)
+                -- v2: el centro es el del toggle (posición relativa a la capa: corrige el margen de la barra de Roblox)
+                -- y el tamaño crece con la cantidad de opciones para que no se pisen
+                local count = #options
+                -- v3: más compacta (crece poco con la cantidad) y entera dentro de la pantalla: si el toggle está
+                -- cerca de un borde, el centro se corre lo justo para que ninguna opción quede afuera
+                local Ry = math.clamp(58 + count * 5.5, 85, math.max(85, math.min(140, view.Y / 2 - 30)))
+                local Rx = math.clamp(Ry * 1.5, 125, math.max(125, math.min(240, view.X / 2 - 90)))
+                local textSize = count > 12 and 11 or 12
+                local ap, as, op = anchor.AbsolutePosition, anchor.AbsoluteSize, overlay.AbsolutePosition
                 -- v4: la rueda se abre en el centro de la pantalla y el toggle viaja hasta ahí; al cerrar vuelve a su lugar
                 local cx, cy = view.X / 2, view.Y / 2
                 local savedPos = anchor.Position
@@ -377,6 +418,7 @@
             TabButton.TextColor3 = Color3.fromRGB(255, 255, 255)
             TabButton.BackgroundColor3 = Theme.TabActive
             if Window._RefreshCompactNavigation then Window._RefreshCompactNavigation() end
+            if Window._DecorateActiveTab then pcall(Window._DecorateActiveTab, Tab) end
             if not wasOpen and Window._AnimateTabSwitch then pcall(Window._AnimateTabSwitch, prevTab, Tab) end
         end
 
@@ -804,44 +846,4 @@
                         })
                     end
                 end
-                Holder:GetPropertyChangedSignal("BackgroundColor3"):Connect(updateRim)
-                updateRim()
-                if status then status.BackgroundTransparency = 1 end
-                local function layoutOptionCard()
-                    if not Holder.Parent then return end
-                    local logicalWidth = Holder.AbsoluteSize.X / math.max(MainScale.Scale, 0.01)
-                    if logicalWidth <= 0 then return end
-                    local narrow = logicalWidth < 330
-                    Holder.Size = UDim2.new(1, 0, 0, narrow and 118 or 92)
-                    if narrow then
-                        panel.Rotation = 0
-                        panel.Size = UDim2.new(1, -16, 0, 67)
-                        panel.Position = UDim2.new(0.5, 0, 1, -38.5)
-                    else
-                        local angle = math.rad(16)
-                        local panelWidth = logicalWidth * 2
-                        local panelHeight = math.max(276, 2 * (92 + logicalWidth * math.sin(angle)))
-                        -- Centro del borde izquierdo después de rotar, igual al centro de la línea.
-                        local edgeX, edgeY = logicalWidth * 0.40, 46
-                        panel.Size = UDim2.fromOffset(panelWidth, panelHeight)
-                        panel.Position = UDim2.fromOffset(edgeX + panelWidth * math.cos(angle) / 2,
-                            edgeY + panelWidth * math.sin(angle) / 2)
-                        panel.Rotation = 16
-                    end
-                    separator.Visible = not narrow
-                    rim.Position = narrow and UDim2.fromOffset(1, 1) or UDim2.new(0.40, 0, 0, 1)
-                    rim.Size = narrow and UDim2.new(1, -2, 1, -2) or UDim2.new(0.60, -1, 1, -2)
-                    if label then
-                        label.Size = narrow and UDim2.new(1, -28, 0, 22) or UDim2.new(0.38, -26, 0, 22)
-                        label.Position = UDim2.new(0, 16, 0, narrow and 4 or 13)
-                    end
-                    if status then
-                        status.Position = UDim2.new(0, 16, 0, narrow and 25 or 38)
-                    end
-                    local y = narrow and 48 or 18
-                    HolderSwitch.Position = UDim2.new(1, -66, 0, y)
-                    ComboBtn.Position = UDim2.new(1, -194, 0, y + 2)
-                    FavBtn.Position = UDim2.new(1, -164, 0, y - 1)
-                    DetachBtn.Position = UDim2.new(1, -130, 0, y)
-                    PinBtn.Position = UDim2.new(1, -98, 0, y)
-    
+                H

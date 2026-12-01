@@ -1,4 +1,151 @@
-ew("Sound")
+ile, resultFile = pcall(function()
+                return isfile(audioPath)
+            end)
+            audioExists = okFile and resultFile == true
+        end
+
+        if not audioExists then
+            if not writefile then
+                return false, "writefile_unavailable"
+            end
+
+            local okDownload, data = pcall(function()
+                return game:HttpGet(track.AudioURL, true)
+            end)
+
+            if not okDownload or type(data) ~= "string" or #data < 10 then
+                return false, "download_failed"
+            end
+
+            local okWrite = pcall(function()
+                writefile(audioPath, data)
+            end)
+
+            if not okWrite then
+                return false, "cache_write_failed"
+            end
+        end
+
+        local customAsset = audioPath
+        if getcustomasset then
+            local okAsset, resultAsset = pcall(function()
+                return getcustomasset(audioPath)
+            end)
+            if okAsset and type(resultAsset) == "string" then
+                customAsset = resultAsset
+            end
+        end
+
+        return true, customAsset
+    end
+
+    local function ensureCoverCached(track)
+        if not track.CoverURL or track.CoverURL == "" then
+            return false, "no_cover_url"
+        end
+
+        local cacheName = track.CoverCacheName
+        if not cacheName or cacheName == "" then
+            return false, "no_cover_cache_name"
+        end
+
+        local coverPath = "YinYang_Cover_" .. cacheName
+        local coverExists = false
+
+        if isfile then
+            local okFile, resultFile = pcall(function()
+                return isfile(coverPath)
+            end)
+            coverExists = okFile and resultFile == true
+        end
+
+        if not coverExists then
+            if not writefile then
+                return false, "writefile_unavailable"
+            end
+
+            local okDownload, data = pcall(function()
+                return game:HttpGet(track.CoverURL, true)
+            end)
+
+            if not okDownload or type(data) ~= "string" or #data < 10 then
+                warn("[YinYang Spotify] Falló la descarga de portada (" .. tostring(track.CoverURL) .. "): " .. tostring(data))
+                return false, "download_failed"
+            end
+
+            local okWrite = pcall(function()
+                writefile(coverPath, data)
+            end)
+
+            if not okWrite then
+                warn("[YinYang Spotify] Falló writefile para la portada: " .. coverPath)
+                return false, "cache_write_failed"
+            end
+        end
+
+        if not getcustomasset then
+            warn("[YinYang Spotify] getcustomasset no está disponible en este ejecutor; no se puede mostrar la portada: " .. coverPath)
+            return false, "getcustomasset_unavailable"
+        end
+
+        local okAsset, resultAsset = pcall(function()
+            return getcustomasset(coverPath)
+        end)
+
+        if not (okAsset and type(resultAsset) == "string") then
+            warn("[YinYang Spotify] getcustomasset falló para la portada (" .. coverPath .. "): " .. tostring(resultAsset))
+            return false, "getcustomasset_failed"
+        end
+
+        return true, resultAsset
+    end
+
+    local CoverAssetResolvedCache = {}
+
+    resolveTrackCoverImage = function(track)
+        if not track then
+            return ""
+        end
+
+        if track.CoverURL and track.CoverURL ~= "" then
+            local cacheKey = (track.CoverCacheName and track.CoverCacheName ~= "") and track.CoverCacheName or track.CoverURL
+            local cached = CoverAssetResolvedCache[cacheKey]
+            if cached then
+                return cached
+            end
+
+            local okCover, coverAssetOrErr = ensureCoverCached(track)
+            if okCover then
+                CoverAssetResolvedCache[cacheKey] = coverAssetOrErr
+                return coverAssetOrErr
+            end
+        end
+
+        return track.Cover or ""
+    end
+
+    local function playTrack(index)
+        local track = SpotifyState.Catalog[index]
+        if not track then
+            return
+        end
+
+        SpotifyState.SelectedIndex = index
+        SpotifyState.CurrentTrack = track
+        SpotifyState.CurrentTrackSeconds = durationToSeconds(track.Duration)
+        SpotifyState.CurrentPausedPosition = 0
+        SpotifyState.IsPlaying = true
+
+        destroyAllSpotifySounds()
+        destroyCurrentSound()
+
+        updatePlayerFromTrack(track, index, "Descargando y reproduciendo...")
+        syncPlaybackUI()
+
+        local okCache, cachedAssetOrErr = ensureTrackCached(track)
+        local soundAsset = okCache and cachedAssetOrErr or track.AudioURL
+
+        local sound = Instance.new("Sound")
         sound.Name = "YY_Spotify_CurrentSound"
         sound.SoundId = soundAsset
         sound.Volume = SpotifyState.PlaybackVolume
@@ -903,81 +1050,3 @@ ew("Sound")
         spotifyGlass(N.mini, 56)
         N.cover = mk("ImageLabel", {
             Parent = N.mini, Size = UDim2.fromOffset(38, 38), Position = UDim2.fromOffset(5, 5),
-            BackgroundColor3 = Color3.fromRGB(25, 25, 28), BorderSizePixel = 0,
-            Image = "", ScaleType = Enum.ScaleType.Crop, ZIndex = 57,
-        })
-        corner(N.cover, 5)
-        N.title = mk("TextLabel", {
-            Parent = N.mini, Size = UDim2.new(1, -100, 0, 20), Position = UDim2.fromOffset(51, 5),
-            BackgroundTransparency = 1, Text = GetText("Selecciona una canción", "Select a song"),
-            Font = Enum.Font.GothamBold, TextColor3 = spotifyText, TextSize = 12,
-            TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 57,
-        })
-        N.artist = mk("TextLabel", {
-            Parent = N.mini, Size = UDim2.new(1, -100, 0, 16), Position = UDim2.fromOffset(51, 24),
-            BackgroundTransparency = 1, Text = "", Font = Enum.Font.GothamMedium,
-            TextColor3 = Color3.fromRGB(205, 205, 210), TextSize = 10,
-            TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 57,
-        })
-        N.play = mk("ImageButton", {
-            Parent = N.mini, Size = UDim2.fromOffset(28, 28), AnchorPoint = Vector2.new(1, 0.5),
-            Position = UDim2.new(1, -10, 0.5, -1), BackgroundTransparency = 1,
-            Image = asset(135609604299893), ImageColor3 = spotifyText, AutoButtonColor = false, ZIndex = 59,
-        })
-        N.progress = mk("Frame", {
-            Parent = N.mini, Size = UDim2.fromOffset(0, 2), Position = UDim2.new(0, 0, 1, -2),
-            BackgroundColor3 = Color3.fromRGB(255, 255, 255), BorderSizePixel = 0, ZIndex = 58,
-        })
-        N.mini.Activated:Connect(function() SpotifyPages:JumpTo(PlayerPage) end)
-        N.play.Activated:Connect(togglePlayback)
-
-        N.nav = mk("Frame", {
-            Parent = N.root, Size = UDim2.new(1, -16, 0, 36), Position = UDim2.new(0, 8, 0, 53),
-            BackgroundTransparency = 1, ZIndex = 56,
-        })
-        function N.button(index, iconName, fallback, es, en)
-            local button = mk("TextButton", {
-                Parent = N.nav, Size = UDim2.new(1/3, 0, 1, 0), Position = UDim2.new((index-1)/3, 0, 0, 0),
-                BackgroundTransparency = 1, Text = "", AutoButtonColor = false, ZIndex = 57,
-            })
-            local content = mk("Frame", {
-                Parent = button, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 57,
-            })
-            mk("UIListLayout", {
-                Parent = content, FillDirection = Enum.FillDirection.Horizontal,
-                HorizontalAlignment = Enum.HorizontalAlignment.Center, VerticalAlignment = Enum.VerticalAlignment.Center,
-                SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 4),
-            })
-            local glyph = mk("TextLabel", {
-                Parent = content, Size = UDim2.fromOffset(16, 16), LayoutOrder = 1,
-                BackgroundTransparency = 1, Text = fallback, Font = Enum.Font.GothamBold,
-                TextColor3 = spotifyDim, TextSize = 15, ZIndex = 58,
-            })
-            local image = mk("ImageLabel", {
-                Parent = content, Size = UDim2.fromOffset(16, 16), LayoutOrder = 1,
-                BackgroundTransparency = 1, Image = "", ImageColor3 = spotifyDim,
-                ScaleType = Enum.ScaleType.Fit, Visible = false, ZIndex = 58,
-            })
-            local label = mk("TextLabel", {
-                Parent = content, Size = UDim2.fromOffset(0, 20), AutomaticSize = Enum.AutomaticSize.X,
-                LayoutOrder = 2, BackgroundTransparency = 1, Text = GetText(es, en),
-                Font = Enum.Font.GothamBold, TextColor3 = spotifyDim, TextSize = 11, ZIndex = 58,
-            })
-            label:SetAttribute("TextSpanish", es)
-            label:SetAttribute("TextEnglish", en)
-            YinIcons.get(iconName, function(assetId)
-                if image.Parent then
-                    image.Image = assetId
-                    image.Visible = true
-                    glyph.Visible = false
-                end
-            end)
-            return button, label, image, glyph
-        end
-        N.home, N.homeLabel, N.homeIcon, N.homeGlyph = N.button(1, "home", "⌂", "Inicio", "Home")
-        N.search, N.searchLabel, N.searchIcon, N.searchGlyph = N.button(2, "search", "⌕", "Buscar", "Search")
-        N.library, N.libraryLabel, N.libraryIcon, N.libraryGlyph = N.button(3, "music", "♫", "Mis canciones", "My songs")
-        SpotifyState.RefreshCatalogNavigation = function()
-            local homeColor = not SpotifyState.MySongsView and spotifyText or spotifyDim
-            local libraryColor = SpotifyState.MySongsView and spotifyText or spotifyDim
-            N.homeLabel.TextColor3, N.homeIcon.ImageColo

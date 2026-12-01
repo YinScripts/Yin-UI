@@ -1,6 +1,128 @@
-n then
+ startClock)
+                    task.wait(1)
+                end
+            end)
+
+            resetScrollTop(TabPage)
+            return Card
+        end
+
+        return Tab
+    end
+
+    local textEffectConnection = nil
+    Window.CurrentTextEffect = "Off"
+
+    -- v15: la lista de textos se guarda y solo se rehace cuando aparece/desaparece un texto (antes se recorría todo
+    -- Main en cada frame con los efectos de texto). El chat global queda afuera: tiene sus propios colores.
+    local TextObjs = { dirty = true, list = nil }
+    function TextObjs.isText(o)
+        return o:IsA("TextLabel") or o:IsA("TextButton") or o:IsA("TextBox")
+    end
+    function TextObjs.mark(o)
+        if TextObjs.dirty or not TextObjs.isText(o) then return end
+        local iso = Window and Window._ThemeIsolatedRoot
+        if iso and o:IsDescendantOf(iso) then return end
+        TextObjs.dirty = true
+    end
+    track(Main.DescendantAdded:Connect(TextObjs.mark))
+    track(Main.DescendantRemoving:Connect(TextObjs.mark))
+    Window._InvalidateTextObjects = function() TextObjs.dirty = true end
+    -- v16: lista de Main sin el chat global. GetDescendants devuelve cada rama seguida, así que al encontrar el chat
+    -- se saltean sus objetos con un solo chequeo cada uno (si el orden fuera otro, solo se revisaría de más: no rompe)
+    function TextObjs.mainList()
+        local iso = Window and Window._ThemeIsolatedRoot
+        local all = Main:GetDescendants()
+        if not iso then return all end
+        local out, skipping = {}, false
+        for _, obj in ipairs(all) do
+            if obj == iso then
+                skipping = true
+            elseif not (skipping and obj:IsDescendantOf(iso)) then
+                skipping = false
+                out[#out + 1] = obj
+            end
+        end
+        return out
+    end
+    local function getAllTextObjects()
+        if TextObjs.dirty or not TextObjs.list then
+            local list = {}
+            local iso = Window and Window._ThemeIsolatedRoot
+            for _, obj in ipairs(TextObjs.mainList()) do
+                if TextObjs.isText(obj) and not (iso and obj:IsDescendantOf(iso)) then -- chequeo estricto: el chat nunca recibe colores
+                    list[#list + 1] = obj
+                end
+            end
+            TextObjs.list, TextObjs.dirty = list, false
+        end
+        return TextObjs.list
+    end
+
+    local function applyTextColorToAll(color)
+        for _, obj in ipairs(getAllTextObjects()) do
+            if not obj:GetAttribute("IgnoreTextEffect") then
+                pcall(function()
+                    obj.TextColor3 = color
+                end)
+            end
+        end
+    end
+
+    local function stopTextEffect()
+        if textEffectConnection then
+            textEffectConnection:Disconnect()
+            textEffectConnection = nil
+        end
+    end
+
+
+    function Window:SetTheme(themeName)
+        if themeName == "Dark" then
+            warn("Tema bloqueado: Dark (Halloween)")
+            return
+        end
+        local BackgroundVideo = self.BackgroundVideo
+        if not setActiveTheme(themeName) then
+            warn("Tema no encontrado: " .. tostring(themeName))
+            return
+        end
+        
+        self.CurrentTheme = themeName
+        CurrentTheme = themeName
+
+        -- Se aplica al inicio y protegido: un error en pasos posteriores no lo puede cortar.
+        local spriteOk, spriteErr = pcall(applyThemeSprite, self, BackgroundArt, ThemeSprites[themeName])
+        if not spriteOk then
+            warn("[YinYang Sprite] Error al aplicar el sprite del tema: " .. tostring(spriteErr))
+        end
+
+        for _, obj in ipairs(TextObjs.mainList()) do -- v16: sin recorrer el chat global
+            swapThemeColor(obj, Theme)
+        end
+
+        for _, floatData in ipairs(self.FloatingToggles or {}) do
+            local fw = floatData.Window
+            if fw and fw.Parent then
+                for _, obj in ipairs(fw:GetDescendants()) do
+                    swapThemeColor(obj, Theme)
+                end
+                swapThemeColor(fw, Theme)
+                if floatData.RefreshVisual then
+                    pcall(floatData.RefreshVisual)
+                end
+            end
+        end
+        -- ventanas del script hechas con el kit (YinYang.Kit)
+        if YinYang.Kit and YinYang.Kit._Repaint then pcall(YinYang.Kit._Repaint, Theme) end
+
+        applyTextColorToAll(Theme.Text)
+        if self._RefreshCompactNavigation then self._RefreshCompactNavigation() end
+        for _, t in pairs(self.Tabs or {}) do
+            if t.Page and t.Page.Visible and t.Button then
                 t.Button.BackgroundColor3 = Theme.TabActive
                 t.Button.TextColor3 = Color3.fromRGB(255, 255, 255)
+                if self._DecorateActiveTab then pcall(self._DecorateActiveTab, t) end -- colores del tema nuevo
             end
         end
 
@@ -903,117 +1025,4 @@ n then
                     c.num.BackgroundTransparency = done and 0 or 0.7
                     c.num.TextColor3 = done and Theme.AccentText or Theme.Text
                     c.num:SetAttribute("ThemeTextRole", done and "AccentText" or "Text")
-                end
-            end
-            markStep(1)
-
-            local Field = mk("Frame", {
-                Parent = Panel,
-                Size = UDim2.new(1, -32, 1, -214),
-                Position = UDim2.new(0, 16, 0, 118),
-                BackgroundColor3 = Theme.Secondary,
-                BackgroundTransparency = 0.3,
-                BorderSizePixel = 0,
-                ZIndex = 502,
-            })
-            Field:SetAttribute("ThemeRole", "Secondary")
-            corner(Field, 12)
-            local fieldStroke = stroke(Field, Theme.Stroke, 1.2, 0.5)
-
-            local Input = mk("TextBox", {
-                Parent = Field,
-                Size = UDim2.new(1, -44, 1, -12),
-                Position = UDim2.new(0, 12, 0, 8),
-                BackgroundTransparency = 1,
-                BorderSizePixel = 0,
-                Text = "",
-                PlaceholderText = GetText("Código copiado del Export Stats...", "Code copied from Export Stats..."),
-                TextColor3 = Theme.Text,
-                PlaceholderColor3 = Theme.TextDim,
-                Font = Enum.Font.Code,
-                TextSize = 12,
-                TextWrapped = true,
-                TextXAlignment = Enum.TextXAlignment.Left,
-                TextYAlignment = Enum.TextYAlignment.Top,
-                ClearTextOnFocus = false,
-                MultiLine = true,
-                ZIndex = 503,
-            })
-            Input:SetAttribute("ThemeTextRole", "Text")
-            Input:SetAttribute("PlaceholderSpanish", "Código copiado del Export Stats...")
-            Input:SetAttribute("PlaceholderEnglish", "Code copied from Export Stats...")
-            Input:SetAttribute("IgnoreTextEffect", true)
-
-            local ClearBtn = mk("TextButton", {
-                Parent = Field,
-                Size = UDim2.fromOffset(24, 24),
-                AnchorPoint = Vector2.new(1, 0),
-                Position = UDim2.new(1, -8, 0, 8),
-                BackgroundColor3 = Theme.Background,
-                BackgroundTransparency = 0.3,
-                Text = "×",
-                TextColor3 = Theme.TextDim,
-                Font = Enum.Font.GothamBold,
-                TextSize = 15,
-                AutoButtonColor = false,
-                Visible = false,
-                ZIndex = 504,
-            })
-            ClearBtn:SetAttribute("ThemeRole", "Background")
-            ClearBtn:SetAttribute("ThemeTextRole", "TextDim")
-            corner(ClearBtn, 999)
-            ClearBtn.MouseButton1Click:Connect(function()
-                playSound(Sounds.Click, 0.4)
-                Input.Text = ""
-            end)
-
-            Input.Focused:Connect(function()
-                fieldStroke.Color = Theme.Accent
-                fieldStroke.Transparency = 0.05
-                fieldStroke.Thickness = 1.6
-            end)
-            Input.FocusLost:Connect(function()
-                fieldStroke.Color = Theme.Stroke
-                fieldStroke.Transparency = 0.5
-                fieldStroke.Thickness = 1.2
-            end)
-
-            -- Validacion en vivo
-            local Check = mk("TextLabel", {
-                Parent = Panel,
-                Size = UDim2.new(1, -32, 0, 16),
-                Position = UDim2.new(0, 16, 1, -88),
-                BackgroundTransparency = 1,
-                Text = "",
-                TextColor3 = Theme.TextDim,
-                Font = Enum.Font.GothamBold,
-                TextSize = 10,
-                TextXAlignment = Enum.TextXAlignment.Left,
-                TextTruncate = Enum.TextTruncate.AtEnd,
-                ZIndex = 502,
-            })
-            Check:SetAttribute("IgnoreTextEffect", true)
-
-            local _, StartBtn, setStatus = addFooter(Panel, -48, "Aplicar ajustes", "Apply settings", 160)
-
-            local function parseCode(code)
-                if not code or code:match("^%s*$") then return nil, "empty" end
-                local ok, data = pcall(function()
-                    return HttpService:JSONDecode(code)
-                end)
-                if not ok or type(data) ~= "table" then return nil, "invalid" end
-                if data.version ~= 1 then return nil, "version" end
-                if type(data.sliders) ~= "table" then return nil, "nosliders" end
-                return data
-            end
-
-            local function refreshCheck()
-                local text = Input.Text
-                ClearBtn.Visible = text ~= ""
-                local data, why = parseCode(text)
-                if not data then
-                    markStep(text == "" and 1 or 2)
-                    if why == "empty" then
-                        Check.Text = GetText("● Esperando un código", "● Waiting for a code")
-                        Check.TextColor3 = Theme.TextDim
-    
+        

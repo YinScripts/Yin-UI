@@ -1,4 +1,55 @@
-xternalState()
+gGlow.Size = UDim2.fromOffset(
+                            FloatingWindow.Size.X.Offset + 16,
+                            FloatingWindow.Size.Y.Offset + 12)
+                        FloatingGlow.Position = UDim2.new(
+                            FloatingWindow.Position.X.Scale,
+                            FloatingWindow.Position.X.Offset - 8,
+                            FloatingWindow.Position.Y.Scale,
+                            FloatingWindow.Position.Y.Offset - 6)
+                    end
+                end
+                syncGlow()
+                track(FloatingWindow:GetPropertyChangedSignal("Position"):Connect(syncGlow))
+
+                FloatClick.InputBegan:Connect(function(input)
+                    if (input.UserInputType == Enum.UserInputType.MouseButton1
+                    or  input.UserInputType == Enum.UserInputType.Touch)
+                    and not isLocked then
+                        dragging  = false
+                        dragStart = input.Position
+                        startPos  = FloatingWindow.Position
+                    end
+                end)
+
+                track(UserInputService.InputChanged:Connect(function(input)
+                    if dragStart and not isLocked
+                    and (input.UserInputType == Enum.UserInputType.MouseMovement
+                    or   input.UserInputType == Enum.UserInputType.Touch) then
+                        local delta = input.Position - dragStart
+                        if delta.Magnitude > 4 then
+                            dragging = true
+                            FloatingWindow.Position = UDim2.new(
+                                startPos.X.Scale, startPos.X.Offset + delta.X,
+                                startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+                        end
+                    end
+                end))
+
+                track(UserInputService.InputEnded:Connect(function(input)
+                    if input.UserInputType == Enum.UserInputType.MouseButton1
+                    or input.UserInputType == Enum.UserInputType.Touch then
+                        task.defer(function() dragging = false end)
+                        dragStart = nil
+                    end
+                end))
+
+                table.insert(Window.FloatingToggles, {Window = FloatingWindow, Name = displayText})
+            end
+
+            toggleFloating = function()
+                if isMirror and mirrorSource then
+                    pcall(mirrorSource.ToggleFloating)
+                    syncExternalState()
                     return
                 end
                 playSound(Sounds.Click, 0.6)
@@ -104,39 +155,45 @@ xternalState()
                     ZIndex = 10
                 })
 
+                -- v2 (pedido de Nick): flechas más chicas, del color de acento del tema
                 local PrevBtn = mk("TextButton", {
                     Parent = Viewport,
-                    Size = UDim2.new(0, 38, 0, 38),
-                    Position = UDim2.new(0, 4, 0.5, -19),
-                    BackgroundColor3 = Theme.Background,
-                    BackgroundTransparency = 0.18,
+                    Size = UDim2.new(0, 32, 0, 32),
+                    Position = UDim2.new(0, 6, 0.5, -16),
+                    BackgroundColor3 = Theme.Accent,
+                    BackgroundTransparency = 0.78,
                     BorderSizePixel = 0,
-                    Text = "‹",
+                    Text = "<",
                     TextColor3 = Theme.Text,
-                    Font = Enum.Font.GothamBold,
-                    TextSize = 30,
+                    Font = Enum.Font.GothamBlack,
+                    TextSize = 15,
                     AutoButtonColor = false,
                     ZIndex = 60
                 })
-                corner(PrevBtn, 19)
-                stroke(PrevBtn, Theme.Stroke, 1, 0.5)
+                PrevBtn:SetAttribute("ThemeRole", "Accent")
+                PrevBtn:SetAttribute("ThemeTextRole", "Text")
+                corner(PrevBtn, 16)
+                mk("UIStroke", { Color = Theme.Accent, Thickness = 1.2, Transparency = 0.35, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, PrevBtn)
 
+                -- v2 (pedido de Nick): flechas más chicas, del color de acento del tema
                 local NextBtn = mk("TextButton", {
                     Parent = Viewport,
-                    Size = UDim2.new(0, 38, 0, 38),
-                    Position = UDim2.new(1, -42, 0.5, -19),
-                    BackgroundColor3 = Theme.Background,
-                    BackgroundTransparency = 0.18,
+                    Size = UDim2.new(0, 32, 0, 32),
+                    Position = UDim2.new(1, -38, 0.5, -16),
+                    BackgroundColor3 = Theme.Accent,
+                    BackgroundTransparency = 0.78,
                     BorderSizePixel = 0,
-                    Text = "›",
+                    Text = ">",
                     TextColor3 = Theme.Text,
-                    Font = Enum.Font.GothamBold,
-                    TextSize = 30,
+                    Font = Enum.Font.GothamBlack,
+                    TextSize = 15,
                     AutoButtonColor = false,
                     ZIndex = 60
                 })
-                corner(NextBtn, 19)
-                stroke(NextBtn, Theme.Stroke, 1, 0.5)
+                NextBtn:SetAttribute("ThemeRole", "Accent")
+                NextBtn:SetAttribute("ThemeTextRole", "Text")
+                corner(NextBtn, 16)
+                mk("UIStroke", { Color = Theme.Accent, Thickness = 1.2, Transparency = 0.35, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, NextBtn)
 
                 local DotHolder = mk("Frame", {
                     Parent = SliderSection,
@@ -172,7 +229,7 @@ xternalState()
                 local function refreshDots()
                     local count = #Carousel.Cards
                     for i, dot in ipairs(Carousel.Dots) do
-                        dot.BackgroundColor3 = (i == Carousel.ActiveIndex) and Theme.Text or Theme.AccentOff
+                        dot.BackgroundColor3 = (i == Carousel.ActiveIndex) and Theme.Accent or Theme.AccentOff
                         dot.BackgroundTransparency = (i == Carousel.ActiveIndex) and 0 or 0.35
                         dot.Size = (i == Carousel.ActiveIndex)
                             and UDim2.new(0, 20, 0, 7)
@@ -193,7 +250,8 @@ xternalState()
                     local viewportWidth = Carousel.Viewport.AbsoluteSize.X
                     local cardWidth = math.clamp(viewportWidth * 0.52, 240, 320)
                     local cardHeight = 96
-                    local step = cardWidth * 0.78
+                    -- v2: las de los costados quedan más separadas y más chicas (antes se encimaban con la del medio)
+                    local step = cardWidth * 0.9
                     local centerX = viewportWidth * 0.5 - cardWidth * 0.5
 
                     for i, cardData in ipairs(Carousel.Cards) do
@@ -202,8 +260,8 @@ xternalState()
                             local offset = (i - Carousel.ActiveIndex) * step
                             local distance = math.abs(i - Carousel.ActiveIndex)
                             local targetX = centerX + offset
-                            local targetWidth = distance == 0 and cardWidth or cardWidth * 0.86
-                            local targetHeight = distance == 0 and cardHeight or cardHeight * 0.90
+                            local targetWidth = distance == 0 and cardWidth or cardWidth * 0.8
+                            local targetHeight = distance == 0 and cardHeight or cardHeight * 0.82
                             local targetY = 4 + (cardHeight - targetHeight) * 0.5
                             local isActive = distance == 0
 
@@ -213,18 +271,29 @@ xternalState()
                                 {
                                     Position = UDim2.new(0, targetX, 0, targetY),
                                     Size = UDim2.new(0, targetWidth, 0, targetHeight),
-                                    BackgroundTransparency = isActive and 0.12 or 0.72
+                                    BackgroundTransparency = isActive and 0.08 or 0.82
                                 }
                             ):Play()
+                            -- v2: la tarjeta activa con borde y barrita del color de acento; las otras apagadas
+                            local cs = card:FindFirstChild("YYCardStroke")
+                            if cs then
+                                cs.Color = isActive and Theme.Accent or Theme.Stroke
+                                cs.Transparency = isActive and 0.25 or 0.75
+                            end
+                            local cb = card:FindFirstChild("YYCardBar")
+                            if cb then
+                                cb.BackgroundColor3 = Theme.Accent
+                                cb.BackgroundTransparency = isActive and 0 or 1
+                            end
                             card.ZIndex = isActive and 50 or 20 - math.min(distance, 4)
                             for _, descendant in ipairs(card:GetDescendants()) do
                                 if descendant:IsA("GuiObject") then
                                     descendant.ZIndex = isActive and 51 or 21 - math.min(distance, 4)
                                 end
                                 if descendant:IsA("TextLabel") or descendant:IsA("TextButton") then
-                                    descendant.TextTransparency = isActive and 0 or 0.35
+                                    descendant.TextTransparency = isActive and 0 or 0.55
                                 elseif descendant:IsA("ImageLabel") or descendant:IsA("ImageButton") then
-                                    descendant.ImageTransparency = isActive and 0 or 0.35
+                                    descendant.ImageTransparency = isActive and 0 or 0.55
                                 end
                             end
                         end
@@ -287,7 +356,19 @@ xternalState()
             Holder:SetAttribute("ThemeRole", "Secondary")
             Holder:SetAttribute("IsSliderHolder", true)
             corner(Holder, 14)
-            stroke(Holder, Theme.Stroke, 1.5, 0.45)
+            mk("UIStroke", { Name = "YYCardStroke", Color = Theme.Stroke, Thickness = 1.5, Transparency = 0.45 }, Holder)
+            -- v2: barrita de acento a la izquierda (se ve solo en la tarjeta activa)
+            local CardBar = mk("Frame", {
+                Name = "YYCardBar",
+                AnchorPoint = Vector2.new(0, 0.5),
+                Position = UDim2.new(0, 6, 0.5, 0),
+                Size = UDim2.new(0, 3, 0.5, 0),
+                BackgroundColor3 = Theme.Accent,
+                BackgroundTransparency = 1,
+                BorderSizePixel = 0,
+                ZIndex = 54,
+            }, Holder)
+            corner(CardBar, 999)
             buildAnimatedBorder(Holder, Theme.Border, UDim.new(0, 14), true)
             Holder.Visible = not SlidersHidden
 
@@ -419,7 +500,7 @@ xternalState()
             })
             SliderThumb:SetAttribute("ThemeRole", "SliderThumb")
             corner(SliderThumb, 9)
-            stroke(SliderThumb, Theme.Stroke, 1, 0.55)
+            mk("UIStroke", { Color = Theme.Accent, Thickness = 1.5, Transparency = 0.2 }, SliderThumb) -- v2: borde de acento
 
             local ThumbGlow = mk("Frame", {
                 Parent = SliderThumb,
@@ -969,103 +1050,3 @@ xternalState()
                 ZIndex = 10
             })
             Switch:SetAttribute("ThemeRole", "AccentOff")
-            corner(Switch, 999)
-
-            local Knob = mk("Frame", {
-                Parent = Switch,
-                Size = UDim2.fromOffset(24, 24),
-                Position = UDim2.new(0, 2, 0.5, -12),
-                BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-                ZIndex = 12
-            })
-            corner(Knob, 999)
-
-            local Spinner = mk("Frame", {
-                Parent = Knob,
-                Size = UDim2.new(1, -4, 1, -4),
-                Position = UDim2.new(0, 2, 0, 2),
-                BackgroundTransparency = 1,
-                Visible = false,
-                ZIndex = 13
-            })
-            local SpinnerArc = stroke(Spinner, Theme.Accent, 2.5, 0)
-            SpinnerArc.LineJoinMode = Enum.LineJoinMode.Round
-            local SpinnerGradient = Instance.new("UIGradient", Spinner)
-            SpinnerGradient.Transparency = NumberSequence.new({
-                NumberSequenceKeypoint.new(0, 0),
-                NumberSequenceKeypoint.new(0.85, 0.85),
-                NumberSequenceKeypoint.new(1, 1),
-            })
-            corner(Spinner, 999)
-            local spinnerSpin
-            local function startSpinner()
-                Spinner.Visible = true
-                spinnerSpin = RunService.Heartbeat:Connect(function(dt)
-                    SpinnerGradient.Rotation = (SpinnerGradient.Rotation + dt * 360) % 360
-                end)
-            end
-            local function stopSpinner()
-                if spinnerSpin then spinnerSpin:Disconnect(); spinnerSpin = nil end
-                Spinner.Visible = false
-            end
-
-            buildAnimatedBorder(Holder, Theme.ToggleOn, UDim.new(0, 12), true)
-
-            local Click = mk("TextButton", {
-                Parent = Holder,
-                Size = UDim2.new(1, 0, 1, 0),
-                BackgroundTransparency = 1,
-                Text = "",
-                ZIndex = 14
-            })
-
-            local function spawnRipple(inputPosition)
-                local btnPos  = Holder.AbsolutePosition
-                local btnSize = Holder.AbsoluteSize
-                local relX    = inputPosition.X - btnPos.X
-                local relY    = inputPosition.Y - btnPos.Y
-                local dX      = math.max(relX, btnSize.X - relX)
-                local dY      = math.max(relY, btnSize.Y - relY)
-                local maxR    = math.sqrt(dX*dX + dY*dY) * 2.1
-                local Ripple  = Instance.new("Frame")
-                Ripple.Name                 = "LiquidRipple"
-                Ripple.AnchorPoint          = Vector2.new(0.5, 0.5)
-                Ripple.BackgroundColor3     = Theme.Accent
-                Ripple.BackgroundTransparency = 0.6
-                Ripple.BorderSizePixel      = 0
-                Ripple.Size                 = UDim2.fromOffset(1, 1)
-                Ripple.Position             = UDim2.fromOffset(relX, relY)
-                Ripple.ZIndex               = 13
-                Ripple.Parent               = Holder
-                local rc = Instance.new("UICorner")
-                rc.CornerRadius = UDim.new(1, 0)
-                rc.Parent       = Ripple
-                local ex = TweenService:Create(Ripple,
-                    TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-                    { Size = UDim2.fromOffset(maxR, maxR), BackgroundTransparency = 0.78 })
-                ex:Play()
-                ex.Completed:Connect(function()
-                    local fd = TweenService:Create(Ripple,
-                        TweenInfo.new(0.25, Enum.EasingStyle.Sine, Enum.EasingDirection.Out),
-                        { BackgroundTransparency = 1 })
-                    fd:Play()
-                    fd.Completed:Connect(function() pcall(function() Ripple:Destroy() end) end)
-                end)
-            end
-            track(Click.InputBegan:Connect(function(inp)
-                if inp.UserInputType == Enum.UserInputType.MouseButton1
-                or inp.UserInputType == Enum.UserInputType.Touch then
-                    spawnRipple(inp.Position)
-                end
-            end))
-
-            track(Click.MouseEnter:Connect(function()
-                TweenService:Create(Holder, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-                    { BackgroundTransparency = 0.62 }):Play()
-            end))
-            track(Click.MouseLeave:Connect(function()
-                TweenService:Create(Holder, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-                    { BackgroundTransparency = 0.78 }):Play()
-            end))
-
-            local knobOFF 

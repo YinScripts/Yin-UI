@@ -1,5 +1,62 @@
 , TabAnim.Enabled and "on" or "off") end end)
     end
+    -- INDICADOR DE PESTAÑA ACTIVA (pedido de Nick: "mejorá el color que marca en qué pestaña estamos").
+    -- Sobre el fondo de la pestaña activa: degradé que se apaga hacia la derecha, barrita vertical del color de
+    -- acento a la izquierda con brillo, y borde fino de acento. Todo con colores del tema (se repinta al cambiar).
+    function Window._DecorateActiveTab(activeTab)
+        for _, t in pairs(Window.Tabs or {}) do
+            local b = t.Button
+            if b then
+                for _, n in ipairs({ "YYActiveGrad", "YYActiveBar", "YYActiveStroke" }) do
+                    local o = b:FindFirstChild(n)
+                    if o then o:Destroy() end
+                end
+            end
+        end
+        local b = activeTab and activeTab.Button
+        if not b then return end
+        mk("UIGradient", {
+            Name = "YYActiveGrad",
+            Rotation = 0,
+            Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0),
+                NumberSequenceKeypoint.new(0.7, 0.25),
+                NumberSequenceKeypoint.new(1, 0.6),
+            }),
+        }, b)
+        local bar = mk("Frame", {
+            Name = "YYActiveBar",
+            AnchorPoint = Vector2.new(0, 0.5),
+            Position = UDim2.new(0, 3, 0.5, 0),
+            Size = UDim2.new(0, 3, 0.56, 0),
+            BackgroundColor3 = Theme.Accent,
+            BorderSizePixel = 0,
+            ZIndex = 10,
+        }, b)
+        corner(bar, 999)
+        mk("UIStroke", { Color = Theme.Accent, Thickness = 2, Transparency = 0.55 }, bar)
+        local st = mk("UIStroke", {
+            Name = "YYActiveStroke",
+            Color = Theme.Accent,
+            Thickness = 1,
+            Transparency = 0.45,
+            ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+        }, b)
+        local g = mk("UIGradient", {
+            Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0),
+                NumberSequenceKeypoint.new(1, 0.85),
+            }),
+        }, st)
+        -- la barrita aparece estirándose
+        bar.Size = UDim2.new(0, 3, 0, 0)
+        if not (PerfOpt and PerfOpt.Flags and PerfOpt.Flags.NoDecorAnim) then
+            TweenService:Create(bar, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = UDim2.new(0, 3, 0.56, 0) }):Play()
+        else
+            bar.Size = UDim2.new(0, 3, 0.56, 0)
+        end
+    end
+
     function Window._AnimateTabSwitch(prev, new)
         if not TabAnim.Enabled or (PerfOpt and PerfOpt.Flags and PerfOpt.Flags.NoDecorAnim) then return end
         if not (new and new.Page) then return end
@@ -1016,45 +1073,4 @@
                     local parked = t._Segments and t._Segments.Parked
                     local cur = holder
                     while cur and cur.Parent and cur.Parent ~= page and cur.Parent ~= parked do cur = cur.Parent end
-                    if cur and cur.Parent and (cur.Parent == page or cur.Parent == parked) then tab, top = t, cur break end
-                end
-                if not tab then return end
-                local seg = tab._Segments
-                local function segOf(child)
-                    if not seg then return true end
-                    local ok, id = pcall(seg.Assign, child)
-                    return ok and id or nil
-                end
-                local mySeg = segOf(top)
-                local options = {}
-                local fns = Window._ToggleFns or {}
-                for h, fn in pairs(fns) do
-                    if h ~= holder and h.Parent then
-                        local c = h
-                        local page, parked = tab.Page, seg and seg.Parked
-                        while c and c.Parent and c.Parent ~= page and c.Parent ~= parked do c = c.Parent end
-                        if c and c.Parent and (c.Parent == page or c.Parent == parked) and segOf(c) == mySeg then
-                            options[#options + 1] = { fn = fn, order = c.LayoutOrder }
-                        end
-                    end
-                end
-                if #options == 0 then return end
-                table.sort(options, function(a, b) return a.order < b.order end)
-                while #options > 16 do table.remove(options) end
-
-                Window._RadialOpen = true
-                local gui = Window.ScreenGui
-                local view = gui.AbsoluteSize
-                local overlay = mk("TextButton", {
-                    Name = "YYRadial", Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, Text = "",
-                    AutoButtonColor = false, ZIndex = 2000,
-                }, gui)
-                -- v2: el centro es el del toggle (posición relativa a la capa: corrige el margen de la barra de Roblox)
-                -- y el tamaño crece con la cantidad de opciones para que no se pisen
-                local count = #options
-                -- v3: más compacta (crece poco con la cantidad) y entera dentro de la pantalla: si el toggle está
-                -- cerca de un borde, el centro se corre lo justo para que ninguna opción quede afuera
-                local Ry = math.clamp(58 + count * 5.5, 85, math.max(85, math.min(140, view.Y / 2 - 30)))
-                local Rx = math.clamp(Ry * 1.5, 125, math.max(125, math.min(240, view.X / 2 - 90)))
-                local textSize = count > 12 and 11 or 12
-          
+                    if cur and cur.Parent and (cur.Parent

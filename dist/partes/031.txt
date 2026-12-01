@@ -1,4 +1,95 @@
-          self.ContactCore.Color = root.Color:Lerp(Color3.fromRGB(158, 198, 246), 0.46)
+unds.Position + Vector3.new(0, math.max(2, size.Y * 0.55), 0)
+                    local hit = workspace:Raycast(origin, Vector3.new(0, -(math.max(10, size.Y + 16)), 0), params)
+                    if hit and hit.Instance and math.abs(hit.Normal.Y) >= 0.34 then
+                        count = count + 1
+                        local proxy = self.ShadowParts[model]
+                        if not proxy or not proxy.Parent then
+                            proxy = Instance.new("Part")
+                            proxy.Name = "YinYangShader_ModelShadow"
+                            proxy.Shape = Enum.PartType.Ball
+                            proxy.Anchored, proxy.CanCollide, proxy.CanQuery, proxy.CanTouch, proxy.CastShadow = true, false, false, false, false
+                            proxy.Material = Enum.Material.SmoothPlastic
+                            proxy.Color = Color3.fromRGB(5, 7, 12)
+                            proxy.Parent = self.ShadowRig
+                            self.ShadowParts[model] = proxy
+                        end
+                        local right = Vector3.new(1, 0, 0)
+                        if math.abs(right:Dot(hit.Normal)) > 0.92 then right = Vector3.new(0, 0, 1) end
+                        local back = hit.Normal:Cross(right).Unit
+                        right = back:Cross(hit.Normal).Unit
+                        proxy.Size = Vector3.new(
+                            math.clamp(size.X * 0.70, 1.0, 18),
+                            0.055,
+                            math.clamp(size.Z * 0.70, 1.0, 18)
+                        )
+                        proxy.CFrame = CFrame.fromMatrix(hit.Position + hit.Normal * (0.018 + count * 0.0002), right, hit.Normal, back)
+                        proxy.Transparency = math.clamp(0.93 - self.ShadowStrength * 0.38, 0.64, 0.89)
+                        active[model] = true
+                    end
+                end
+            end
+        end
+        for model, proxy in pairs(self.ShadowParts) do
+            if not active[model] then
+                if proxy and proxy.Parent then proxy:Destroy() end
+                self.ShadowParts[model] = nil
+            end
+        end
+    end
+
+    function ShaderReflections:_refreshContact()
+        if self.ExcludeLocalAvatar or not self.ContactEnabled or not self.Enabled then
+            self:_clearContact()
+            return
+        end
+        local character, root = self:_root()
+        if not character or not root then return end
+        local params = RaycastParams.new()
+        params.FilterType = Enum.RaycastFilterType.Exclude
+        params.FilterDescendantsInstances = {character, self.ContactRig}
+        params.IgnoreWater = false
+        local hit = workspace:Raycast(root.Position + Vector3.new(0, 2, 0), Vector3.new(0, -12, 0), params)
+        if not hit or not hit.Instance or math.abs(hit.Normal.Y) < 0.28 then
+            self:_clearContact()
+            return
+        end
+        if not self.ContactRig or not self.ContactRig.Parent then
+            local rig = Instance.new("Folder")
+            rig.Name = "YinYangShader_ContactReflection"
+            rig.Parent = workspace
+            self.ContactRig, self.ContactParts = rig, {}
+        end
+
+        local normal = hit.Normal
+        local right = root.CFrame.RightVector
+        if math.abs(right:Dot(normal)) > 0.92 then right = root.CFrame.LookVector end
+        local back = normal:Cross(right).Unit
+        right = back:Cross(normal).Unit
+        local groundDistance = (root.Position - hit.Position).Magnitude
+        local distanceFade = math.clamp(1 - math.max(0, groundDistance - 2.4) / 8.5, 0.18, 1)
+        local wetFactor = math.clamp((self.Intensity * self.Wetness) / 0.34, 0.42, 1)
+
+        if not self.ContactCore or not self.ContactCore.Parent then
+            local core = Instance.new("Part")
+            core.Name = "ContactReflectionCore"
+            core.Shape = Enum.PartType.Ball
+            core.Anchored, core.CanCollide, core.CanQuery, core.CanTouch, core.CastShadow = true, false, false, false, false
+            core.Material = Enum.Material.Glass
+            core.Parent = self.ContactRig
+            self.ContactCore = core
+        end
+        local extents = Vector3.new(3, 5, 2)
+        pcall(function() extents = character:GetExtentsSize() end)
+        self.ContactCore.Size = Vector3.new(
+            math.clamp(extents.X * 0.52, 0.90, 4.8),
+            0.026,
+            math.clamp(extents.Z * 0.52, 0.90, 4.8)
+        )
+        self.ContactCore.CFrame = CFrame.fromMatrix(hit.Position + normal * 0.019, right, normal, back)
+        if self.OilSheen then
+            self.ContactCore.Color = root.Color:Lerp(Color3.fromHSV((os.clock() * 0.07) % 1, 0.62, 1), 0.55)
+        else
+            self.ContactCore.Color = root.Color:Lerp(Color3.fromRGB(158, 198, 246), 0.46)
         end
         self.ContactCore.Transparency = math.clamp(0.95 - self.ContactStrength * 0.18 * wetFactor * distanceFade, 0.76, 0.93)
 
@@ -928,95 +1019,4 @@
         return root.Position
     end
 
-    -- Color de las gotas según la luz del momento (de noche casi no se ven, como en la vida real)
-    function ShaderRain:_refreshDropColor()
-        local lighting = ShaderLightingService
-        local ambient = lighting.OutdoorAmbient
-        local fog = lighting.FogColor
-        local base = ambient:Lerp(fog, 0.35):Lerp(Color3.fromRGB(226, 234, 246), 0.55)
-        local brightness = math.clamp(lighting.Brightness / 2.4, 0.35, 1)
-        self.DropColor = base:Lerp(Color3.new(0, 0, 0), (1 - brightness) * 0.45)
-    end
-
-    function ShaderRain:_resetDrop(drop, center, character, initial)
-        local radius = shaderQualityProfile().rainRadius
-        local angle = self.Random:NextNumber() * math.pi * 2
-        local distance = math.sqrt(self.Random:NextNumber()) * radius
-        local x = center.X + math.cos(angle) * distance
-        local z = center.Z + math.sin(angle) * distance
-        local top = center.Y + 34
-        local filter = {}
-        if self.Rig then table.insert(filter, self.Rig) end
-        if character then table.insert(filter, character) end
-        local params = RaycastParams.new()
-        params.FilterType = Enum.RaycastFilterType.Exclude
-        params.FilterDescendantsInstances = filter
-        params.IgnoreWater = false
-        local hit = workspace:Raycast(Vector3.new(x, top, z), Vector3.new(0, -120, 0), params)
-        local ground = hit and hit.Position.Y or (center.Y - 20)
-        local startY = top - self.Random:NextNumber(0, 4)
-        if initial then startY = self.Random:NextNumber(math.min(ground + 1, top - 1), top) end
-        drop.ground = ground
-        drop.landed = hit ~= nil
-        drop.position = Vector3.new(x, startY, z)
-        drop.speed = self.Random:NextNumber(92, 124)
-        -- gotas finas y largas (estela de movimiento real); las cercanas a la cámara un poco más gruesas
-        local near = 1 - math.clamp(distance / math.max(radius, 1), 0, 1)
-        local width = self.Random:NextNumber(0.018, 0.032) + near * 0.018
-        drop.part.Size = Vector3.new(width, width, drop.speed * self.Random:NextNumber(0.022, 0.032))
-        drop.alpha = math.clamp(self.Random:NextNumber(0.42, 0.66) + (1 - near) * 0.16 - (self.Intensity - 0.6) * 0.12, 0.34, 0.86)
-        local tone = self.DropColor or Color3.fromRGB(205, 216, 232)
-        drop.part.Color = tone:Lerp(Color3.fromRGB(240, 246, 255), self.Random:NextNumber(0, 0.35))
-        drop.active = true
-    end
-
-    function ShaderRain:_ensureDrops(center, character)
-        local target = self:_dropTargetCount()
-        local created = 0
-        while #self.Drops < target and created < 40 do
-            local part = Instance.new("Part")
-            part.Name = "YinYangShader_RainDrop"
-            part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = true, false, false, false, false
-            -- vidrio: la gota refracta y refleja la luz en vez de brillar como neón
-            part.Material = Enum.Material.Glass
-            part.Reflectance = 0.18
-            part.Transparency = 1
-            part.Parent = self.Rig
-            local drop = {part = part, active = false, position = center, ground = center.Y, landed = false, speed = 96, alpha = 0.7}
-            table.insert(self.Drops, drop)
-            self:_resetDrop(drop, center, character, true)
-            created = created + 1
-        end
-        while #self.Drops > target do
-            local drop = table.remove(self.Drops)
-            if drop and drop.part and drop.part.Parent then drop.part:Destroy() end
-        end
-    end
-
-    function ShaderRain._splashPart(name, shape, parent)
-        local part = Instance.new("Part")
-        part.Name = name
-        part.Shape = shape
-        part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = true, false, false, false, false
-        part.Material = Enum.Material.Glass
-        part.Reflectance = 0.2
-        part.Color = Color3.fromRGB(222, 232, 246)
-        part.Transparency = 1
-        part.Parent = parent
-        return part
-    end
-
-    -- Salpicadura: anillo que se abre en el piso + dos gotitas que rebotan (corona)
-    function ShaderRain:_spawnSplash(position, center)
-        local limit = shaderQualityProfile().rainSplashes
-        if self.SplashSpawned >= 4 or not self.Rig then return end
-        if (position - center).Magnitude > 38 then return end
-        self.SplashSpawned = self.SplashSpawned + 1
-        local index = self.SplashCursor
-        self.SplashCursor = index % limit + 1
-        local splash = self.Splashes[index]
-        if not splash or not splash.part.Parent then
-            local ring = ShaderRain._splashPart("YinYangShader_RainSplash", Enum.PartType.Cylinder, self.Rig)
-            local bits = {}
-            for bit = 1, 2 do
-                bits[bit] = {part = Shader
+    -- Color de las gotas según la luz del momento (de noche casi no se ven, como en l

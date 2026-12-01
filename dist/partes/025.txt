@@ -1,4 +1,79 @@
-Vector3.new(0, holdOffset(), 0)
+                 end
+                    -- colgando: los miembros siguen al balanceo con retraso y tiemblan según la velocidad
+                    local function heldPose(t, wob)
+                        local r = ctl.roll
+                        local f1, f2 = sin(t * 11) * wob, sin(t * 13 + 1.3) * wob
+                        return {
+                            Root = { ctl.pitch * 0.4, 0, 0, 0 },
+                            Waist = { -ctl.pitch * 0.3, f1 * 6, r * 0.25 },
+                            Neck = { -22 + f2 * 10, r * 0.5, -r * 0.7 + f1 * 8 },
+                            RShoulder = { f1 * 35, 0, 18 - r * 0.9 + f2 * 22 }, LShoulder = { -f2 * 35, 0, -18 - r * 0.9 - f1 * 22 },
+                            RElbow = { 0, 0, 18 + f2 * 20 }, LElbow = { 0, 0, -18 - f1 * 20 },
+                            RHip = { f2 * 38, 0, 5 - r * 0.6 }, LHip = { -f1 * 38, 0, -5 - r * 0.6 },
+                            RKnee = { -12 - math.abs(f1) * 35, 0, 0 }, LKnee = { -12 - math.abs(f2) * 35, 0, 0 },
+                        }
+                    end
+                    -- cayendo: agita brazos y piernas
+                    local function fallPose(t)
+                        local a, b = sin(t * 17), sin(t * 15 + 1)
+                        return {
+                            Neck = { 14, 0, a * 6 },
+                            Waist = { 6, 0, b * 4 },
+                            RShoulder = { 0, 0, 135 + a * 25 }, LShoulder = { 0, 0, -135 + b * 25 },
+                            RElbow = { 0, 0, 25 + b * 20 }, LElbow = { 0, 0, -25 - a * 20 },
+                            RHip = { 25 + a * 30, 0, 8 }, LHip = { 25 - a * 30, 0, -8 },
+                            RKnee = { -40 - b * 20, 0, 0 }, LKnee = { -40 + b * 20, 0, 0 },
+                        }
+                    end
+                    -- aterrizaje: se agacha por el golpe y rebota
+                    local function landPose(u)
+                        local k = sin(math.min(u, 1) * math.pi) -- 0 -> 1 -> 0
+                        return {
+                            Root = { 12 * k, 0, 0, -0.45 * k },
+                            Neck = { -14 * k, 0, 0 },
+                            RShoulder = { 25 * k, 0, 40 * k }, LShoulder = { 25 * k, 0, -40 * k },
+                            RHip = { 45 * k, 0, 4 }, LHip = { 45 * k, 0, -4 },
+                            RKnee = { -70 * k, 0, 0 }, LKnee = { -70 * k, 0, 0 },
+                        }
+                    end
+                    -- caminar de vuelta
+                    local function walkPose(ph)
+                        local s = sin(ph)
+                        return {
+                            Root = { 0, s * 5, 0, math.abs(sin(ph)) * 0.08 },
+                            Waist = { 3, -s * 6, 0 },
+                            Neck = { -2, s * 4, 0 },
+                            RShoulder = { -s * 28, 0, 6 }, LShoulder = { s * 28, 0, -6 },
+                            RElbow = { 15, 0, 0 }, LElbow = { 15, 0, 0 },
+                            RHip = { s * 30, 0, 0 }, LHip = { -s * 30, 0, 0 },
+                            RKnee = { -math.max(0, -s) * 45, 0, 0 }, LKnee = { -math.max(0, s) * 45, 0, 0 },
+                        }
+                    end
+
+                    local function facing()
+                        return env.home - env.home.Position
+                    end
+                    local function moveShadow(p, height)
+                        if not env.shadow then return end
+                        local ahead = ctl.state == "sit" and (env.home.LookVector * (env.H * 0.18)) or Vector3.new()
+                        local s = math.clamp(1 - height / (env.H * 2.2), 0.35, 1)
+                        env.shadow.Size = Vector3.new(0.05, env.H * 0.85 * s, env.H * 0.85 * s)
+                        env.shadow.Transparency = 0.62 + (1 - s) * 0.25
+                        env.shadow.CFrame = CFrame.new(p.X + ahead.X, env.floorY + 0.03, p.Z + ahead.Z) * CFrame.Angles(0, 0, math.rad(90))
+                    end
+                    function ctl.SetHome(cf)
+                        env.home = cf
+                        if ctl.state == "sit" then
+                            env.model:PivotTo(cf)
+                            moveShadow(cf.Position, 0)
+                        end
+                    end
+                    -- dónde está "el agarre" (pecho) respecto al centro del personaje
+                    local function holdOffset() return env.H * 0.2 end
+                    function ctl.Grab()
+                        if not env then return end
+                        local piv = env.model:GetPivot()
+                        ctl.hold = piv.Position + Vector3.new(0, holdOffset(), 0)
                         ctl.holdTarget = ctl.hold
                         ctl.state, ctl.stateT = "held", 0
                     end
@@ -719,125 +794,4 @@ Vector3.new(0, holdOffset(), 0)
                     end)
                     pingVal.Text = (ok and ping) and (math.floor(ping) .. " ms") or "N/A"
 
-                    timeVal.Text = formatDuration(os.clock() - startClock)
-                    task.wait(1)
-                end
-            end)
-
-            resetScrollTop(TabPage)
-            return Card
-        end
-
-        return Tab
-    end
-
-    local textEffectConnection = nil
-    Window.CurrentTextEffect = "Off"
-
-    -- v15: la lista de textos se guarda y solo se rehace cuando aparece/desaparece un texto (antes se recorría todo
-    -- Main en cada frame con los efectos de texto). El chat global queda afuera: tiene sus propios colores.
-    local TextObjs = { dirty = true, list = nil }
-    function TextObjs.isText(o)
-        return o:IsA("TextLabel") or o:IsA("TextButton") or o:IsA("TextBox")
-    end
-    function TextObjs.mark(o)
-        if TextObjs.dirty or not TextObjs.isText(o) then return end
-        local iso = Window and Window._ThemeIsolatedRoot
-        if iso and o:IsDescendantOf(iso) then return end
-        TextObjs.dirty = true
-    end
-    track(Main.DescendantAdded:Connect(TextObjs.mark))
-    track(Main.DescendantRemoving:Connect(TextObjs.mark))
-    Window._InvalidateTextObjects = function() TextObjs.dirty = true end
-    -- v16: lista de Main sin el chat global. GetDescendants devuelve cada rama seguida, así que al encontrar el chat
-    -- se saltean sus objetos con un solo chequeo cada uno (si el orden fuera otro, solo se revisaría de más: no rompe)
-    function TextObjs.mainList()
-        local iso = Window and Window._ThemeIsolatedRoot
-        local all = Main:GetDescendants()
-        if not iso then return all end
-        local out, skipping = {}, false
-        for _, obj in ipairs(all) do
-            if obj == iso then
-                skipping = true
-            elseif not (skipping and obj:IsDescendantOf(iso)) then
-                skipping = false
-                out[#out + 1] = obj
-            end
-        end
-        return out
-    end
-    local function getAllTextObjects()
-        if TextObjs.dirty or not TextObjs.list then
-            local list = {}
-            local iso = Window and Window._ThemeIsolatedRoot
-            for _, obj in ipairs(TextObjs.mainList()) do
-                if TextObjs.isText(obj) and not (iso and obj:IsDescendantOf(iso)) then -- chequeo estricto: el chat nunca recibe colores
-                    list[#list + 1] = obj
-                end
-            end
-            TextObjs.list, TextObjs.dirty = list, false
-        end
-        return TextObjs.list
-    end
-
-    local function applyTextColorToAll(color)
-        for _, obj in ipairs(getAllTextObjects()) do
-            if not obj:GetAttribute("IgnoreTextEffect") then
-                pcall(function()
-                    obj.TextColor3 = color
-                end)
-            end
-        end
-    end
-
-    local function stopTextEffect()
-        if textEffectConnection then
-            textEffectConnection:Disconnect()
-            textEffectConnection = nil
-        end
-    end
-
-
-    function Window:SetTheme(themeName)
-        if themeName == "Dark" then
-            warn("Tema bloqueado: Dark (Halloween)")
-            return
-        end
-        local BackgroundVideo = self.BackgroundVideo
-        if not setActiveTheme(themeName) then
-            warn("Tema no encontrado: " .. tostring(themeName))
-            return
-        end
-        
-        self.CurrentTheme = themeName
-        CurrentTheme = themeName
-
-        -- Se aplica al inicio y protegido: un error en pasos posteriores no lo puede cortar.
-        local spriteOk, spriteErr = pcall(applyThemeSprite, self, BackgroundArt, ThemeSprites[themeName])
-        if not spriteOk then
-            warn("[YinYang Sprite] Error al aplicar el sprite del tema: " .. tostring(spriteErr))
-        end
-
-        for _, obj in ipairs(TextObjs.mainList()) do -- v16: sin recorrer el chat global
-            swapThemeColor(obj, Theme)
-        end
-
-        for _, floatData in ipairs(self.FloatingToggles or {}) do
-            local fw = floatData.Window
-            if fw and fw.Parent then
-                for _, obj in ipairs(fw:GetDescendants()) do
-                    swapThemeColor(obj, Theme)
-                end
-                swapThemeColor(fw, Theme)
-                if floatData.RefreshVisual then
-                    pcall(floatData.RefreshVisual)
-                end
-            end
-        end
-        -- ventanas del script hechas con el kit (YinYang.Kit)
-        if YinYang.Kit and YinYang.Kit._Repaint then pcall(YinYang.Kit._Repaint, Theme) end
-
-        applyTextColorToAll(Theme.Text)
-        if self._RefreshCompactNavigation then self._RefreshCompactNavigation() end
-        for _, t in pairs(self.Tabs or {}) do
-            if t.Page and t.Page.Visible and t.Butto
+                    timeVal.Text = formatDuration(os.clock() -

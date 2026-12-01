@@ -1,4 +1,95 @@
-Rain._splashPart("YinYangShader_RainBit", Enum.PartType.Ball, self.Rig), velocity = Vector3.new(0, 0, 0), position = position}
+a vida real)
+    function ShaderRain:_refreshDropColor()
+        local lighting = ShaderLightingService
+        local ambient = lighting.OutdoorAmbient
+        local fog = lighting.FogColor
+        local base = ambient:Lerp(fog, 0.35):Lerp(Color3.fromRGB(226, 234, 246), 0.55)
+        local brightness = math.clamp(lighting.Brightness / 2.4, 0.35, 1)
+        self.DropColor = base:Lerp(Color3.new(0, 0, 0), (1 - brightness) * 0.45)
+    end
+
+    function ShaderRain:_resetDrop(drop, center, character, initial)
+        local radius = shaderQualityProfile().rainRadius
+        local angle = self.Random:NextNumber() * math.pi * 2
+        local distance = math.sqrt(self.Random:NextNumber()) * radius
+        local x = center.X + math.cos(angle) * distance
+        local z = center.Z + math.sin(angle) * distance
+        local top = center.Y + 34
+        local filter = {}
+        if self.Rig then table.insert(filter, self.Rig) end
+        if character then table.insert(filter, character) end
+        local params = RaycastParams.new()
+        params.FilterType = Enum.RaycastFilterType.Exclude
+        params.FilterDescendantsInstances = filter
+        params.IgnoreWater = false
+        local hit = workspace:Raycast(Vector3.new(x, top, z), Vector3.new(0, -120, 0), params)
+        local ground = hit and hit.Position.Y or (center.Y - 20)
+        local startY = top - self.Random:NextNumber(0, 4)
+        if initial then startY = self.Random:NextNumber(math.min(ground + 1, top - 1), top) end
+        drop.ground = ground
+        drop.landed = hit ~= nil
+        drop.position = Vector3.new(x, startY, z)
+        drop.speed = self.Random:NextNumber(92, 124)
+        -- gotas finas y largas (estela de movimiento real); las cercanas a la cámara un poco más gruesas
+        local near = 1 - math.clamp(distance / math.max(radius, 1), 0, 1)
+        local width = self.Random:NextNumber(0.018, 0.032) + near * 0.018
+        drop.part.Size = Vector3.new(width, width, drop.speed * self.Random:NextNumber(0.022, 0.032))
+        drop.alpha = math.clamp(self.Random:NextNumber(0.42, 0.66) + (1 - near) * 0.16 - (self.Intensity - 0.6) * 0.12, 0.34, 0.86)
+        local tone = self.DropColor or Color3.fromRGB(205, 216, 232)
+        drop.part.Color = tone:Lerp(Color3.fromRGB(240, 246, 255), self.Random:NextNumber(0, 0.35))
+        drop.active = true
+    end
+
+    function ShaderRain:_ensureDrops(center, character)
+        local target = self:_dropTargetCount()
+        local created = 0
+        while #self.Drops < target and created < 40 do
+            local part = Instance.new("Part")
+            part.Name = "YinYangShader_RainDrop"
+            part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = true, false, false, false, false
+            -- vidrio: la gota refracta y refleja la luz en vez de brillar como neón
+            part.Material = Enum.Material.Glass
+            part.Reflectance = 0.18
+            part.Transparency = 1
+            part.Parent = self.Rig
+            local drop = {part = part, active = false, position = center, ground = center.Y, landed = false, speed = 96, alpha = 0.7}
+            table.insert(self.Drops, drop)
+            self:_resetDrop(drop, center, character, true)
+            created = created + 1
+        end
+        while #self.Drops > target do
+            local drop = table.remove(self.Drops)
+            if drop and drop.part and drop.part.Parent then drop.part:Destroy() end
+        end
+    end
+
+    function ShaderRain._splashPart(name, shape, parent)
+        local part = Instance.new("Part")
+        part.Name = name
+        part.Shape = shape
+        part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = true, false, false, false, false
+        part.Material = Enum.Material.Glass
+        part.Reflectance = 0.2
+        part.Color = Color3.fromRGB(222, 232, 246)
+        part.Transparency = 1
+        part.Parent = parent
+        return part
+    end
+
+    -- Salpicadura: anillo que se abre en el piso + dos gotitas que rebotan (corona)
+    function ShaderRain:_spawnSplash(position, center)
+        local limit = shaderQualityProfile().rainSplashes
+        if self.SplashSpawned >= 4 or not self.Rig then return end
+        if (position - center).Magnitude > 38 then return end
+        self.SplashSpawned = self.SplashSpawned + 1
+        local index = self.SplashCursor
+        self.SplashCursor = index % limit + 1
+        local splash = self.Splashes[index]
+        if not splash or not splash.part.Parent then
+            local ring = ShaderRain._splashPart("YinYangShader_RainSplash", Enum.PartType.Cylinder, self.Rig)
+            local bits = {}
+            for bit = 1, 2 do
+                bits[bit] = {part = ShaderRain._splashPart("YinYangShader_RainBit", Enum.PartType.Ball, self.Rig), velocity = Vector3.new(0, 0, 0), position = position}
             end
             splash = {part = ring, bits = bits, age = 1, life = 0.3, size = 1, position = position}
             self.Splashes[index] = splash
@@ -802,92 +893,3 @@ Rain._splashPart("YinYangShader_RainBit", Enum.PartType.Ball, self.Rig), velocit
                 sceneCoverage = ShaderReflections.SceneCoverage == true,
                 skyMirror = ShaderReflections.SkyMirrorEnabled == true,
                 stripTextures = ShaderReflections.StripTextures == true,
-                objectMirror = ShaderReflections.ObjectMirrorEnabled == true,
-                contact = ShaderReflections.ContactEnabled == true,
-                contactStrength = ShaderReflections.ContactStrength,
-                modelDetail = ShaderReflections.ModelDetailEnabled == true,
-                characterSpecular = ShaderReflections.CharacterSpecularEnabled == true,
-                excludeLocalAvatar = ShaderReflections.ExcludeLocalAvatar == true,
-                modelShadows = ShaderReflections.ShadowEnabled == true,
-                shadowStrength = ShaderReflections.ShadowStrength,
-                sunHue = ShaderSolarTone.Hue,
-                sunSaturation = ShaderSolarTone.Saturation,
-                sunStrength = ShaderSolarTone.Strength,
-                rain = ShaderRain.Enabled == true,
-                rainIntensity = ShaderRain.Intensity,
-                rainAudio = ShaderRain.SoundEnabled == true,
-                rainAudioVolume = ShaderRain.SoundVolume,
-                rainShelter = ShaderRain.RespectShelter == true,
-                storm = ShaderRain.StormEnabled == true,
-            },
-        }
-    end
-
-    shaderQueuePersistence = function()
-        if type(writefile) ~= "function" then return end
-        ShaderPersistenceToken = ShaderPersistenceToken + 1
-        local token = ShaderPersistenceToken
-        task.delay(0.35, function()
-            if token ~= ShaderPersistenceToken then return end
-            pcall(function()
-                game:GetService("HttpService"):JSONEncode(shaderCapturePersistence())
-            end)
-            pcall(function()
-                writefile(ShaderPersistenceFile, game:GetService("HttpService"):JSONEncode(shaderCapturePersistence()))
-            end)
-        end)
-    end
-
-    local function shaderLoadPersistence()
-        if type(readfile) ~= "function" or type(isfile) ~= "function" then return nil end
-        local ok, state = pcall(function()
-            if not isfile(ShaderPersistenceFile) then return nil end
-            return game:GetService("HttpService"):JSONDecode(readfile(ShaderPersistenceFile))
-        end)
-        if ok and type(state) == "table" and state.version == 1 then return state end
-        return nil
-    end
-
-    local function shaderSyncImmersivePreset(name)
-        ShaderReflections.OilSheen = false
-        local mirrorPreset = name == "OilWet" or name == "NeonNight"
-        local rainPreset = ShaderRain.SkyPresets[name] == true
-        if not mirrorPreset then
-            if ShaderReflections.ObjectMirrorEnabled then ShaderReflections:SetObjectMirrorEnabled(false) end
-            if ShaderReflections.StripTextures then ShaderReflections:SetStripTexturesEnabled(false) end
-            if ShaderReflections.SkyMirrorEnabled then ShaderReflections:SetSkyMirrorEnabled(false) end
-        end
-        -- la cámara de cinta solo vive en "Nivel 0"
-        ShaderFootage:SetEnabled(name == "Level0")
-        -- la silueta negra solo vive en depthstyle (antes quedaba prendida al pasar a otro modo)
-        if name ~= "depthstyle" then ShaderSilhouette:SetEnabled(false) end
-        if name == "depthstyle" then
-            ShaderRain:Destroy()
-            ShaderReflections:SetCharacterSpecularEnabled(false)
-            ShaderReflections:SetContactEnabled(false)
-            ShaderReflections:SetShadowEnabled(false)
-            ShaderReflections:SetEnabled(false)
-            ShaderSilhouette:SetEnabled(true)
-        elseif rainPreset then
-            local heavy = name ~= "Rain"
-            ShaderReflections:SetCharacterSpecularEnabled(false)
-            ShaderReflections:SetWetness(name == "Monsoon" and 1 or 0.92)
-            ShaderReflections:SetIntensity(name == "Monsoon" and 0.42 or (heavy and 0.36 or 0.30))
-            ShaderReflections:SetEnabled(true)
-            ShaderReflections:SetContactEnabled(true)
-            ShaderReflections:SetShadowStrength(0.24)
-            ShaderReflections:SetShadowEnabled(true)
-            ShaderRain.StormGapMin, ShaderRain.StormGapMax = (name == "Monsoon" and 3 or 5), (name == "Monsoon" and 7 or 12)
-            ShaderRain:SetIntensity(name == "Monsoon" and 1 or (heavy and 0.95 or 0.72))
-            ShaderRain:SetEnabled(true)
-            ShaderRain:SetStormEnabled(heavy)
-        elseif name == "GoldenSpecular" then
-            ShaderRain:Destroy()
-            if not PerfOpt.Flags.LiteShaders then shaderSetQuality("Cinematic") end
-            ShaderReflections:ApplyGoldenFinish()
-        elseif name == "OilWet" then
-            ShaderRain:Destroy()
-            if not PerfOpt.Flags.LiteShaders then shaderSetQuality("Cinematic") end
-            ShaderReflections:ApplyOilFinish()
-        elseif name == "NeonNight" then
-            ShaderR
