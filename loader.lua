@@ -1,6 +1,6 @@
 -- Yin UI: descarga concurrente con límite de trabajadores
 -- Versión fija: evita mezclar fragmentos de distintas actualizaciones en caché.
-local base = "https://raw.githubusercontent.com/YinScripts/Yin-UI/c4e91318287bd673e5f4f89d7b54fc15a9e7286b/dist/partes/"
+local base = "https://raw.githubusercontent.com/YinScripts/Yin-UI/21af7080db1e1160abef2facffbaa3595e8c9dcf/dist/partes/"
 local total, workers = 44, 6
 local function yyXor(s)
     local KEY = { 121, 55, 81, 33, 107, 90, 50, 35, 112, 76, 57, 118, 72, 52 }
@@ -24,13 +24,17 @@ local dirOk = fs and type(makefolder) == "function" and type(isfolder) == "funct
 local tag = (base:match("Yin%-UI/(%x+)/") or "x"):sub(1, 12)
 local cachePath = (dirOk and "yyc/l_" or "yyc_l_") .. tag .. ".bin"
 local END = "\n--yyend"
+local t0 = os.clock()
 if fs then
     local ok, src = pcall(function()
         if isfile(cachePath) then return yyXor(readfile(cachePath)) end
     end)
     if ok and type(src) == "string" and src:sub(-#END) == END then
         local fn = loadstring(src, "Yin UI")
-        if fn then return fn() end
+        if fn then
+            print(("[Yin UI] desde el celular: %d ms"):format(math.floor((os.clock() - t0) * 1000)))
+            return fn()
+        end
     end
     if ok and src ~= nil and type(delfile) == "function" then pcall(delfile, cachePath) end
 end
@@ -57,6 +61,7 @@ if firstError then error(firstError) end
 local source = table.concat(partes)
 local fn, err = loadstring(source, "Yin UI")
 if not fn then error("Yin UI: no se pudo compilar: " .. tostring(err)) end
+print(("[Yin UI] descargada (versión nueva o primera vez): %d ms"):format(math.floor((os.clock() - t0) * 1000)))
 if fs then
     task.spawn(function()
         pcall(function()
