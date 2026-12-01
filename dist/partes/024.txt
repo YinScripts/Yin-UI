@@ -1,4 +1,81 @@
-           task.delay(2.5, function()
+= UDim2.new(0, 2, 0.5, -12)
+            local knobON  = UDim2.new(1, -26, 0.5, -12)
+
+            local function setVisualState(newState)
+                local ti = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+                Holder:SetAttribute("ScriptState", newState)
+
+                if newState == "loading" then
+                    startSpinner()
+                    TweenService:Create(Switch, ti, { BackgroundColor3 = Theme.Accent }):Play()
+                    TweenService:Create(AccentBar, ti, { BackgroundColor3 = Theme.Accent }):Play()
+                    TweenService:Create(IconRingStroke, ti, { Color = Theme.Accent, Transparency = 0 }):Play()
+                    TweenService:Create(IconGlyph, ti, { TextColor3 = Theme.Accent }):Play()
+                    TweenService:Create(StatusBadge, ti, { BackgroundColor3 = Theme.Accent, BackgroundTransparency = 0.75 }):Play()
+                    TweenService:Create(StatusDot, ti, { BackgroundColor3 = Theme.Accent }):Play()
+                    TweenService:Create(StatusLabel, ti, { TextColor3 = Theme.Accent }):Play()
+                    StatusLabel.Text = GetText("Cargando...", "Loading...")
+                    TweenService:Create(Knob, ti, { Position = knobON }):Play()
+
+                elseif newState == "active" then
+                    stopSpinner()
+                    TweenService:Create(Switch, ti, { BackgroundColor3 = Theme.ToggleOn }):Play()
+                    TweenService:Create(AccentBar, ti, { BackgroundColor3 = Theme.ToggleOn }):Play()
+                    TweenService:Create(IconRingStroke, ti, { Color = Theme.ToggleOn, Transparency = 0 }):Play()
+                    TweenService:Create(IconGlyph, ti, { TextColor3 = Theme.ToggleOn }):Play()
+                    TweenService:Create(StatusBadge, ti, { BackgroundColor3 = Theme.ToggleOn, BackgroundTransparency = 0.75 }):Play()
+                    TweenService:Create(StatusDot, ti, { BackgroundColor3 = Theme.ToggleOn }):Play()
+                    TweenService:Create(StatusLabel, ti, { TextColor3 = Theme.ToggleOn }):Play()
+                    StatusLabel.Text = GetText("Activo", "Active")
+                    TweenService:Create(Knob, ti, { Position = knobON }):Play()
+
+                else
+                    stopSpinner()
+                    TweenService:Create(Switch, ti, { BackgroundColor3 = Theme.AccentOff }):Play()
+                    TweenService:Create(AccentBar, ti, { BackgroundColor3 = Theme.AccentOff }):Play()
+                    TweenService:Create(IconRingStroke, ti, { Color = Theme.AccentOff, Transparency = 0.3 }):Play()
+                    TweenService:Create(IconGlyph, ti, { TextColor3 = Theme.TextDim }):Play()
+                    TweenService:Create(StatusBadge, ti, { BackgroundColor3 = Theme.AccentOff, BackgroundTransparency = 0.15 }):Play()
+                    TweenService:Create(StatusDot, ti, { BackgroundColor3 = Theme.TextDim }):Play()
+                    TweenService:Create(StatusLabel, ti, { TextColor3 = Theme.TextDim }):Play()
+                    StatusLabel.Text = GetText("Inactivo", "Idle")
+                    TweenService:Create(Knob, ti, { Position = knobOFF }):Play()
+                end
+            end
+
+            Click.MouseButton1Click:Connect(function()
+                if loading then return end
+                playSound(Sounds.Click, 0.6)
+
+                if not active then
+                    loading = true
+                    setVisualState("loading")
+                    task.spawn(function()
+                        local ok, err = pcall(function()
+                            _G["_YY_CLASSIC_LOADING_KEY"] = tostring(scriptKey)
+                            local chunk = loadstring(game:HttpGet(url, true))
+                            if type(chunk) ~= "function" then
+                                error("el archivo externo no devolvió código ejecutable")
+                            end
+                            chunk()
+                            _G["_YY_CLASSIC_LOADING_KEY"] = nil
+                        end)
+                        _G["_YY_CLASSIC_LOADING_KEY"] = nil
+                        loading = false
+                        if ok then
+                            active = true
+                            setVisualState("active")
+                        else
+                            active = false
+                            setVisualState("idle")
+                            local errColor = Color3.fromRGB(240, 80, 80)
+                            StatusLabel.Text = GetText("Error al cargar", "Load failed")
+                            StatusLabel.TextColor3 = errColor
+                            StatusDot.BackgroundColor3 = errColor
+                            StatusBadge.BackgroundColor3 = errColor
+                            StatusBadge.BackgroundTransparency = 0.78
+                            StatusBadge.Size = UDim2.fromOffset(104, 20)
+                            task.delay(2.5, function()
                                 StatusBadge.Size = UDim2.fromOffset(78, 20)
                                 if not active and not loading then setVisualState("idle") end
                             end)
@@ -807,80 +884,4 @@
                     function ctl.Grab()
                         if not env then return end
                         local piv = env.model:GetPivot()
-                        ctl.hold = piv.Position + Vector3.new(0, holdOffset(), 0)
-                        ctl.holdTarget = ctl.hold
-                        ctl.state, ctl.stateT = "held", 0
-                    end
-                    function ctl.MoveTo(p)
-                        if ctl.state ~= "held" then return end
-                        -- los pies no pueden quedar bajo el piso
-                        ctl.holdTarget = Vector3.new(p.X, math.max(p.Y, env.standY + holdOffset() + env.H * 0.05), p.Z)
-                    end
-                    function ctl.Release()
-                        if ctl.state ~= "held" then return end
-                        local v = ctl.holdVel
-                        -- conserva el envión (limitado) y cae
-                        ctl.vel = Vector3.new(math.clamp(v.X, -18, 18), math.clamp(v.Y, -10, 14), 0)
-                        ctl.pos = ctl.hold - Vector3.new(0, holdOffset(), 0)
-                        ctl.state, ctl.stateT = "fall", 0
-                    end
-                    function ctl.IsBusy()
-                        return ctl.state ~= "sit"
-                    end
-
-                    function ctl.Step(dt)
-                        ctl.t += dt
-                        ctl.stateT += dt
-                        local t = ctl.t
-                        -- mirar a los lados (solo sentado)
-                        if ctl.t >= ctl.lookNext then
-                            local r = math.random()
-                            ctl.lookTarget = r < 0.25 and 0 or ((r < 0.62 and -1 or 1) * (32 + math.random() * 26))
-                            ctl.lookNext = ctl.t + 1.8 + math.random() * 2.6
-                        end
-                        local k = math.min(1, dt * 2.6)
-                        ctl.look += (ctl.lookTarget - ctl.look) * k
-                        ctl.torso += (ctl.lookTarget * 0.22 - ctl.torso) * k
-
-                        if not env or ctl.state == "sit" then
-                            HomeAnim.Apply(rig, sitPose(t))
-                            return
-                        end
-                        local face = facing()
-                        if ctl.state == "held" then
-                            local prev = ctl.hold
-                            ctl.hold = prev:Lerp(ctl.holdTarget, math.min(1, dt * 16))
-                            local hv = (ctl.hold - prev) / math.max(dt, 1 / 120)
-                            ctl.holdVel = ctl.holdVel:Lerp(hv, 0.5)
-                            -- balanceo tipo péndulo: se inclina al revés del movimiento y oscila al frenar
-                            ctl.roll, ctl.rollV = spring(ctl.roll, ctl.rollV, math.clamp(hv.X * 5, -60, 60), 90, 7, dt)
-                            ctl.pitch, ctl.pitchV = spring(ctl.pitch, ctl.pitchV, math.clamp(-hv.Y * 3, -35, 35), 80, 7, dt)
-                            local wob = math.clamp(ctl.holdVel.Magnitude / 10, 0.18, 1)
-                            HomeAnim.Apply(rig, heldPose(t, wob))
-                            env.model:PivotTo(CFrame.new(ctl.hold) * face * CFrame.Angles(0, 0, math.rad(ctl.roll)) * CFrame.new(0, -holdOffset(), 0))
-                            moveShadow(ctl.hold, ctl.hold.Y - holdOffset() - env.standY)
-                        elseif ctl.state == "fall" then
-                            local g = env.H * 14 -- gravedad proporcional al tamaño (se siente igual en R6 y R15)
-                            ctl.vel = Vector3.new(ctl.vel.X * (1 - math.min(1, dt * 1.5)), ctl.vel.Y - g * dt, 0)
-                            ctl.pos = ctl.pos + ctl.vel * dt
-                            ctl.roll, ctl.rollV = spring(ctl.roll, ctl.rollV, 0, 40, 5, dt)
-                            HomeAnim.Apply(rig, fallPose(t))
-                            if ctl.pos.Y <= env.standY then
-                                ctl.pos = Vector3.new(ctl.pos.X, env.standY, ctl.pos.Z)
-                                ctl.state, ctl.stateT = "land", 0
-                            end
-                            env.model:PivotTo(CFrame.new(ctl.pos) * face * CFrame.Angles(0, 0, math.rad(ctl.roll)))
-                            moveShadow(ctl.pos, ctl.pos.Y - env.standY)
-                        elseif ctl.state == "land" then
-                            ctl.roll, ctl.rollV = spring(ctl.roll, ctl.rollV, 0, 60, 8, dt)
-                            HomeAnim.Apply(rig, landPose(ctl.stateT / 0.5))
-                            env.model:PivotTo(CFrame.new(ctl.pos) * face * CFrame.Angles(0, 0, math.rad(ctl.roll)))
-                            moveShadow(ctl.pos, 0)
-                            if ctl.stateT >= 0.55 then
-                                ctl.state, ctl.stateT = "walk", 0
-                                ctl.walkPhase = 0
-                                ctl.walkFace = face
-                            end
-                        elseif ctl.state == "walk" then
-                            local home = env.home.Position
-                            local to = Vector3.new(home.X - ctl.pos.X, 0, home.Z 
+                        ctl.hold = piv.Position + 

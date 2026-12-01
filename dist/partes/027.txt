@@ -1,4 +1,113 @@
-       })
+                else
+                        Check.Text = GetText("● El código no es válido", "● The code is not valid")
+                        Check.TextColor3 = STATS_COLORS.err
+                    end
+                    return
+                end
+                local byId = {}
+                for _, item in ipairs(buildIdMap()) do byId[item.id] = true end
+                local total, match = 0, 0
+                for id in pairs(data.sliders) do
+                    total = total + 1
+                    if byId[id] then match = match + 1 end
+                end
+                markStep(3)
+                Check.Text = GetText(
+                    "● Código válido · " .. total .. " ajustes · " .. match .. " coinciden con tus sliders",
+                    "● Valid code · " .. total .. " settings · " .. match .. " match your sliders")
+                Check.TextColor3 = match > 0 and STATS_COLORS.ok or STATS_COLORS.warn
+            end
+            Input:GetPropertyChangedSignal("Text"):Connect(refreshCheck)
+            refreshCheck()
+
+            StartBtn.MouseButton1Click:Connect(function()
+                local data, why = parseCode(Input.Text)
+                if not data then
+                    if why == "empty" then
+                        setStatus("err", "El campo está vacío", "The field is empty")
+                    elseif why == "version" then
+                        setStatus("err", "Versión de código no compatible", "Unsupported code version")
+                    elseif why == "nosliders" then
+                        setStatus("err", "El código no trae ajustes", "The code has no settings")
+                    else
+                        setStatus("err", "Código inválido", "Invalid code")
+                    end
+                    return
+                end
+
+                local byId = {}
+                for _, item in ipairs(buildIdMap()) do
+                    byId[item.id] = item.entry
+                end
+
+                local applied, skipped = 0, 0
+                for id, raw in pairs(data.sliders) do
+                    local entry = byId[id]
+                    local v = tonumber(raw)
+                    if entry and v and v == v and v ~= math.huge and v ~= -math.huge then
+                        local lo, hi = tonumber(entry.Min), tonumber(entry.Max)
+                        if lo and hi then v = math.clamp(v, lo, hi) end
+                        if pcall(entry.SetValue, v) then
+                            applied = applied + 1
+                        else
+                            skipped = skipped + 1
+                        end
+                    else
+                        skipped = skipped + 1
+                    end
+                end
+
+                playSound(Sounds.Click, 0.6)
+                if applied == 0 then
+                    setStatus("warn", "No se aplicó ningún ajuste", "No settings were applied")
+                elseif skipped > 0 then
+                    setStatus("ok",
+                        applied .. " aplicado(s) · " .. skipped .. " omitido(s)",
+                        applied .. " applied · " .. skipped .. " skipped")
+                else
+                    setStatus("ok",
+                        applied .. " ajuste(s) aplicados",
+                        applied .. " setting(s) applied")
+                end
+            end)
+        end
+
+        local function openExportStats()
+            local Panel = openPanel("Export Stats", "Export Stats", 400, 470, "rbxassetid://116421707362805",
+                "Elegí qué pestañas compartir", "Choose which tabs to share")
+
+            local items = buildIdMap()
+            local tabNames, tabSet, tabCount = {}, {}, {}
+            for _, item in ipairs(items) do
+                if not tabSet[item.tab] then
+                    tabSet[item.tab] = true
+                    table.insert(tabNames, item.tab)
+                end
+                tabCount[item.tab] = (tabCount[item.tab] or 0) + 1
+            end
+
+            local checked = {}
+            for _, name in ipairs(tabNames) do
+                checked[name] = true
+            end
+
+            -- Resumen
+            local Summary = mk("Frame", {
+                Parent = Panel,
+                Size = UDim2.new(1, -32, 0, 54),
+                Position = UDim2.new(0, 16, 0, 84),
+                BackgroundColor3 = Theme.Secondary,
+                BackgroundTransparency = 0.3,
+                BorderSizePixel = 0,
+                ZIndex = 502,
+            })
+            Summary:SetAttribute("ThemeRole", "Secondary")
+            corner(Summary, 12)
+            stroke(Summary, Theme.Stroke, 1, 0.6)
+            local BigNum = mk("TextLabel", {
+                Parent = Summary, Size = UDim2.new(0, 64, 1, 0), Position = UDim2.new(0, 10, 0, 0), BackgroundTransparency = 1,
+                Text = "0", TextColor3 = Theme.Accent, Font = Enum.Font.GothamBlack, TextSize = 26, ZIndex = 503,
+            })
             BigNum:SetAttribute("ThemeTextRole", "Accent")
             BigNum:SetAttribute("IgnoreTextEffect", true)
             local SumText = mk("TextLabel", {
@@ -970,138 +1079,4 @@
         )
     end
 
-    local EditorOverlay = mk("Frame", {
-        Parent = Main,
-        Size = UDim2.new(1, 0, 1, 0),
-        BackgroundColor3 = Color3.fromRGB(0, 0, 0),
-        BackgroundTransparency = 0.35,
-        BorderSizePixel = 0,
-        Visible = false,
-        ZIndex = 200,
-    })
-
-    local EditorPanel = mk("Frame", {
-        Parent = EditorOverlay,
-        Size = UDim2.new(0.9, 0, 0.9, 0),
-        Position = UDim2.new(0.5, 0, 0.5, 0),
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        BackgroundColor3 = Theme.Background,
-        BorderSizePixel = 0,
-        ZIndex = 201,
-    })
-    EditorPanel:SetAttribute("ThemeRole", "Background")
-    corner(EditorPanel, 16)
-    stroke(EditorPanel, Theme.Stroke, 1.5, 0.2)
-    local EditorBadge = mk("Frame", {
-        Parent = EditorPanel,
-        Size = UDim2.new(0, 30, 0, 30),
-        Position = UDim2.new(0, 14, 0, 10),
-        BackgroundColor3 = Theme.Accent,
-        BorderSizePixel = 0,
-        ZIndex = 202,
-    })
-    EditorBadge:SetAttribute("ThemeRole", "Accent")
-    corner(EditorBadge, 9)
-    mk("UIGradient", {
-        Parent = EditorBadge,
-        Rotation = 45,
-        Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(150, 150, 150)),
-    })
-    local EditorSub = mk("TextLabel", {
-        Parent = EditorPanel,
-        Size = UDim2.new(1, -120, 0, 14),
-        Position = UDim2.new(0, 54, 0, 30),
-        BackgroundTransparency = 1,
-        Text = GetText("Tocá un color para cambiarlo · vista previa en vivo", "Tap a color to change it · live preview"),
-        TextColor3 = Theme.TextDim,
-        TextSize = 10,
-        Font = Enum.Font.GothamMedium,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        TextTruncate = Enum.TextTruncate.AtEnd,
-        ZIndex = 202,
-    })
-    EditorSub:SetAttribute("ThemeTextRole", "TextDim")
-    EditorSub:SetAttribute("TextSpanish", "Tocá un color para cambiarlo · vista previa en vivo")
-    EditorSub:SetAttribute("TextEnglish", "Tap a color to change it · live preview")
-
-    local EditorTitle = mk("TextLabel", {
-        Parent = EditorPanel,
-        Size = UDim2.new(1, -120, 0, 22),
-        Position = UDim2.new(0, 54, 0, 8),
-        BackgroundTransparency = 1,
-        Text = GetText("Crear Tema Personalizado", "Create Custom Theme"),
-        TextColor3 = Theme.Text,
-        TextSize = 17,
-        Font = Enum.Font.GothamBlack,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        ZIndex = 202,
-    })
-    EditorTitle:SetAttribute("ThemeTextRole", "Text")
-    EditorTitle:SetAttribute("TextSpanish", "Crear Tema Personalizado")
-    EditorTitle:SetAttribute("TextEnglish", "Create Custom Theme")
-
-    local CloseEditor = mk("TextButton", {
-        Parent = EditorPanel,
-        Size = UDim2.new(0, 30, 0, 30),
-        Position = UDim2.new(1, -42, 0, 10),
-        BackgroundColor3 = Theme.Secondary,
-        BackgroundTransparency = 0,
-        Text = "×",
-        TextColor3 = Theme.Text,
-        TextSize = 20,
-        Font = Enum.Font.GothamBold,
-        ZIndex = 203,
-    })
-    CloseEditor:SetAttribute("ThemeTextRole", "Text")
-    CloseEditor:SetAttribute("ThemeRole", "Secondary")
-    corner(CloseEditor, 999)
-    RowKit.Control(CloseEditor)
-    mk("Frame", {
-        Parent = EditorPanel,
-        Size = UDim2.new(1, -28, 0, 1),
-        Position = UDim2.new(0, 14, 0, 50),
-        BackgroundColor3 = Theme.Stroke,
-        BackgroundTransparency = 0.5,
-        BorderSizePixel = 0,
-        ZIndex = 202,
-    }):SetAttribute("ThemeRole", "Stroke")
-
-    local EditorContent = mk("ScrollingFrame", {
-        Parent = EditorPanel,
-        Size = UDim2.new(1, -24, 1, -112),
-        Position = UDim2.new(0, 12, 0, 58),
-        BackgroundTransparency = 1,
-        BorderSizePixel = 0,
-        ScrollBarThickness = 3,
-        AutomaticCanvasSize = Enum.AutomaticSize.Y,
-        CanvasSize = UDim2.new(),
-        ZIndex = 202,
-    })
-    mk("UIListLayout", {Parent = EditorContent, Padding = UDim.new(0, 9), SortOrder = Enum.SortOrder.LayoutOrder})
-
-    local EditorPreviewBox = mk("Frame", {
-        Parent = EditorContent,
-        Size = UDim2.new(1, -4, 0, 236),
-        BackgroundColor3 = Theme.Secondary,
-        BackgroundTransparency = 0.4,
-        BorderSizePixel = 0,
-        LayoutOrder = 0,
-        ZIndex = 202,
-    })
-    EditorPreviewBox:SetAttribute("ThemeRole", "Secondary")
-    corner(EditorPreviewBox, 12)
-    local EditorPreviewLabel = mk("TextLabel", {
-        Parent = EditorPreviewBox,
-        Size = UDim2.new(0, 0, 0, 18),
-        AutomaticSize = Enum.AutomaticSize.X,
-        Position = UDim2.new(0, 10, 0, 8),
-        BackgroundColor3 = Theme.Background,
-        BackgroundTransparency = 0.2,
-        Text = GetText("VISTA PREVIA", "PREVIEW"),
-        TextColor3 = Theme.TextDim,
-        TextSize = 9,
-        Font = Enum.Font.GothamBlack,
-        ZIndex = 210,
-    })
-    EditorPreviewLabel:SetAttribute("ThemeRole", "Background")
-    EditorPreviewLabel:Set
+  

@@ -1,4 +1,127 @@
-{
+xternalState()
+                    return
+                end
+                playSound(Sounds.Click, 0.6)
+                if not isFloating then
+                    isFloating = true
+                    createFloatingWindow()
+                    DetachBtn.Text = "←"
+                else
+                    isFloating   = false
+                    FloatLabel   = nil
+                    if FloatingWindow then FloatingWindow:Destroy(); FloatingWindow = nil end
+                    if FloatingGlow   then FloatingGlow:Destroy();   FloatingGlow   = nil end
+                    DetachBtn.Text = "↗"
+                    isLocked   = false
+                    PinBtn.Image = "rbxassetid://83537941312438"
+                end
+                for _, refresh in ipairs(favoriteControlRefreshers) do pcall(refresh) end
+            end
+
+            toggleLock = function()
+                if isMirror and mirrorSource then
+                    pcall(mirrorSource.ToggleLock)
+                    syncExternalState()
+                    return
+                end
+                if not isFloating then return end
+                playSound(Sounds.Click, 0.5)
+                isLocked = not isLocked
+                if isLocked then FloatPos.Save(nameSpanish .. "::" .. textSpanish, FloatingWindow, Window.ScreenGui) else FloatPos.SetLocked(nameSpanish .. "::" .. textSpanish, false) end
+                PinBtn.Image = isLocked
+                    and "rbxassetid://91959170037380"
+                    or  "rbxassetid://83537941312438"
+                for _, refresh in ipairs(favoriteControlRefreshers) do pcall(refresh) end
+            end
+
+            DetachBtn.MouseButton1Click:Connect(toggleFloating)
+            PinBtn.MouseButton1Click:Connect(toggleLock)
+
+            resetScrollTop(TabPage)
+
+            if not isMirror then
+                Window._RegisterGlobalOption(self, {
+                    Id = nameSpanish .. "::" .. textSpanish,
+                    NameSpanish = textSpanish,
+                    NameEnglish = textEnglish,
+                    Holder = Holder,
+                    Kind = "Button",
+                })
+            end
+
+            return {
+                Holder = Holder,
+                Fire = function()
+                    if not onCooldown then
+                        pcall(cb)
+                        startCooldown()
+                    end
+                end,
+                SetCooldown = function(secs)
+                    cooldown = secs or cooldown
+                end,
+                SyncExternalState = syncExternalState,
+            }
+        end
+
+        function Tab:CreateSlider(text, min, max, default, callback, isMirror)
+            local value = default or min
+            local pendingValue = value
+            local isDragging = false
+            local lastUpdateTime = 0
+            local UPDATE_THROTTLE = 0.008
+
+            local Carousel = nil
+            local children = TabPage:GetChildren()
+            for i = #children, 1, -1 do
+                local child = children[i]
+                if child:IsA("GuiObject") then
+                    if child:GetAttribute("IsSliderCarouselSection") and Tab._LastSliderCarousel
+                    and Tab._LastSliderCarousel.Section == child then
+                        Carousel = Tab._LastSliderCarousel
+                    end
+                    break
+                end
+            end
+
+            if not Carousel then
+                local SliderSection = mk("Frame", {
+                    Parent = TabPage,
+                    Size = UDim2.new(1, 0, 0, 134),
+                    BackgroundTransparency = 1,
+                    BorderSizePixel = 0,
+                    ZIndex = 9
+                })
+                SliderSection:SetAttribute("IsSliderCarouselSection", true)
+
+                local Viewport = mk("Frame", {
+                    Parent = SliderSection,
+                    Size = UDim2.new(1, -8, 0, 110),
+                    Position = UDim2.new(0, 4, 0, 0),
+                    BackgroundTransparency = 1,
+                    BorderSizePixel = 0,
+                    ClipsDescendants = true,
+                    ZIndex = 10
+                })
+
+                local PrevBtn = mk("TextButton", {
+                    Parent = Viewport,
+                    Size = UDim2.new(0, 38, 0, 38),
+                    Position = UDim2.new(0, 4, 0.5, -19),
+                    BackgroundColor3 = Theme.Background,
+                    BackgroundTransparency = 0.18,
+                    BorderSizePixel = 0,
+                    Text = "‹",
+                    TextColor3 = Theme.Text,
+                    Font = Enum.Font.GothamBold,
+                    TextSize = 30,
+                    AutoButtonColor = false,
+                    ZIndex = 60
+                })
+                corner(PrevBtn, 19)
+                stroke(PrevBtn, Theme.Stroke, 1, 0.5)
+
+                local NextBtn = mk("TextButton", {
                     Parent = Viewport,
                     Size = UDim2.new(0, 38, 0, 38),
                     Position = UDim2.new(1, -42, 0.5, -19),
@@ -945,81 +1068,4 @@
                     { BackgroundTransparency = 0.78 }):Play()
             end))
 
-            local knobOFF = UDim2.new(0, 2, 0.5, -12)
-            local knobON  = UDim2.new(1, -26, 0.5, -12)
-
-            local function setVisualState(newState)
-                local ti = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-                Holder:SetAttribute("ScriptState", newState)
-
-                if newState == "loading" then
-                    startSpinner()
-                    TweenService:Create(Switch, ti, { BackgroundColor3 = Theme.Accent }):Play()
-                    TweenService:Create(AccentBar, ti, { BackgroundColor3 = Theme.Accent }):Play()
-                    TweenService:Create(IconRingStroke, ti, { Color = Theme.Accent, Transparency = 0 }):Play()
-                    TweenService:Create(IconGlyph, ti, { TextColor3 = Theme.Accent }):Play()
-                    TweenService:Create(StatusBadge, ti, { BackgroundColor3 = Theme.Accent, BackgroundTransparency = 0.75 }):Play()
-                    TweenService:Create(StatusDot, ti, { BackgroundColor3 = Theme.Accent }):Play()
-                    TweenService:Create(StatusLabel, ti, { TextColor3 = Theme.Accent }):Play()
-                    StatusLabel.Text = GetText("Cargando...", "Loading...")
-                    TweenService:Create(Knob, ti, { Position = knobON }):Play()
-
-                elseif newState == "active" then
-                    stopSpinner()
-                    TweenService:Create(Switch, ti, { BackgroundColor3 = Theme.ToggleOn }):Play()
-                    TweenService:Create(AccentBar, ti, { BackgroundColor3 = Theme.ToggleOn }):Play()
-                    TweenService:Create(IconRingStroke, ti, { Color = Theme.ToggleOn, Transparency = 0 }):Play()
-                    TweenService:Create(IconGlyph, ti, { TextColor3 = Theme.ToggleOn }):Play()
-                    TweenService:Create(StatusBadge, ti, { BackgroundColor3 = Theme.ToggleOn, BackgroundTransparency = 0.75 }):Play()
-                    TweenService:Create(StatusDot, ti, { BackgroundColor3 = Theme.ToggleOn }):Play()
-                    TweenService:Create(StatusLabel, ti, { TextColor3 = Theme.ToggleOn }):Play()
-                    StatusLabel.Text = GetText("Activo", "Active")
-                    TweenService:Create(Knob, ti, { Position = knobON }):Play()
-
-                else
-                    stopSpinner()
-                    TweenService:Create(Switch, ti, { BackgroundColor3 = Theme.AccentOff }):Play()
-                    TweenService:Create(AccentBar, ti, { BackgroundColor3 = Theme.AccentOff }):Play()
-                    TweenService:Create(IconRingStroke, ti, { Color = Theme.AccentOff, Transparency = 0.3 }):Play()
-                    TweenService:Create(IconGlyph, ti, { TextColor3 = Theme.TextDim }):Play()
-                    TweenService:Create(StatusBadge, ti, { BackgroundColor3 = Theme.AccentOff, BackgroundTransparency = 0.15 }):Play()
-                    TweenService:Create(StatusDot, ti, { BackgroundColor3 = Theme.TextDim }):Play()
-                    TweenService:Create(StatusLabel, ti, { TextColor3 = Theme.TextDim }):Play()
-                    StatusLabel.Text = GetText("Inactivo", "Idle")
-                    TweenService:Create(Knob, ti, { Position = knobOFF }):Play()
-                end
-            end
-
-            Click.MouseButton1Click:Connect(function()
-                if loading then return end
-                playSound(Sounds.Click, 0.6)
-
-                if not active then
-                    loading = true
-                    setVisualState("loading")
-                    task.spawn(function()
-                        local ok, err = pcall(function()
-                            _G["_YY_CLASSIC_LOADING_KEY"] = tostring(scriptKey)
-                            local chunk = loadstring(game:HttpGet(url, true))
-                            if type(chunk) ~= "function" then
-                                error("el archivo externo no devolvió código ejecutable")
-                            end
-                            chunk()
-                            _G["_YY_CLASSIC_LOADING_KEY"] = nil
-                        end)
-                        _G["_YY_CLASSIC_LOADING_KEY"] = nil
-                        loading = false
-                        if ok then
-                            active = true
-                            setVisualState("active")
-                        else
-                            active = false
-                            setVisualState("idle")
-                            local errColor = Color3.fromRGB(240, 80, 80)
-                            StatusLabel.Text = GetText("Error al cargar", "Load failed")
-                            StatusLabel.TextColor3 = errColor
-                            StatusDot.BackgroundColor3 = errColor
-                            StatusBadge.BackgroundColor3 = errColor
-                            StatusBadge.BackgroundTransparency = 0.78
-                            StatusBadge.Size = UDim2.fromOffset(104, 20)
-                 
+            local knobOFF 

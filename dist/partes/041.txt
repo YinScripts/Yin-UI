@@ -1,3 +1,162 @@
+ew("Sound")
+        sound.Name = "YY_Spotify_CurrentSound"
+        sound.SoundId = soundAsset
+        sound.Volume = SpotifyState.PlaybackVolume
+        sound.PlaybackSpeed = SpotifyState.PlaybackSpeed
+        sound.Looped = SpotifyState.IsRepeat
+        sound.Parent = workspace
+
+        SpotifyState.CurrentSound = sound
+
+        SpotifyState.SoundProgressConnection = RunService.Heartbeat:Connect(function()
+            if SpotifyState.CurrentSound == sound then
+                updateProgress(track, sound)
+            end
+        end)
+
+        SpotifyState.SoundEndedConnection = sound.Ended:Connect(function()
+            if SpotifyState.CurrentSound ~= sound then
+                return
+            end
+
+            if SpotifyState.IsRepeat then
+                task.spawn(function()
+                    pcall(function()
+                        sound.TimePosition = 0
+                        sound:Play()
+                        SpotifyState.IsPlaying = true
+                        syncPlaybackUI()
+                    end)
+                end)
+                return
+            end
+
+            local nextIndex = index + 1
+            if nextIndex > #SpotifyState.Catalog then
+                nextIndex = 1
+            end
+            if SpotifyState.FavoriteNeighbor then
+                nextIndex = SpotifyState.FavoriteNeighbor(index, 1) or nextIndex
+            end
+            playTrack(nextIndex)
+        end)
+
+        pcall(function()
+            sound:Play()
+        end)
+
+        SpotifyState.IsPlaying = true
+        updatePlayerFromTrack(track, index, GetText("Reproduciendo", "Playing"))
+        syncPlaybackUI()
+    end
+
+    local function selectTrack(index)
+        local track = SpotifyState.Catalog[index]
+        if not track then
+            return
+        end
+
+        SpotifyState.SelectedIndex = index
+        SpotifyState.CurrentTrack = track
+        SpotifyState.IsPlaying = SpotifyState.CurrentSound ~= nil and SpotifyState.IsPlaying or false
+        updatePlayerFromTrack(track, index, "Seleccionada: " .. track.Name)
+        syncPlaybackUI()
+    end
+
+    local function toggleTrackLike(index)
+        SpotifyState.CurrentLiked[index] = not isLiked(index)
+        saveSpotifyFavorite(index)
+        renderSongRows()
+        syncPlaybackUI()
+    end
+
+    local function bindRowTap(guiObject, callback)
+        if not guiObject then
+            return
+        end
+
+        pcall(function()
+            guiObject.Active = true
+            guiObject.Selectable = false
+        end)
+
+        local lastFire = 0
+        local function fireOnce()
+            local now = os.clock()
+            if now - lastFire < 0.35 then
+                return
+            end
+            lastFire = now
+
+            local ok, err = pcall(callback)
+            if not ok then
+                warn("[YinYang Spotify] Row tap failed: " .. tostring(err))
+            end
+        end
+
+        if guiObject:IsA("GuiButton") then
+            track(guiObject.Activated:Connect(fireOnce))
+            track(guiObject.MouseButton1Click:Connect(fireOnce))
+            track(guiObject.TouchTap:Connect(fireOnce))
+            return
+        end
+
+        local activeInput = nil
+        local startPosition = nil
+        local moved = false
+        local threshold = 14
+
+        track(guiObject.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                activeInput = input
+                startPosition = input.Position
+                moved = false
+            end
+        end))
+
+        track(UserInputService.InputChanged:Connect(function(input)
+            if activeInput and input == activeInput and startPosition then
+                local delta = input.Position - startPosition
+                if delta.Magnitude > threshold then
+                    moved = true
+                end
+            end
+        end))
+
+        track(UserInputService.InputEnded:Connect(function(input)
+            if activeInput and input == activeInput then
+                if not moved then
+                    fireOnce()
+                end
+                activeInput = nil
+                startPosition = nil
+                moved = false
+            end
+        end))
+    end
+
+    local PM = {
+        WIDTH = 284,
+        SPEEDS = {0.5, 0.75, 1, 1.25, 1.5, 2},
+        TIMERS = {0, 5, 15, 30, 60},
+        chips = {},
+        timerChips = {},
+        switches = {},
+    }
+
+    PM.Panel = mk("Frame", {
+        Parent = NowPlayingCard,
+        Size = UDim2.fromOffset(PM.WIDTH, 360),
+        AnchorPoint = Vector2.new(1, 0),
+        Position = UDim2.new(1, -12, 0, 34),
+        BackgroundColor3 = Color3.fromRGB(24, 24, 24),
+        BackgroundTransparency = 0,
+        BorderSizePixel = 0,
+        Visible = false,
+        Active = true,
+        ClipsDescendants = true,
+        ZIndex = 40,
+    })
     corner(PM.Panel, 14)
     stroke(PM.Panel, Color3.fromRGB(255, 255, 255), 1, 0.88)
     PM.Scale = mk("UIScale", {Parent = PM.Panel, Scale = 1})
@@ -821,104 +980,4 @@
         SpotifyState.RefreshCatalogNavigation = function()
             local homeColor = not SpotifyState.MySongsView and spotifyText or spotifyDim
             local libraryColor = SpotifyState.MySongsView and spotifyText or spotifyDim
-            N.homeLabel.TextColor3, N.homeIcon.ImageColor3, N.homeGlyph.TextColor3 = homeColor, homeColor, homeColor
-            N.searchLabel.TextColor3, N.searchIcon.ImageColor3, N.searchGlyph.TextColor3 = spotifyDim, spotifyDim, spotifyDim
-            N.libraryLabel.TextColor3, N.libraryIcon.ImageColor3, N.libraryGlyph.TextColor3 = libraryColor, libraryColor, libraryColor
-        end
-        function N.openView(mySongs, focus)
-            if FavPage.hide then FavPage.hide() end
-            if UserSongForm.Visible then closeUserSongForm() end
-            SpotifyState.FavoritesView = false
-            SpotifyState.MySongsView = mySongs
-            SongSearchBox.Text = ""
-            SongList.CanvasPosition = Vector2.new(0, 0)
-            refreshSpotifyCatalogMode()
-            if focus then pcall(function() SongSearchBox:CaptureFocus() end) end
-        end
-        N.home.Activated:Connect(function() N.openView(false, false) end)
-        N.search.Activated:Connect(function() N.openView(false, true) end)
-        N.library.Activated:Connect(function() N.openView(true, false) end)
-        SpotifyState.RefreshMiniPlayer = function(progress)
-            if N.title.Text ~= PlayerSongTitle.Text then N.title.Text = PlayerSongTitle.Text end
-            if N.artist.Text ~= PlayerSongArtist.Text then N.artist.Text = PlayerSongArtist.Text end
-            if N.cover.Image ~= AlbumArt.Image then N.cover.Image = AlbumArt.Image end
-            local icon = SpotifyState.CurrentSound and SpotifyState.IsPlaying and asset(74873705394436) or asset(135609604299893)
-            if N.play.Image ~= icon then N.play.Image = icon end
-            if progress then
-                local p = math.floor(math.clamp(progress, 0, 1) * 1000 + 0.5) / 1000
-                if p ~= N.lastProgress then N.lastProgress = p N.progress.Size = UDim2.new(p, 0, 0, 2) end
-            end
-        end
-        SpotifyState.RefreshMiniPlayer(0)
-        SpotifyState.RefreshCatalogNavigation()
-    end
-
-    local function setFloatingVisible(visible)
-        SpotifyState.FloatingPlayerVisible = visible == true
-        if FloatingPlayer then FloatingPlayer.Visible = SpotifyState.FloatingPlayerVisible end
-        refreshSpotifyPlaybackMenu(); refreshSpotifyFloatingPlayer()
-    end
-
-    FP.EXPANDED = Vector2.new(312, 112)
-    FP.MINI = Vector2.new(48, 48)
-
-    FP.iconButton = function(parent, image, size, iconSize, x, rotation)
-        local button = mk("TextButton", {
-            Parent = parent,
-            Size = UDim2.fromOffset(size, size),
-            Position = UDim2.new(0, x, 0, 0),
-            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-            BackgroundTransparency = 1,
-            Text = "",
-            AutoButtonColor = false,
-            ZIndex = 526,
-        })
-        corner(button, 999)
-        local icon = mk("ImageLabel", {
-            Parent = button,
-            Size = UDim2.fromOffset(iconSize, iconSize),
-            AnchorPoint = Vector2.new(0.5, 0.5),
-            Position = UDim2.new(0.5, 0, 0.5, 0),
-            BackgroundTransparency = 1,
-            Image = image,
-            ImageColor3 = Color3.fromRGB(255, 255, 255),
-            ScaleType = Enum.ScaleType.Fit,
-            Rotation = rotation or 0,
-            ZIndex = 527,
-        })
-        return button, icon
-    end
-
-    FP.applyMode = function()
-        if not FloatingPlayer then return end
-        local size = FP.mini and FP.MINI or FP.EXPANDED
-        TweenService:Create(FloatingPlayer, TweenInfo.new(0.22, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Size = UDim2.fromOffset(size.X, size.Y)}):Play()
-        FP.Corner.CornerRadius = UDim.new(0, FP.mini and 24 or 18)
-        FloatingPlayer.BackgroundTransparency = FP.mini and 1 or 0
-        FP.Backdrop.Visible = not FP.mini
-        FP.Shade.Visible = not FP.mini
-        FP.Outline.Enabled = not FP.mini
-        FP.Full.Visible = not FP.mini
-        FP.Disc.Visible = FP.mini
-        FP.Ring.Enabled = FP.mini
-    end
-
-    local function createFloatingPlayer()
-        if FloatingPlayer and FloatingPlayer.Parent then return end
-        FloatingPlayer = mk("Frame", {
-            Parent = Window.ScreenGui,
-            Size = UDim2.fromOffset(FP.EXPANDED.X, FP.EXPANDED.Y),
-            Position = UDim2.new(0.5, -math.floor(FP.EXPANDED.X / 2), 1, -(FP.EXPANDED.Y + 24)),
-            BackgroundColor3 = Color3.fromRGB(14, 14, 16),
-            BackgroundTransparency = 0,
-            BorderSizePixel = 0,
-            ClipsDescendants = true,
-            Visible = SpotifyState.FloatingPlayerVisible,
-            Active = true,
-            ZIndex = 520,
-        })
-        FP.Corner = mk("UICorner", {Parent = FloatingPlayer, CornerRadius = UDim.new(0, 18)})
-        FP.Outline = stroke(FloatingPlayer, Color3.fromRGB(255, 255, 255), 1, 0.86)
-        FP.Ring = mk("UIStroke", {Parent = FloatingPlayer, Color = spotifyGreen, Thickness = 2, Transparency = 0.05, Enabled = false})
-
-        FP.Backdrop = mk("Image
+            N.homeLabel.TextColor3, N.homeIcon.ImageColo

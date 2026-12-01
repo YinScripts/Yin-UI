@@ -1336,6 +1336,80 @@
             Snow.Layer, Snow.Conn, Snow.Flakes = nil, nil, {}
         end
     end
+    -- ANIMACIÓN AL CAMBIAR DE PESTAÑA (pedido de Nick): una pastilla del color de la pestaña activa se desliza
+    -- desde la pestaña anterior hasta la nueva, y el contenido entra subiendo un poco con un fundido corto.
+    -- Se puede apagar en Ajustes (archivo Yin_Yang_TabAnim.txt) y no corre con el modo rendimiento (NoDecorAnim).
+    local TabAnim = { Enabled = true, Ghost = nil, Veil = nil }
+    pcall(function()
+        if isfile and isfile("Yin_Yang_TabAnim.txt") and readfile("Yin_Yang_TabAnim.txt") == "off" then TabAnim.Enabled = false end
+    end)
+    function Window.GetTabAnimEnabled() return TabAnim.Enabled end
+    function Window.SetTabAnimEnabled(on)
+        TabAnim.Enabled = on == true
+        pcall(function() if writefile then writefile("Yin_Yang_TabAnim.txt", TabAnim.Enabled and "on" or "off") end end)
+    end
+    function Window._AnimateTabSwitch(prev, new)
+        if not TabAnim.Enabled or (PerfOpt and PerfOpt.Flags and PerfOpt.Flags.NoDecorAnim) then return end
+        if not (new and new.Page) then return end
+        -- contenido: entra desde 18 px más abajo + velo del fondo que se desvanece
+        local page = new.Page
+        page.Position = UDim2.fromOffset(0, 18)
+        TweenService:Create(page, TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Position = UDim2.new(0, 0, 0, 0) }):Play()
+        if TabAnim.Veil then pcall(function() TabAnim.Veil:Destroy() end) end
+        local veil = mk("Frame", {
+            Name = "YYTabVeil",
+            Size = UDim2.new(1, 0, 1, 0),
+            BackgroundColor3 = Theme.Background,
+            BackgroundTransparency = 0.45,
+            BorderSizePixel = 0,
+            ZIndex = 45,
+        }, ContentArea)
+        pcall(function() veil.Interactable = false end)
+        TabAnim.Veil = veil
+        local tv = TweenService:Create(veil, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 })
+        tv:Play()
+        tv.Completed:Connect(function() pcall(function() veil:Destroy() end) if TabAnim.Veil == veil then TabAnim.Veil = nil end end)
+
+        -- pastilla que se desliza (solo si se ven las dos pestañas en la lista)
+        local a, b = prev and prev.Button, new.Button
+        if not (a and b and a ~= b and a.Parent and a.Parent == b.Parent and a.Visible and b.Visible) then return end
+        if a.AbsoluteSize.X < 4 or b.AbsoluteSize.X < 4 then return end
+        if TabAnim.Ghost then pcall(function() TabAnim.Ghost:Destroy() end) end
+        local origin = Body.AbsolutePosition
+        local ghost = mk("Frame", {
+            Name = "YYTabGhost",
+            Position = UDim2.fromOffset(a.AbsolutePosition.X - origin.X, a.AbsolutePosition.Y - origin.Y),
+            Size = UDim2.fromOffset(a.AbsoluteSize.X, a.AbsoluteSize.Y),
+            BackgroundColor3 = Theme.TabActive or Theme.Accent,
+            BackgroundTransparency = 0.15,
+            BorderSizePixel = 0,
+            ZIndex = 8,
+        }, Body)
+        pcall(function() ghost.Interactable = false end)
+        local bc = b:FindFirstChildOfClass("UICorner")
+        mk("UICorner", { CornerRadius = bc and bc.CornerRadius or UDim.new(0, 8) }, ghost)
+        mk("UIStroke", { Color = Theme.Accent, Thickness = 1, Transparency = 0.5 }, ghost)
+        TabAnim.Ghost = ghost
+        -- la pestaña nueva se pinta al llegar la pastilla
+        b.BackgroundTransparency = 1
+        local move = TweenService:Create(ghost, TweenInfo.new(0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+            Position = UDim2.fromOffset(b.AbsolutePosition.X - origin.X, b.AbsolutePosition.Y - origin.Y),
+            Size = UDim2.fromOffset(b.AbsoluteSize.X, b.AbsoluteSize.Y),
+        })
+        move:Play()
+        move.Completed:Connect(function()
+            if new.Page.Visible then
+                TweenService:Create(b, TweenInfo.new(0.12), { BackgroundTransparency = 0 }):Play()
+            end
+            local fade = TweenService:Create(ghost, TweenInfo.new(0.14), { BackgroundTransparency = 1 })
+            fade:Play()
+            fade.Completed:Connect(function()
+                pcall(function() ghost:Destroy() end)
+                if TabAnim.Ghost == ghost then TabAnim.Ghost = nil end
+            end)
+        end)
+    end
+
     function Window._ApplyFullBackground()
         if not (BackgroundArt and BackgroundArt.Parent) then return end
         local full = Theme.FullBackground == true

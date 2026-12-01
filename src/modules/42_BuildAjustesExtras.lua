@@ -68,6 +68,10 @@ local function BuildAjustesExtras(Window, AutoTabAjustes, getSlidersHidden, setS
         not Window.GetSnowEnabled or Window.GetSnowEnabled(), function(state)
         if Window.SetSnowEnabled then Window.SetSnowEnabled(state) end
     end)
+    AutoTabAjustes:CreateToggle("Animación de pestañas", "Tab animation",
+        not Window.GetTabAnimEnabled or Window.GetTabAnimEnabled(), function(state)
+        if Window.SetTabAnimEnabled then Window.SetTabAnimEnabled(state) end
+    end)
     seccion("interfaz")
 
     RowKit.SettingsHeader(page, 92038302677245, "Plataforma", "Platform", "Ajusta el tamaño de la ventana al dispositivo", "Fits the window size to your device")

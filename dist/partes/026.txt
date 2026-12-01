@@ -1,4 +1,109 @@
-f videoData and videoData.Id and BackgroundVideo then
+n then
+                t.Button.BackgroundColor3 = Theme.TabActive
+                t.Button.TextColor3 = Color3.fromRGB(255, 255, 255)
+            end
+        end
+
+        applyThemeExtras()
+        if self._ApplyFullBackground then self._ApplyFullBackground() end
+        local themedTabIcons = ThemeTabIcons[themeName]
+        local tabIconSize = math.clamp(tonumber((Theme.IconSizes or {}).Tab) or 24, 12, 32)
+        for _, t in pairs(self.Tabs or {}) do
+            local newIcon = nil
+            if themedTabIcons then
+                newIcon = themedTabIcons[t.NameEnglish] or themedTabIcons[t.NameSpanish]
+            end
+            t.IconAsset = newIcon or t.DefaultIconAsset
+            if t.IconLabel then
+                t.IconLabel.Image = t.IconAsset or ""
+                t.IconLabel.ImageColor3 = Theme.TabIcon or Color3.fromRGB(255, 255, 255)
+                YinIcons.applyTab(t.IconLabel, t.NameEnglish, t.NameSpanish)
+                t.IconLabel.Size = UDim2.new(0, tabIconSize, 0, tabIconSize)
+                t.IconLabel.Position = UDim2.new(0, 7, 0.5, -(tabIconSize / 2))
+                if t.NameLabel then
+                    t.NameLabel.Position = UDim2.new(0, 14 + tabIconSize, 0, 0)
+                    t.NameLabel.Size = UDim2.new(1, -(24 + tabIconSize), 1, 0)
+                end
+            end
+            if t.CompactButton then
+                local compactIcon = t.CompactButton:FindFirstChild("Icon")
+                if compactIcon then
+                    compactIcon.Image = t.IconAsset or ""
+                    compactIcon.ImageColor3 = Theme.TabIcon or Theme.Text
+                    YinIcons.applyTab(compactIcon, t.NameEnglish, t.NameSpanish)
+                end
+            end
+        end
+
+        self._slideshowToken = (self._slideshowToken or 0) + 1
+        self._videoToken = (self._videoToken or 0) + 1
+        local mediaToken = self._videoToken
+        self._videoFailureCache = self._videoFailureCache or {}
+
+        if self._videoConnection then
+            pcall(function() self._videoConnection:Disconnect() end)
+            self._videoConnection = nil
+        end
+
+        if BackgroundVideo then
+            pcall(function()
+                BackgroundVideo:Pause()
+                BackgroundVideo.Playing = false
+                BackgroundVideo.Visible = false
+                BackgroundVideo.Video = ""
+            end)
+        end
+        if self._RefreshTabIconLayout then
+            self._RefreshTabIconLayout()
+        end
+
+        if BackgroundArt then
+            BackgroundArt.Visible = true
+        end
+
+        if BackgroundArt then
+            pcall(function()
+                local themeData = ThemeStore and ThemeStore.Themes and ThemeStore.Themes[themeName]
+                local videoData = ThemeBackgroundVideos[themeName]
+                if themeData and themeData.Video and themeData.Video ~= "" then
+                    local rawVideoId = tostring(themeData.Video):match("^%s*(.-)%s*$")
+                    local numericVideoId = rawVideoId and rawVideoId:match("(%d+)")
+                    local normalizedVideoId = numericVideoId and ("rbxassetid://" .. numericVideoId) or rawVideoId
+                    videoData = {
+                        Id = normalizedVideoId,
+                        Ids = {normalizedVideoId},
+                        Looped = themeData.VideoLooped ~= false,
+                        Volume = math.clamp(tonumber(themeData.VideoVolume) or 0, 0, 1),
+                    }
+                end
+
+                local function applyImages()
+                    if not BackgroundArt or not BackgroundArt.Parent then return end
+                    BackgroundArt.Visible = true
+                    if self._themeSprite then return end
+                    if not (themeData and themeData.Images and #themeData.Images > 1) then
+                        BackgroundArt.Image = (themeData and themeData.Background) or ThemeBackgroundImages[themeName] or ""
+                        return
+                    end
+
+                    local token = self._slideshowToken
+                    local images = themeData.Images
+                    local interval = tonumber(themeData.ImageInterval) or 5
+                    BackgroundArt.Image = images[1]
+                    task.spawn(function()
+                        local i = 1
+                        while self._slideshowToken == token and self._videoToken == mediaToken do
+                            task.wait(interval)
+                            if self._slideshowToken ~= token or self._videoToken ~= mediaToken then break end
+                            i = (i % #images) + 1
+                            if BackgroundArt and BackgroundArt.Parent and BackgroundArt.Visible then
+                                BackgroundArt.Image = images[i]
+                            end
+                        end
+                    end)
+                end
+
+                if videoData and videoData.Id and BackgroundVideo then
                     local candidates = videoData.Ids or {videoData.Id}
                     local candidateIndex = 1
                     local activated = false
@@ -911,113 +1016,4 @@ f videoData and videoData.Id and BackgroundVideo then
                     if why == "empty" then
                         Check.Text = GetText("● Esperando un código", "● Waiting for a code")
                         Check.TextColor3 = Theme.TextDim
-                    else
-                        Check.Text = GetText("● El código no es válido", "● The code is not valid")
-                        Check.TextColor3 = STATS_COLORS.err
-                    end
-                    return
-                end
-                local byId = {}
-                for _, item in ipairs(buildIdMap()) do byId[item.id] = true end
-                local total, match = 0, 0
-                for id in pairs(data.sliders) do
-                    total = total + 1
-                    if byId[id] then match = match + 1 end
-                end
-                markStep(3)
-                Check.Text = GetText(
-                    "● Código válido · " .. total .. " ajustes · " .. match .. " coinciden con tus sliders",
-                    "● Valid code · " .. total .. " settings · " .. match .. " match your sliders")
-                Check.TextColor3 = match > 0 and STATS_COLORS.ok or STATS_COLORS.warn
-            end
-            Input:GetPropertyChangedSignal("Text"):Connect(refreshCheck)
-            refreshCheck()
-
-            StartBtn.MouseButton1Click:Connect(function()
-                local data, why = parseCode(Input.Text)
-                if not data then
-                    if why == "empty" then
-                        setStatus("err", "El campo está vacío", "The field is empty")
-                    elseif why == "version" then
-                        setStatus("err", "Versión de código no compatible", "Unsupported code version")
-                    elseif why == "nosliders" then
-                        setStatus("err", "El código no trae ajustes", "The code has no settings")
-                    else
-                        setStatus("err", "Código inválido", "Invalid code")
-                    end
-                    return
-                end
-
-                local byId = {}
-                for _, item in ipairs(buildIdMap()) do
-                    byId[item.id] = item.entry
-                end
-
-                local applied, skipped = 0, 0
-                for id, raw in pairs(data.sliders) do
-                    local entry = byId[id]
-                    local v = tonumber(raw)
-                    if entry and v and v == v and v ~= math.huge and v ~= -math.huge then
-                        local lo, hi = tonumber(entry.Min), tonumber(entry.Max)
-                        if lo and hi then v = math.clamp(v, lo, hi) end
-                        if pcall(entry.SetValue, v) then
-                            applied = applied + 1
-                        else
-                            skipped = skipped + 1
-                        end
-                    else
-                        skipped = skipped + 1
-                    end
-                end
-
-                playSound(Sounds.Click, 0.6)
-                if applied == 0 then
-                    setStatus("warn", "No se aplicó ningún ajuste", "No settings were applied")
-                elseif skipped > 0 then
-                    setStatus("ok",
-                        applied .. " aplicado(s) · " .. skipped .. " omitido(s)",
-                        applied .. " applied · " .. skipped .. " skipped")
-                else
-                    setStatus("ok",
-                        applied .. " ajuste(s) aplicados",
-                        applied .. " setting(s) applied")
-                end
-            end)
-        end
-
-        local function openExportStats()
-            local Panel = openPanel("Export Stats", "Export Stats", 400, 470, "rbxassetid://116421707362805",
-                "Elegí qué pestañas compartir", "Choose which tabs to share")
-
-            local items = buildIdMap()
-            local tabNames, tabSet, tabCount = {}, {}, {}
-            for _, item in ipairs(items) do
-                if not tabSet[item.tab] then
-                    tabSet[item.tab] = true
-                    table.insert(tabNames, item.tab)
-                end
-                tabCount[item.tab] = (tabCount[item.tab] or 0) + 1
-            end
-
-            local checked = {}
-            for _, name in ipairs(tabNames) do
-                checked[name] = true
-            end
-
-            -- Resumen
-            local Summary = mk("Frame", {
-                Parent = Panel,
-                Size = UDim2.new(1, -32, 0, 54),
-                Position = UDim2.new(0, 16, 0, 84),
-                BackgroundColor3 = Theme.Secondary,
-                BackgroundTransparency = 0.3,
-                BorderSizePixel = 0,
-                ZIndex = 502,
-            })
-            Summary:SetAttribute("ThemeRole", "Secondary")
-            corner(Summary, 12)
-            stroke(Summary, Theme.Stroke, 1, 0.6)
-            local BigNum = mk("TextLabel", {
-                Parent = Summary, Size = UDim2.new(0, 64, 1, 0), Position = UDim2.new(0, 10, 0, 0), BackgroundTransparency = 1,
-                Text = "0", TextColor3 = Theme.Accent, Font = Enum.Font.GothamBlack, TextSize = 26, ZIndex = 503,
-     
+    

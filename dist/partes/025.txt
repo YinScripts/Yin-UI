@@ -1,4 +1,80 @@
-- ctl.pos.Z)
+Vector3.new(0, holdOffset(), 0)
+                        ctl.holdTarget = ctl.hold
+                        ctl.state, ctl.stateT = "held", 0
+                    end
+                    function ctl.MoveTo(p)
+                        if ctl.state ~= "held" then return end
+                        -- los pies no pueden quedar bajo el piso
+                        ctl.holdTarget = Vector3.new(p.X, math.max(p.Y, env.standY + holdOffset() + env.H * 0.05), p.Z)
+                    end
+                    function ctl.Release()
+                        if ctl.state ~= "held" then return end
+                        local v = ctl.holdVel
+                        -- conserva el envión (limitado) y cae
+                        ctl.vel = Vector3.new(math.clamp(v.X, -18, 18), math.clamp(v.Y, -10, 14), 0)
+                        ctl.pos = ctl.hold - Vector3.new(0, holdOffset(), 0)
+                        ctl.state, ctl.stateT = "fall", 0
+                    end
+                    function ctl.IsBusy()
+                        return ctl.state ~= "sit"
+                    end
+
+                    function ctl.Step(dt)
+                        ctl.t += dt
+                        ctl.stateT += dt
+                        local t = ctl.t
+                        -- mirar a los lados (solo sentado)
+                        if ctl.t >= ctl.lookNext then
+                            local r = math.random()
+                            ctl.lookTarget = r < 0.25 and 0 or ((r < 0.62 and -1 or 1) * (32 + math.random() * 26))
+                            ctl.lookNext = ctl.t + 1.8 + math.random() * 2.6
+                        end
+                        local k = math.min(1, dt * 2.6)
+                        ctl.look += (ctl.lookTarget - ctl.look) * k
+                        ctl.torso += (ctl.lookTarget * 0.22 - ctl.torso) * k
+
+                        if not env or ctl.state == "sit" then
+                            HomeAnim.Apply(rig, sitPose(t))
+                            return
+                        end
+                        local face = facing()
+                        if ctl.state == "held" then
+                            local prev = ctl.hold
+                            ctl.hold = prev:Lerp(ctl.holdTarget, math.min(1, dt * 16))
+                            local hv = (ctl.hold - prev) / math.max(dt, 1 / 120)
+                            ctl.holdVel = ctl.holdVel:Lerp(hv, 0.5)
+                            -- balanceo tipo péndulo: se inclina al revés del movimiento y oscila al frenar
+                            ctl.roll, ctl.rollV = spring(ctl.roll, ctl.rollV, math.clamp(hv.X * 5, -60, 60), 90, 7, dt)
+                            ctl.pitch, ctl.pitchV = spring(ctl.pitch, ctl.pitchV, math.clamp(-hv.Y * 3, -35, 35), 80, 7, dt)
+                            local wob = math.clamp(ctl.holdVel.Magnitude / 10, 0.18, 1)
+                            HomeAnim.Apply(rig, heldPose(t, wob))
+                            env.model:PivotTo(CFrame.new(ctl.hold) * face * CFrame.Angles(0, 0, math.rad(ctl.roll)) * CFrame.new(0, -holdOffset(), 0))
+                            moveShadow(ctl.hold, ctl.hold.Y - holdOffset() - env.standY)
+                        elseif ctl.state == "fall" then
+                            local g = env.H * 14 -- gravedad proporcional al tamaño (se siente igual en R6 y R15)
+                            ctl.vel = Vector3.new(ctl.vel.X * (1 - math.min(1, dt * 1.5)), ctl.vel.Y - g * dt, 0)
+                            ctl.pos = ctl.pos + ctl.vel * dt
+                            ctl.roll, ctl.rollV = spring(ctl.roll, ctl.rollV, 0, 40, 5, dt)
+                            HomeAnim.Apply(rig, fallPose(t))
+                            if ctl.pos.Y <= env.standY then
+                                ctl.pos = Vector3.new(ctl.pos.X, env.standY, ctl.pos.Z)
+                                ctl.state, ctl.stateT = "land", 0
+                            end
+                            env.model:PivotTo(CFrame.new(ctl.pos) * face * CFrame.Angles(0, 0, math.rad(ctl.roll)))
+                            moveShadow(ctl.pos, ctl.pos.Y - env.standY)
+                        elseif ctl.state == "land" then
+                            ctl.roll, ctl.rollV = spring(ctl.roll, ctl.rollV, 0, 60, 8, dt)
+                            HomeAnim.Apply(rig, landPose(ctl.stateT / 0.5))
+                            env.model:PivotTo(CFrame.new(ctl.pos) * face * CFrame.Angles(0, 0, math.rad(ctl.roll)))
+                            moveShadow(ctl.pos, 0)
+                            if ctl.stateT >= 0.55 then
+                                ctl.state, ctl.stateT = "walk", 0
+                                ctl.walkPhase = 0
+                                ctl.walkFace = face
+                            end
+                        elseif ctl.state == "walk" then
+                            local home = env.home.Position
+                            local to = Vector3.new(home.X - ctl.pos.X, 0, home.Z - ctl.pos.Z)
                             local dist = to.Magnitude
                             if dist < 0.15 then
                                 ctl.pos = Vector3.new(home.X, env.standY, home.Z)
@@ -764,109 +840,4 @@
         applyTextColorToAll(Theme.Text)
         if self._RefreshCompactNavigation then self._RefreshCompactNavigation() end
         for _, t in pairs(self.Tabs or {}) do
-            if t.Page and t.Page.Visible and t.Button then
-                t.Button.BackgroundColor3 = Theme.TabActive
-                t.Button.TextColor3 = Color3.fromRGB(255, 255, 255)
-            end
-        end
-
-        applyThemeExtras()
-        if self._ApplyFullBackground then self._ApplyFullBackground() end
-        local themedTabIcons = ThemeTabIcons[themeName]
-        local tabIconSize = math.clamp(tonumber((Theme.IconSizes or {}).Tab) or 24, 12, 32)
-        for _, t in pairs(self.Tabs or {}) do
-            local newIcon = nil
-            if themedTabIcons then
-                newIcon = themedTabIcons[t.NameEnglish] or themedTabIcons[t.NameSpanish]
-            end
-            t.IconAsset = newIcon or t.DefaultIconAsset
-            if t.IconLabel then
-                t.IconLabel.Image = t.IconAsset or ""
-                t.IconLabel.ImageColor3 = Theme.TabIcon or Color3.fromRGB(255, 255, 255)
-                YinIcons.applyTab(t.IconLabel, t.NameEnglish, t.NameSpanish)
-                t.IconLabel.Size = UDim2.new(0, tabIconSize, 0, tabIconSize)
-                t.IconLabel.Position = UDim2.new(0, 7, 0.5, -(tabIconSize / 2))
-                if t.NameLabel then
-                    t.NameLabel.Position = UDim2.new(0, 14 + tabIconSize, 0, 0)
-                    t.NameLabel.Size = UDim2.new(1, -(24 + tabIconSize), 1, 0)
-                end
-            end
-            if t.CompactButton then
-                local compactIcon = t.CompactButton:FindFirstChild("Icon")
-                if compactIcon then
-                    compactIcon.Image = t.IconAsset or ""
-                    compactIcon.ImageColor3 = Theme.TabIcon or Theme.Text
-                    YinIcons.applyTab(compactIcon, t.NameEnglish, t.NameSpanish)
-                end
-            end
-        end
-
-        self._slideshowToken = (self._slideshowToken or 0) + 1
-        self._videoToken = (self._videoToken or 0) + 1
-        local mediaToken = self._videoToken
-        self._videoFailureCache = self._videoFailureCache or {}
-
-        if self._videoConnection then
-            pcall(function() self._videoConnection:Disconnect() end)
-            self._videoConnection = nil
-        end
-
-        if BackgroundVideo then
-            pcall(function()
-                BackgroundVideo:Pause()
-                BackgroundVideo.Playing = false
-                BackgroundVideo.Visible = false
-                BackgroundVideo.Video = ""
-            end)
-        end
-        if self._RefreshTabIconLayout then
-            self._RefreshTabIconLayout()
-        end
-
-        if BackgroundArt then
-            BackgroundArt.Visible = true
-        end
-
-        if BackgroundArt then
-            pcall(function()
-                local themeData = ThemeStore and ThemeStore.Themes and ThemeStore.Themes[themeName]
-                local videoData = ThemeBackgroundVideos[themeName]
-                if themeData and themeData.Video and themeData.Video ~= "" then
-                    local rawVideoId = tostring(themeData.Video):match("^%s*(.-)%s*$")
-                    local numericVideoId = rawVideoId and rawVideoId:match("(%d+)")
-                    local normalizedVideoId = numericVideoId and ("rbxassetid://" .. numericVideoId) or rawVideoId
-                    videoData = {
-                        Id = normalizedVideoId,
-                        Ids = {normalizedVideoId},
-                        Looped = themeData.VideoLooped ~= false,
-                        Volume = math.clamp(tonumber(themeData.VideoVolume) or 0, 0, 1),
-                    }
-                end
-
-                local function applyImages()
-                    if not BackgroundArt or not BackgroundArt.Parent then return end
-                    BackgroundArt.Visible = true
-                    if self._themeSprite then return end
-                    if not (themeData and themeData.Images and #themeData.Images > 1) then
-                        BackgroundArt.Image = (themeData and themeData.Background) or ThemeBackgroundImages[themeName] or ""
-                        return
-                    end
-
-                    local token = self._slideshowToken
-                    local images = themeData.Images
-                    local interval = tonumber(themeData.ImageInterval) or 5
-                    BackgroundArt.Image = images[1]
-                    task.spawn(function()
-                        local i = 1
-                        while self._slideshowToken == token and self._videoToken == mediaToken do
-                            task.wait(interval)
-                            if self._slideshowToken ~= token or self._videoToken ~= mediaToken then break end
-                            i = (i % #images) + 1
-                            if BackgroundArt and BackgroundArt.Parent and BackgroundArt.Visible then
-                                BackgroundArt.Image = images[i]
-                            end
-                        end
-                    end)
-                end
-
-                i
+            if t.Page and t.Page.Visible and t.Butto
