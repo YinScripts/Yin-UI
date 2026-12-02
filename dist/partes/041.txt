@@ -1,4 +1,102 @@
-cal customAsset = audioPath
+  SpotifyState.SoundProgressConnection = nil
+        end
+
+        if SpotifyState.SoundEndedConnection then
+            pcall(function()
+                SpotifyState.SoundEndedConnection:Disconnect()
+            end)
+            SpotifyState.SoundEndedConnection = nil
+        end
+
+        if SpotifyState.CurrentSound then
+            pcall(function()
+                SpotifyState.CurrentSound:Stop()
+            end)
+            safeDestroy(SpotifyState.CurrentSound)
+            SpotifyState.CurrentSound = nil
+        end
+    end
+
+    local function syncPlaybackUI()
+        if SpotifyState.CurrentSound then
+            PlayPauseBtn.Image = SpotifyState.IsPlaying and asset(74873705394436) or asset(135609604299893)
+        else
+            PlayPauseBtn.Image = asset(135609604299893)
+        end
+
+        RepeatBtn.ImageColor3 = SpotifyState.IsRepeat and spotifyGreen or spotifyText
+        LikeBtn.ImageColor3 = isLiked(SpotifyState.SelectedIndex) and spotifyGreen or spotifyText
+
+        if isLiked(SpotifyState.SelectedIndex) then
+            LikeBtn.Image = asset(116559368303288)
+        else
+            LikeBtn.Image = asset(116559368303288)
+        end
+        refreshSpotifyFloatingPlayer()
+        if SpotifyState.RefreshMiniPlayer then SpotifyState.RefreshMiniPlayer() end
+        if SpotifyState.RefreshBoombox then SpotifyState.RefreshBoombox() end
+        if SpotifyState.OnPlaybackChanged then
+            pcall(SpotifyState.OnPlaybackChanged)
+        end
+    end
+
+    local function updateProgress(track, sound)
+        local total = track and durationToSeconds(track.Duration) or 0
+        if sound and sound.TimeLength and sound.TimeLength > 0 then
+            total = math.max(total, math.floor(sound.TimeLength))
+        end
+        total = math.max(total, 1)
+
+        local current = 0
+        if sound and sound.TimePosition then
+            current = math.floor(sound.TimePosition)
+        end
+
+        ProgressTimeLeft.Text = secondsToClock(current)
+        ProgressTimeRight.Text = (track and track.IsUserSong and sound and sound.TimeLength > 0)
+            and secondsToClock(sound.TimeLength)
+            or (track and track.Duration or secondsToClock(total))
+        ProgressFill.Size = UDim2.new(clamp(current / total, 0, 1), 0, 1, 0)
+        refreshSpotifyFloatingPlayer()
+        if SpotifyState.RefreshMiniPlayer then SpotifyState.RefreshMiniPlayer(current / total) end
+        if SpotifyState.RefreshBoombox then SpotifyState.RefreshBoombox() end
+    end
+
+    local function ensureTrackCached(track)
+        local cacheName = track.CacheName
+        local audioExists = false
+        local audioPath = cacheName
+
+        if isfile then
+            local okFile, resultFile = pcall(function()
+                return isfile(audioPath)
+            end)
+            audioExists = okFile and resultFile == true
+        end
+
+        if not audioExists then
+            if not writefile then
+                return false, "writefile_unavailable"
+            end
+
+            local okDownload, data = pcall(function()
+                return game:HttpGet(track.AudioURL, true)
+            end)
+
+            if not okDownload or type(data) ~= "string" or #data < 10 then
+                return false, "download_failed"
+            end
+
+            local okWrite = pcall(function()
+                writefile(audioPath, data)
+            end)
+
+            if not okWrite then
+                return false, "cache_write_failed"
+            end
+        end
+
+        local customAsset = audioPath
         if getcustomasset then
             local okAsset, resultAsset = pcall(function()
                 return getcustomasset(audioPath)
@@ -975,68 +1073,4 @@ cal customAsset = audioPath
         end
         N.openCatalog.MouseButton1Down:Connect(function()
             TweenService:Create(N.catScale, TweenInfo.new(0.08, Enum.EasingStyle.Quad), { Scale = 0.93 }):Play()
-        end)
-        N.soltarCatalogo = function()
-            TweenService:Create(N.catScale, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
-        end
-        N.openCatalog.MouseButton1Up:Connect(N.soltarCatalogo)
-        N.openCatalog.MouseLeave:Connect(N.soltarCatalogo)
-        N.openCatalog.Activated:Connect(function() SpotifyPages:JumpTo(CatalogPage) end)
-
-        -- Título de la canción: mientras suena, una ola oscurece las letras UNA POR UNA (pasan a negro, sin
-        -- bordes) y vuelven. Se dibuja en una copia con RichText encima del título real,
-        -- así PlayerSongTitle.Text sigue siendo texto plano para el resto del reproductor.
-        N.titleFx = mk("TextLabel", {
-            Parent = PlayerSongTitle, Name = "YYTitleWave", Size = UDim2.fromScale(1, 1),
-            BackgroundTransparency = 1, Text = "", RichText = true, Font = PlayerSongTitle.Font,
-            TextSize = PlayerSongTitle.TextSize, TextColor3 = spotifyText,
-            TextXAlignment = PlayerSongTitle.TextXAlignment, TextTruncate = PlayerSongTitle.TextTruncate,
-            Visible = false, ZIndex = PlayerSongTitle.ZIndex + 1,
-        })
-        N.escapar = function(c)
-            if c == "<" then return "&lt;" elseif c == ">" then return "&gt;" elseif c == "&" then return "&amp;"
-            elseif c == "\"" then return "&quot;" elseif c == "'" then return "&apos;" end
-            return c
-        end
-        N.hex = function(c)
-            return string.format("#%02X%02X%02X", math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5))
-        end
-        N.NEGRO = Color3.fromRGB(12, 12, 14)
-        N.fxAcc, N.fxTime, N.fxOn = 0, 0, false
-        N.fxConn = RunService.Heartbeat:Connect(function(dt)
-            N.fxAcc = N.fxAcc + dt
-            N.fxTime = N.fxTime + dt
-            if N.fxAcc < 1 / 30 then return end
-            N.fxAcc = 0
-            if not N.openCatalog.Parent then
-                N.fxConn:Disconnect()
-                return
-            end
-            local t = N.fxTime
-            local playing = SpotifyState.IsPlaying == true and SpotifyState.CurrentTrack ~= nil
-            -- botón: las barras bailan solo si suena
-            for i, bar in ipairs(N.catBars) do
-                local h = playing and (3 + (math.sin(t * (7 + i * 2.3) + i * 1.7) * 0.5 + 0.5) * 8) or 3
-                bar.Size = UDim2.fromOffset(2, math.floor(h + 0.5))
-            end
-            -- título: ola de letras negras
-            if playing and PlayerSongTitle.Visible then
-                if not N.fxOn then
-                    N.fxOn = true
-                    N.titleFx.Visible = true
-                    PlayerSongTitle.TextTransparency = 1
-                end
-                local texto = PlayerSongTitle.Text
-                if not utf8.len(texto) then texto = texto:gsub("[\128-\255]", "?") end -- texto raro: no romper la ola
-                local partes, i = {}, 0
-                for _, cp in utf8.codes(texto) do
-                    i = i + 1
-                    local ch = utf8.char(cp)
-                    if ch == " " then
-                        partes[#partes + 1] = " "
-                    else
-                        -- la ola avanza ~4 letras por segundo; cada letra se oscurece y vuelve suave (sin bordes)
-                        local fase = (t * 4 - i) % 24
-                        local k = 0
-                        if fase < 6 then k = math.sin(fase / 6 * math.pi) end
-   
+ 

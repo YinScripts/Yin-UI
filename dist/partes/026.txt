@@ -1,4 +1,73 @@
-tObjs.mark))
+", "Latency")
+            local _, idVal = createStatTile(Grid, "ID del servidor", "Server ID")
+            local joinTile, joinVal = createStatTile(Grid, "Script de unión", "Join script")
+            local _, timeVal = createStatTile(Grid, "Tiempo en el servidor", "Server time")
+
+            idVal.Text = (game.JobId ~= "" and game.JobId) or "N/A (Studio)"
+            joinVal.Text = GetText("Tocar para copiar", "Tap to copy")
+
+            local JoinClick = mk("TextButton", {
+                Parent = joinTile,
+                Size = UDim2.new(1, 0, 1, 0),
+                BackgroundTransparency = 1,
+                Text = "",
+                ZIndex = 11
+            })
+            JoinClick.MouseButton1Click:Connect(function()
+                local snippet = string.format(
+                    'game:GetService("TeleportService"):TeleportToPlaceInstance(%d, "%s", game:GetService("Players").LocalPlayer)',
+                    game.PlaceId, game.JobId
+                )
+                local ok = pcall(function() setclipboard(snippet) end)
+                joinVal.Text = ok and GetText("¡Copiado!", "Copied!") or GetText("No disponible", "Not available")
+                task.delay(2, function()
+                    if joinVal and joinVal.Parent then
+                        joinVal.Text = GetText("Tocar para copiar", "Tap to copy")
+                    end
+                end)
+            end)
+
+            local startClock = os.clock()
+            local StatsService = game:GetService("Stats")
+
+            task.spawn(function()
+                while Card.Parent do
+                    playersVal.Text = tostring(#Players:GetPlayers())
+                    maxVal.Text = tostring(Players.MaxPlayers)
+
+                    local ok, ping = pcall(function()
+                        return StatsService.Network.ServerStatsItem["Data Ping"]:GetValue()
+                    end)
+                    pingVal.Text = (ok and ping) and (math.floor(ping) .. " ms") or "N/A"
+
+                    timeVal.Text = formatDuration(os.clock() - startClock)
+                    task.wait(1)
+                end
+            end)
+
+            resetScrollTop(TabPage)
+            return Card
+        end
+
+        return Tab
+    end
+
+    local textEffectConnection = nil
+    Window.CurrentTextEffect = "Off"
+
+    -- v15: la lista de textos se guarda y solo se rehace cuando aparece/desaparece un texto (antes se recorría todo
+    -- Main en cada frame con los efectos de texto). El chat global queda afuera: tiene sus propios colores.
+    local TextObjs = { dirty = true, list = nil }
+    function TextObjs.isText(o)
+        return o:IsA("TextLabel") or o:IsA("TextButton") or o:IsA("TextBox")
+    end
+    function TextObjs.mark(o)
+        if TextObjs.dirty or not TextObjs.isText(o) then return end
+        local iso = Window and Window._ThemeIsolatedRoot
+        if iso and o:IsDescendantOf(iso) then return end
+        TextObjs.dirty = true
+    end
+    track(Main.DescendantAdded:Connect(TextObjs.mark))
     track(Main.DescendantRemoving:Connect(TextObjs.mark))
     Window._InvalidateTextObjects = function() TextObjs.dirty = true end
     -- v16: lista de Main sin el chat global. GetDescendants devuelve cada rama seguida, así que al encontrar el chat
@@ -969,57 +1038,4 @@ tObjs.mark))
             local stepChips = {}
             for i, st in ipairs({{"Copiá el código", "Copy the code"}, {"Pegalo acá", "Paste it here"}, {"Aplicá", "Apply"}}) do
                 local chip = mk("Frame", {
-                    Parent = Steps, Size = UDim2.new(0, 0, 1, 0), AutomaticSize = Enum.AutomaticSize.X,
-                    BackgroundColor3 = Theme.Secondary, BackgroundTransparency = 0.35, BorderSizePixel = 0, LayoutOrder = i, ZIndex = 503,
-                })
-                chip:SetAttribute("ThemeRole", "Secondary")
-                corner(chip, 999)
-                mk("UIPadding", {Parent = chip, PaddingLeft = UDim.new(0, 3), PaddingRight = UDim.new(0, 10)})
-                mk("UIListLayout", {Parent = chip, FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), VerticalAlignment = Enum.VerticalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder})
-                local num = mk("TextLabel", {
-                    Parent = chip, Size = UDim2.fromOffset(18, 18), BackgroundColor3 = Theme.Accent, BackgroundTransparency = 0.7,
-                    Text = tostring(i), TextColor3 = Theme.Text, Font = Enum.Font.GothamBlack, TextSize = 10, LayoutOrder = 0, ZIndex = 504,
-                })
-                num:SetAttribute("ThemeRole", "Accent")
-                num:SetAttribute("ThemeTextRole", "Text")
-                num:SetAttribute("IgnoreTextEffect", true)
-                corner(num, 999)
-                local lbl = mk("TextLabel", {
-                    Parent = chip, Size = UDim2.new(0, 0, 1, 0), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1,
-                    Text = GetText(st[1], st[2]), TextColor3 = Theme.TextDim, Font = Enum.Font.GothamBold, TextSize = 10, LayoutOrder = 1, ZIndex = 504,
-                })
-                lbl:SetAttribute("ThemeTextRole", "TextDim")
-                setBilingual(lbl, st[1], st[2])
-                stepChips[i] = {chip = chip, num = num}
-            end
-            local function markStep(n)
-                for i, c in ipairs(stepChips) do
-                    local done = i <= n
-                    c.num.BackgroundTransparency = done and 0 or 0.7
-                    c.num.TextColor3 = done and Theme.AccentText or Theme.Text
-                    c.num:SetAttribute("ThemeTextRole", done and "AccentText" or "Text")
-                end
-            end
-            markStep(1)
-
-            local Field = mk("Frame", {
-                Parent = Panel,
-                Size = UDim2.new(1, -32, 1, -214),
-                Position = UDim2.new(0, 16, 0, 118),
-                BackgroundColor3 = Theme.Secondary,
-                BackgroundTransparency = 0.3,
-                BorderSizePixel = 0,
-                ZIndex = 502,
-            })
-            Field:SetAttribute("ThemeRole", "Secondary")
-            corner(Field, 12)
-            local fieldStroke = stroke(Field, Theme.Stroke, 1.2, 0.5)
-
-            local Input = mk("TextBox", {
-                Parent = Field,
-                Size = UDim2.new(1, -44, 1, -12),
-                Position = UDim2.new(0, 12, 0, 8),
-                BackgroundTransparency = 1,
-                BorderSizePixel = 0,
-                Text = "",
-                PlaceholderText = GetText("Código copiado del Export Stats...", "Code copied fr
+                    Parent = Steps, Size = UDim2.new(0, 0, 1, 0), AutomaticSize = Enum.Automati

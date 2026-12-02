@@ -1,4 +1,40 @@
-           Transparency = NumberSequence.new({
+ on and Snow.Layer then
+            if Snow.Conn then Snow.Conn:Disconnect() end
+            pcall(function() Snow.Layer:Destroy() end)
+            Snow.Layer, Snow.Conn, Snow.Flakes = nil, nil, {}
+        end
+    end
+    -- ANIMACIÓN AL CAMBIAR DE PESTAÑA (pedido de Nick): una pastilla del color de la pestaña activa se desliza
+    -- desde la pestaña anterior hasta la nueva, y el contenido entra subiendo un poco con un fundido corto.
+    -- Se puede apagar en Ajustes (archivo Yin_Yang_TabAnim.txt) y no corre con el modo rendimiento (NoDecorAnim).
+    local TabAnim = { Enabled = true, Ghost = nil, Veil = nil }
+    pcall(function()
+        if isfile and isfile("Yin_Yang_TabAnim.txt") and readfile("Yin_Yang_TabAnim.txt") == "off" then TabAnim.Enabled = false end
+    end)
+    function Window.GetTabAnimEnabled() return TabAnim.Enabled end
+    function Window.SetTabAnimEnabled(on)
+        TabAnim.Enabled = on == true
+        pcall(function() if writefile then writefile("Yin_Yang_TabAnim.txt", TabAnim.Enabled and "on" or "off") end end)
+    end
+    -- INDICADOR DE PESTAÑA ACTIVA (pedido de Nick: "mejorá el color que marca en qué pestaña estamos").
+    -- Sobre el fondo de la pestaña activa: degradé que se apaga hacia la derecha, barrita vertical del color de
+    -- acento a la izquierda con brillo, y borde fino de acento. Todo con colores del tema (se repinta al cambiar).
+    function Window._DecorateActiveTab(activeTab)
+        for _, t in pairs(Window.Tabs or {}) do
+            local b = t.Button
+            if b then
+                for _, n in ipairs({ "YYActiveGrad", "YYActiveBar", "YYActiveStroke" }) do
+                    local o = b:FindFirstChild(n)
+                    if o then o:Destroy() end
+                end
+            end
+        end
+        local b = activeTab and activeTab.Button
+        if not b then return end
+        mk("UIGradient", {
+            Name = "YYActiveGrad",
+            Rotation = 0,
+            Transparency = NumberSequence.new({
                 NumberSequenceKeypoint.new(0, 0),
                 NumberSequenceKeypoint.new(0.7, 0.25),
                 NumberSequenceKeypoint.new(1, 0.6),
@@ -155,6 +191,7 @@
         for _, img in ipairs(Window._NavidadIcons) do
             if img.Parent then Window._ApplyNavidadIcon(img) end
         end
+        for _, item in ipairs(Window._SegNavIcons) do pcall(Window._RefreshSegIcon, item) end
         pcall(Window._SetSnow, full)
     end
     Window._ApplyFullBackground()
@@ -1036,38 +1073,4 @@
             end)
         end
         TabPage:GetPropertyChangedSignal("AbsoluteCanvasSize"):Connect(clampTabScroll)
-        TabPage:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(clampTabScroll)
-
-        local Tab = {Button = TabButton, Page = TabPage, NameSpanish = nameSpanish, NameEnglish = nameEnglish, IconAsset = iconAsset, IconLabel = TabIconLabel, DefaultIconAsset = defaultIconAsset, NameLabel = TabNameLabel, SpotifyMark = SpotifyMark}
-
-        Tab._ContentParent = TabPage
-
-        -- Rueda de opciones ("curve ui"): manteniendo 1 s un toggle flotante se abren, en círculo y girando
-        -- despacio, los toggles de la misma sección de la pestaña. Tocar una opción la prende/apaga.
-        if not Window._OpenRadial then
-            function Window._OpenRadial(anchor, holder)
-                if Window._RadialOpen then return end
-                local tab, top
-                for _, t in pairs(Window.Tabs or {}) do
-                    local page = t.Page
-                    local parked = t._Segments and t._Segments.Parked
-                    local cur = holder
-                    while cur and cur.Parent and cur.Parent ~= page and cur.Parent ~= parked do cur = cur.Parent end
-                    if cur and cur.Parent and (cur.Parent == page or cur.Parent == parked) then tab, top = t, cur break end
-                end
-                if not tab then return end
-                local seg = tab._Segments
-                local function segOf(child)
-                    if not seg then return true end
-                    local ok, id = pcall(seg.Assign, child)
-                    return ok and id or nil
-                end
-                local mySeg = segOf(top)
-                local options = {}
-                local fns = Window._ToggleFns or {}
-                for h, fn in pairs(fns) do
-                    if h ~= holder and h.Parent then
-                        local c = h
-                        local page, parked = tab.Page, seg and seg.Parked
-                        while c and c.Parent and c.Parent ~= page and c.Parent ~= parked do c = c.Parent end
-                        if c and c.Parent and (c.Parent == page or c.Parent == parked) and segOf(c) == mySeg t
+        TabPage:GetPropertyChangedSignal("AbsoluteWi

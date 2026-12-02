@@ -1,4 +1,83 @@
-"Clock time", min = 0, max = 24, default = 12, step = 0.05, target = "Lighting", property = "ClockTime"},
+num.TextXAlignment.Right,
+            ZIndex = 314,
+        })
+        maxLabel:SetAttribute("ThemeTextRole", "TextDim")
+
+        local dragging = false
+
+        local function setValue(newValue, invoke)
+            local range = spec.max - spec.min
+            if spec.step and spec.step > 0 then
+                newValue = math.floor((newValue / spec.step) + 0.5) * spec.step
+            end
+            value = math.clamp(newValue, spec.min, spec.max)
+            local percent = range == 0 and 0 or math.clamp((value - spec.min) / range, 0, 1)
+            fill.Size = UDim2.new(percent, 0, 1, 0)
+            thumb.Position = UDim2.new(percent, 0, 0.5, 0)
+            valueLabel.Text = shaderFormatValue(value)
+            if invoke then
+                ShaderCustomOverrides[spec.id] = value
+                if type(spec.onChange) == "function" then
+                    pcall(spec.onChange, value)
+                else
+                    shaderApplySingle(spec.target, spec.property, value)
+                end
+                shaderQueuePersistence()
+            end
+        end
+
+        local function setFromInput(input)
+            local width = math.max(1, bar.AbsoluteSize.X)
+            local percent = math.clamp((input.Position.X - bar.AbsolutePosition.X) / width, 0, 1)
+            setValue(spec.min + (spec.max - spec.min) * percent, true)
+        end
+
+        local function beginDrag(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                if ShaderCustomActiveSlider and ShaderCustomActiveSlider ~= spec.id then return end
+                ShaderCustomActiveSlider = spec.id
+                dragging = true
+                thumb.Size = UDim2.fromOffset(22, 22)
+                setFromInput(input)
+            end
+        end
+
+        shaderAddConnection(bar.InputBegan:Connect(beginDrag))
+        shaderAddConnection(thumb.InputBegan:Connect(beginDrag))
+        shaderAddConnection(UserInputService.InputChanged:Connect(function(input)
+            if dragging and ShaderCustomActiveSlider == spec.id and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+                setFromInput(input)
+            end
+        end))
+        shaderAddConnection(UserInputService.InputEnded:Connect(function(input)
+            if ShaderCustomActiveSlider == spec.id and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
+                dragging = false
+                ShaderCustomActiveSlider = nil
+                thumb.Size = UDim2.fromOffset(18, 18)
+            end
+        end))
+        resetButton.MouseButton1Click:Connect(function()
+            playSound(Sounds.Click, 0.4)
+            setValue(spec.default, true)
+        end)
+
+        setValue(value, false)
+
+        ShaderCustomControls[spec.id] = {
+            refresh = function()
+                local refreshed = shaderReadCustomValue(spec, value, "number")
+                setValue(refreshed, false)
+            end,
+            set = function(newValue)
+                setValue(newValue, false)
+            end,
+        }
+    end
+
+    local function shaderCustomSpecs()
+        return {
+            {section = {"Lighting", "Lighting", "Control global de luz, tiempo, sombras y exposición.", "Global light, time, shadows and exposure control."}},
+            {id = "ClockTime", es = "Hora del día", en = "Clock time", min = 0, max = 24, default = 12, step = 0.05, target = "Lighting", property = "ClockTime"},
             {id = "Brightness", es = "Brillo global", en = "Global brightness", min = 0, max = 10, default = 2, step = 0.05, target = "Lighting", property = "Brightness"},
             {id = "GeographicLatitude", es = "Latitud geográfica", en = "Geographic latitude", min = 0, max = 180, default = 35, step = 1, target = "Lighting", property = "GeographicLatitude"},
             {id = "ExposureCompensation", es = "Compensación de exposición", en = "Exposure compensation", min = -5, max = 5, default = 0, step = 0.05, target = "Lighting", property = "ExposureCompensation"},
@@ -671,65 +750,4 @@
         key = "Original",
         labelES = "Restaurar original",
         labelEN = "Restore original",
-        descES = "Volver a la iluminación guardada del juego",
-        descEN = "Return to the game's saved lighting",
-        callback = function()
-            ShaderDemoEnabled = false
-            local report = shaderRestoreAll()
-            shaderWarn(report, "Restauración")
-            shaderSetModeLabel("Original")
-            ShaderCustomRefresh()
-        end,
-    })
-    shaderSetModeLabel("Morning")
-
-    AutoTabShaders:CreateDivider()
-    AutoTabShaders:CreateLabel("Overdrive local", "Local overdrive", 13)
-    AutoTabShaders:CreateLabel(
-        "Lluvia realista, superficies húmedas y presupuesto adaptable. Todo se restaura al desactivar el modo.",
-        "Realistic rain, wet surfaces and adaptable budget. Everything restores when the mode is disabled.",
-        10
-    )
-    do
-        -- Grupos compactos de 2 columnas (antes: 11 filas grandes seguidas)
-        local function overdriveGroup(icon, titleES, titleEN, items)
-            local group = mk("Frame", {
-                Parent = AutoTabShaders.Page,
-                Size = UDim2.new(1, -8, 0, 0),
-                AutomaticSize = Enum.AutomaticSize.Y,
-                BackgroundColor3 = Theme.Secondary,
-                BackgroundTransparency = 0.35,
-                BorderSizePixel = 0,
-                ZIndex = 9,
-            })
-            group:SetAttribute("ThemeRole", "Secondary")
-            corner(group, 14)
-            stroke(group, Theme.Stroke, 1, 0.6)
-            mk("UIPadding", {Parent = group, PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10), PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10)})
-            mk("UIListLayout", {Parent = group, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder})
-
-            local head = mk("Frame", {Parent = group, Size = UDim2.new(1, 0, 0, 28), BackgroundTransparency = 1, LayoutOrder = 0, ZIndex = 10})
-            local headIcon = mk("Frame", {
-                Parent = head, Size = UDim2.fromOffset(28, 28), BackgroundColor3 = Theme.Accent, BackgroundTransparency = 0.82,
-                BorderSizePixel = 0, ZIndex = 11,
-            })
-            headIcon:SetAttribute("ThemeRole", "Accent")
-            corner(headIcon, 9)
-            RowKit.Icon(headIcon, icon, 15, 12, "Accent")
-            local headTitle = mk("TextLabel", {
-                Parent = head, Size = UDim2.new(1, -110, 1, 0), Position = UDim2.new(0, 38, 0, 0), BackgroundTransparency = 1,
-                Text = GetText(titleES, titleEN), TextColor3 = Theme.Accent, Font = Enum.Font.GothamBlack, TextSize = 13,
-                TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 11,
-            })
-            headTitle:SetAttribute("ThemeTextRole", "Accent")
-            headTitle:SetAttribute("TextSpanish", titleES)
-            headTitle:SetAttribute("TextEnglish", titleEN)
-            local counter = mk("TextLabel", {
-                Parent = head, Size = UDim2.new(0, 0, 0, 22), AutomaticSize = Enum.AutomaticSize.X, AnchorPoint = Vector2.new(1, 0.5),
-                Position = UDim2.new(1, 0, 0.5, 0), BackgroundColor3 = Theme.Background, BackgroundTransparency = 0.3,
-                Text = "", TextColor3 = Theme.TextDim, Font = Enum.Font.GothamBold, TextSize = 10, ZIndex = 11,
-            })
-            counter:SetAttribute("ThemeRole", "Background")
-            counter:SetAttribute("ThemeTextRole", "TextDim")
-            counter:SetAttribute("IgnoreTextEffect", true)
-            corner(count
+  
