@@ -1,175 +1,4 @@
- = values or false
-            end
-            self.SkySnapshot = snapshot
-        end
-        ShaderManager:Apply(patch, {tween = true, duration = 2.2, easingStyle = Enum.EasingStyle.Sine, easingDirection = Enum.EasingDirection.InOut})
-        ShaderManualLighting.Brightness = patch.Lighting.Brightness
-        ShaderManualLighting.ExposureCompensation = patch.Lighting.ExposureCompensation
-        pcall(PerfOpt.AfterShaders)
-    end
-
-    function ShaderRain:_restoreSky(apply)
-        local snapshot = self.SkySnapshot
-        self.SkySnapshot = nil
-        if not apply or not snapshot then return end
-        local values = {}
-        for target, saved in pairs(snapshot) do
-            if saved then
-                values[target] = saved
-            elseif ShaderManager.Created[target] then
-                local instance = ShaderManager.Instances[target]
-                if instance and instance.Parent then pcall(function() instance:Destroy() end) end
-                ShaderManager.Instances[target], ShaderManager.Created[target] = nil, nil
-            end
-        end
-        ShaderManager:Apply(values, {tween = true, duration = 1.8, easingStyle = Enum.EasingStyle.Sine, easingDirection = Enum.EasingDirection.InOut})
-        if snapshot.Lighting then
-            if type(snapshot.Lighting.Brightness) == "number" then ShaderManualLighting.Brightness = snapshot.Lighting.Brightness end
-            if type(snapshot.Lighting.ExposureCompensation) == "number" then ShaderManualLighting.ExposureCompensation = snapshot.Lighting.ExposureCompensation end
-        end
-        pcall(PerfOpt.AfterShaders)
-    end
-
-    -- ---------- Relámpagos ----------
-    -- Rayo visible a lo lejos: canal principal quebrado + ramas, en neón (brilla con el bloom)
-    function ShaderRain:_spawnBolt()
-        local camera = workspace.CurrentCamera
-        if not camera then return nil, 300 end
-        local look = camera.CFrame.LookVector
-        local flat = Vector3.new(look.X, 0, look.Z)
-        if flat.Magnitude < 0.1 then flat = Vector3.new(0, 0, -1) end
-        flat = flat.Unit
-        local direction = CFrame.Angles(0, self.Random:NextNumber(-0.85, 0.85), 0):VectorToWorldSpace(flat)
-        local distance = self.Random:NextNumber(170, 430)
-        local origin = camera.CFrame.Position
-        local base = Vector3.new(origin.X, origin.Y - 24, origin.Z) + direction * distance
-        local top = base + Vector3.new(self.Random:NextNumber(-50, 50), self.Random:NextNumber(260, 360), self.Random:NextNumber(-50, 50))
-        local folder = Instance.new("Folder")
-        folder.Name = "YinYangShader_Lightning"
-        local function segment(a, b, width)
-            local length = (b - a).Magnitude
-            if length < 0.05 then return end
-            local part = Instance.new("Part")
-            part.Name = "Bolt"
-            part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = true, false, false, false, false
-            part.Material = Enum.Material.Neon
-            part.Color = Color3.fromRGB(214, 224, 255)
-            part.Size = Vector3.new(width, width, length)
-            part.CFrame = CFrame.lookAt((a + b) * 0.5, b)
-            part.Parent = folder
-        end
-        local points, steps = {top}, 16
-        for step = 1, steps do
-            local t = step / steps
-            local point = top:Lerp(base, t)
-            if step < steps then
-                local jitter = 20 * (1 - t * 0.4)
-                point = point + Vector3.new(self.Random:NextNumber(-jitter, jitter), self.Random:NextNumber(-4, 4), self.Random:NextNumber(-jitter, jitter))
-            end
-            table.insert(points, point)
-        end
-        for index = 1, #points - 1 do
-            segment(points[index], points[index + 1], 2.4 - 1.2 * (index / #points))
-        end
-        for _ = 1, self.Random:NextInteger(2, 4) do
-            local point = points[self.Random:NextInteger(3, steps - 3)]
-            local branch = Vector3.new(self.Random:NextNumber(-1, 1), -self.Random:NextNumber(0.5, 1), self.Random:NextNumber(-1, 1)).Unit
-            for _ = 1, self.Random:NextInteger(3, 6) do
-                local nextPoint = point + branch * self.Random:NextNumber(12, 24) + Vector3.new(self.Random:NextNumber(-6, 6), 0, self.Random:NextNumber(-6, 6))
-                segment(point, nextPoint, 0.7)
-                point = nextPoint
-            end
-        end
-        folder.Parent = workspace
-        return folder, distance
-    end
-
-    -- Trueno: llega con retraso según la distancia (como en la vida real: primero la luz, después el sonido).
-    -- Usa los truenos reales de ThunderSounds; ThunderSoundId (si se define) tiene prioridad.
-    function ShaderRain:_thunder(distance, strength, withBolt)
-        if not self.SoundEnabled then return end
-        local delayTime = math.clamp((distance or 300) / 210, 0.5, 2.8)
-        local pick
-        if self.ThunderSoundId then
-            pick = {id = self.ThunderSoundId, length = 9}
-        elseif self.ThunderSounds and #self.ThunderSounds > 0 then
-            pick = self.ThunderSounds[withBolt and #self.ThunderSounds or 1]
-        end
-        task.delay(delayTime, function()
-            if not self.Enabled then return end
-            local sound = Instance.new("Sound")
-            sound.Name = "YinYangShader_Thunder"
-            local speed
-            if pick then
-                sound.SoundId = pick.id
-                speed = self.Random:NextNumber(0.92, 1.04)
-            else
-                sound.SoundId = "rbxassetid://107459242972988"
-                speed = self.Random:NextNumber(0.26, 0.34)
-            end
-            sound.PlaybackSpeed = speed
-            -- más fuerte cuanto más cerca y más intenso el rayo
-            local near = 1 - math.clamp(((distance or 300) - 170) / 260, 0, 1)
-            local peak = math.clamp(self.SoundVolume * (1.8 + near * 1.2) * (strength or 1), 0.15, 1)
-            sound.Volume = pick and peak or 0
-            sound.Parent = SoundService
-            pcall(function() sound:Play() end)
-            if pick then
-                -- el audio real ya trae su propio retumbo: se deja sonar entero y se borra al terminar
-                task.delay(pick.length / speed + 0.5, function() pcall(function() sound:Destroy() end) end)
-            else
-                TweenService:Create(sound, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Volume = peak}):Play()
-                task.delay(0.6, function()
-                    TweenService:Create(sound, TweenInfo.new(2.6, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {Volume = 0}):Play()
-                end)
-                task.delay(3.4, function() pcall(function() sound:Destroy() end) end)
-            end
-        end)
-    end
-
-    function ShaderRain:_endFlash(restore)
-        self.FlashToken = (self.FlashToken or 0) + 1
-        local base = self.FlashBase
-        self.FlashBase = nil
-        if base and restore then
-            pcall(function()
-                for property, value in pairs(base) do ShaderLightingService[property] = value end
-            end)
-        end
-        if self.BoltFolder then pcall(function() self.BoltFolder:Destroy() end) end
-        self.BoltFolder = nil
-    end
-
-    -- Destello real: 2-4 pulsos rápidos con oscuridad entre medio, ilumina hasta las sombras, y se apaga suave
-    function ShaderRain:Flash(strength, withBolt)
-        if not self.Enabled then return end
-        strength = math.clamp(tonumber(strength) or 1, 0.2, 1.4)
-        self.FlashToken = (self.FlashToken or 0) + 1
-        local token = self.FlashToken
-        local lighting = ShaderLightingService
-        local base = self.FlashBase
-        if not base then
-            base = {
-                Brightness = ShaderManualLighting.Brightness or lighting.Brightness,
-                ExposureCompensation = ShaderManualLighting.ExposureCompensation or lighting.ExposureCompensation,
-                OutdoorAmbient = lighting.OutdoorAmbient,
-                Ambient = lighting.Ambient,
-            }
-            self.FlashBase = base
-        end
-        local bolt, distance = nil, 300
-        if withBolt then
-            local ok, folder, boltDistance = pcall(function() return self:_spawnBolt() end)
-            if ok and folder then
-                if self.BoltFolder then pcall(function() self.BoltFolder:Destroy() end) end
-                bolt, distance = folder, boltDistance
-                self.BoltFolder = folder
-            end
-        end
-        local flashColor = Color3.fromRGB(206, 216, 255)
-        local function setBolt(visible)
-            if not bolt then return end
-            for _, part in ipairs(bolt:GetChildren()) do
+GetChildren()) do
                 if part:IsA("BasePart") then part.Transparency = visible and 0 or 1 end
             end
         end
@@ -948,4 +777,191 @@
                 Size = UDim2.fromOffset(sunSize, sunSize),
                 AnchorPoint = Vector2.new(0.5, 0.5),
                 Position = UDim2.new(sunX, 0, sunY, 0),
-                Back
+                BackgroundColor3 = isNight and Color3.fromRGB(235, 238, 255) or col(lighting.ColorShift_Top, Color3.fromRGB(255, 230, 170)),
+                BorderSizePixel = 0,
+                ZIndex = 11,
+            })
+            corner(sun, 999)
+            mk("UIStroke", {Parent = sun, Color = Color3.new(1, 1, 1), Thickness = isNight and 2 or 4, Transparency = 0.7})
+            if isNight then
+                local seeds = {{0.15, 0.2}, {0.3, 0.45}, {0.46, 0.18}, {0.6, 0.38}, {0.9, 0.55}, {0.22, 0.6}}
+                for _, p in ipairs(seeds) do
+                    local star = mk("Frame", {
+                        Parent = banner, Size = UDim2.fromOffset(2, 2), Position = UDim2.new(p[1], 0, p[2], 0),
+                        BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.2, BorderSizePixel = 0, ZIndex = 11,
+                    })
+                    corner(star, 999)
+                end
+            end
+            local chip = mk("TextLabel", {
+                Parent = banner,
+                Size = UDim2.new(0, 0, 0, 18),
+                AutomaticSize = Enum.AutomaticSize.X,
+                Position = UDim2.new(0, 6, 0, 6),
+                BackgroundColor3 = Color3.new(0, 0, 0),
+                BackgroundTransparency = 0.45,
+                Text = string.format("%02d:%02d", math.floor(clock) % 24, math.floor((clock % 1) * 60 + 0.5) % 60),
+                TextColor3 = Color3.new(1, 1, 1),
+                Font = Enum.Font.GothamBold,
+                TextSize = 10,
+                ZIndex = 14,
+            })
+            chip:SetAttribute("IgnoreTextEffect", true)
+            corner(chip, 999)
+            mk("UIPadding", {Parent = chip, PaddingLeft = UDim.new(0, 7), PaddingRight = UDim.new(0, 7)})
+        end
+        if spec.key == "Level0" then
+            for i = 1, 12 do
+                mk("Frame", {
+                    Parent = banner, Size = UDim2.new(1, 0, 0, 1), Position = UDim2.new(0, 0, (i - 1) / 12, 0),
+                    BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.82, BorderSizePixel = 0, ZIndex = 12,
+                })
+            end
+        end
+        if spec.key == "Rain" or spec.key == "Stormfront" or spec.key == "OilWet" or spec.key == "Monsoon" then
+            for i = 1, 9 do
+                mk("Frame", {
+                    Parent = banner, Size = UDim2.fromOffset(1, 12), Rotation = 18,
+                    Position = UDim2.new((i - 1) / 9 + 0.04, 0, (i % 3) * 0.22 + 0.05, 0),
+                    BackgroundColor3 = Color3.fromRGB(220, 230, 255), BackgroundTransparency = 0.45, BorderSizePixel = 0, ZIndex = 12,
+                })
+            end
+        end
+        local hills = mk("Frame", {
+            Parent = banner,
+            Size = UDim2.new(1.3, 0, 0, 34),
+            AnchorPoint = Vector2.new(0.5, 0),
+            Position = UDim2.new(0.45, 0, 1, -16),
+            BackgroundColor3 = Color3.new(0, 0, 0),
+            BackgroundTransparency = 0.35,
+            BorderSizePixel = 0,
+            ZIndex = 12,
+        })
+        corner(hills, 999)
+        local hills2 = mk("Frame", {
+            Parent = banner,
+            Size = UDim2.new(0.9, 0, 0, 30),
+            AnchorPoint = Vector2.new(0.5, 0),
+            Position = UDim2.new(0.85, 0, 1, -11),
+            BackgroundColor3 = Color3.new(0, 0, 0),
+            BackgroundTransparency = 0.15,
+            BorderSizePixel = 0,
+            ZIndex = 13,
+        })
+        corner(hills2, 999)
+
+        local glow = mk("Frame", {
+            Parent = holder,
+            Size = UDim2.new(1, -10, 0, 3),
+            Position = UDim2.new(0, 5, 0, 84),
+            BackgroundColor3 = Theme.AccentOff,
+            BorderSizePixel = 0,
+            ZIndex = 10,
+        })
+        glow:SetAttribute("ThemeRole", "AccentOff")
+        corner(glow, 99)
+
+        local title = mk("TextLabel", {
+            Parent = holder,
+            Size = UDim2.new(1, -20, 0, 20),
+            Position = UDim2.new(0, 10, 0, 92),
+            BackgroundTransparency = 1,
+            Text = GetText(spec.labelES, spec.labelEN),
+            TextColor3 = Theme.Text,
+            Font = Enum.Font.GothamBlack,
+            TextSize = 14,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            ZIndex = 10,
+        })
+        title:SetAttribute("ThemeTextRole", "Text")
+        title:SetAttribute("TextSpanish", spec.labelES)
+        title:SetAttribute("TextEnglish", spec.labelEN)
+
+        local subtitle = mk("TextLabel", {
+            Parent = holder,
+            Size = UDim2.new(1, -20, 0, 30),
+            Position = UDim2.new(0, 10, 0, 114),
+            BackgroundTransparency = 1,
+            Text = GetText(spec.descES, spec.descEN),
+            TextColor3 = Theme.TextDim,
+            Font = Enum.Font.GothamMedium,
+            TextSize = 10,
+            TextWrapped = true,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextYAlignment = Enum.TextYAlignment.Top,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            ZIndex = 10,
+        })
+        subtitle:SetAttribute("ThemeTextRole", "TextDim")
+        subtitle:SetAttribute("TextSpanish", spec.descES)
+        subtitle:SetAttribute("TextEnglish", spec.descEN)
+
+        local badge = mk("TextLabel", {
+            Parent = holder,
+            Size = UDim2.new(0, 0, 0, 20),
+            AutomaticSize = Enum.AutomaticSize.X,
+            AnchorPoint = Vector2.new(1, 0),
+            Position = UDim2.new(1, -11, 0, 11),
+            BackgroundColor3 = Theme.AccentOff,
+            BackgroundTransparency = 0.1,
+            Text = GetText("APLICAR", "APPLY"),
+            TextColor3 = Theme.Text,
+            Font = Enum.Font.GothamBlack,
+            TextSize = 9,
+            TextXAlignment = Enum.TextXAlignment.Center,
+            ZIndex = 15,
+        })
+        badge:SetAttribute("ThemeRole", "AccentOff")
+        badge:SetAttribute("TextSpanish", "APLICAR")
+        badge:SetAttribute("TextEnglish", "APPLY")
+        corner(badge, 999)
+        mk("UIPadding", {Parent = badge, PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8)})
+
+        local click = mk("TextButton", {
+            Parent = holder,
+            Size = UDim2.new(1, 0, 1, 0),
+            BackgroundTransparency = 1,
+            Text = "",
+            AutoButtonColor = false,
+            ZIndex = 16,
+        })
+
+        local selected = false
+        local function setSelected(value)
+            selected = value == true
+            local backgroundTransparency = selected and 0.04 or 0.2
+            local accentColor = selected and Theme.Accent or Theme.AccentOff
+            local textColor = selected and Theme.AccentText or Theme.Text
+            TweenService:Create(holder, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                BackgroundTransparency = backgroundTransparency,
+            }):Play()
+            TweenService:Create(glow, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                BackgroundColor3 = accentColor,
+            }):Play()
+            TweenService:Create(badge, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                BackgroundColor3 = accentColor,
+                TextColor3 = textColor,
+            }):Play()
+            holderStroke.Transparency = selected and 0.05 or 0.48
+            holderStroke.Thickness = selected and 2 or 1.2
+            holderStroke:SetAttribute("ThemeRole", selected and "Accent" or "Stroke")
+            holderStroke.Color = selected and Theme.Accent or Theme.Stroke
+            holder:SetAttribute("ThemeRole", "Secondary")
+            glow:SetAttribute("ThemeRole", selected and "Accent" or "AccentOff")
+            badge:SetAttribute("ThemeRole", selected and "Accent" or "AccentOff")
+            badge:SetAttribute("TextSpanish", selected and "✓ ACTIVO" or "APLICAR")
+            badge:SetAttribute("TextEnglish", selected and "✓ ACTIVE" or "APPLY")
+            badge.Text = GetText(selected and "✓ ACTIVO" or "APLICAR", selected and "✓ ACTIVE" or "APPLY")
+        end
+
+        click.MouseEnter:Connect(function()
+            TweenService:Create(holderScale, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Scale = 1.025}):Play()
+            if not selected then
+                TweenService:Create(holderStroke, TweenInfo.new(0.12), {Transparency = 0.25}):Play()
+            end
+        end)
+        click.MouseLeave:Connect(function()
+            TweenService:Create(holderScale, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Scale = 1}):Play()
+            if not selected then
+         
