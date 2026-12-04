@@ -1,4 +1,147 @@
-   })
+dex
+                    refreshSelection()
+                end,
+            }
+        end
+
+        function Tab:CreateWelcomeCard()
+            if self._homeBuilt then
+                return self._homeRoot
+            end
+
+            self._homeBuilt = true
+
+            local HomeRoot = mk("Frame", {
+                Parent = TabPage,
+                Size = UDim2.new(1, 0, 0, 296),
+                BackgroundTransparency = 1,
+                BorderSizePixel = 0,
+                ClipsDescendants = false,
+                ZIndex = 9,
+            })
+            self._homeRoot = HomeRoot
+
+            -- Marco central de la opción 4. Se dimensiona desde el ancho disponible
+            -- para mantener libre el espacio de las tarjetas también en teléfonos.
+            local diamond = mk("Frame", {
+                Name = "HomeDiamond", Parent = HomeRoot,
+                AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0, 144),
+                Size = UDim2.fromOffset(120, 120), Rotation = 45,
+                BackgroundColor3 = Theme.Secondary, BackgroundTransparency = 0.30,
+                BorderSizePixel = 0, ZIndex = 9,
+            })
+            diamond:SetAttribute("ThemeRole", "Secondary")
+            corner(diamond, 5)
+            local diamondBorder = stroke(diamond, Theme.Accent, 2, 0.04)
+            diamondBorder:SetAttribute("ThemeRole", "Accent")
+            local inner = mk("Frame", {
+                Name = "InnerDiamond", Parent = diamond, AnchorPoint = Vector2.new(0.5, 0.5),
+                Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -9, 1, -9),
+                BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 9,
+            })
+            corner(inner, 3)
+            local innerBorder = stroke(inner, Theme.Accent, 1, 0.48)
+            innerBorder:SetAttribute("ThemeRole", "Accent")
+            local crest = mk("ImageLabel", {
+                Name = "HomeCrest", Parent = HomeRoot, AnchorPoint = Vector2.new(0.5, 0.5),
+                BackgroundColor3 = Theme.Secondary, BackgroundTransparency = 0.08, BorderSizePixel = 0,
+                Size = UDim2.fromOffset(34, 34), ScaleType = Enum.ScaleType.Fit,
+                ImageColor3 = Color3.new(1, 1, 1), ZIndex = 14,
+            })
+            crest:SetAttribute("ThemeRole", "Secondary")
+            corner(crest, 999)
+            local crestBorder = stroke(crest, Theme.Accent, 1, 0.15)
+            crestBorder:SetAttribute("ThemeRole", "Accent")
+            -- Se usa el mismo cargador de recursos de Yin UI para todos los temas.
+            YinIcons.get("home-yinyang-crest-v1", function(asset)
+                if crest.Parent then
+                    crest.Image = asset
+                    crest.ImageColor3 = Color3.new(1, 1, 1)
+                end
+            end)
+            local function layoutDiamond()
+                local size = math.clamp(HomeRoot.AbsoluteSize.X * 0.40, 36, 185)
+                diamond.Size = UDim2.fromOffset(size, size)
+                crest.Position = UDim2.new(0.5, 0, 0, math.max(15, 144 - size / math.sqrt(2)))
+            end
+            track(HomeRoot:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutDiamond))
+            layoutDiamond()
+
+            local function makeStatCard(parent, xScale, y, wScale, h, iconId, titleES, titleEN, valueText, subES, subEN)
+                local Card = mk("Frame", {
+                    Parent = parent, Size = UDim2.new(wScale, 0, 0, h),
+                    Position = UDim2.new(xScale, 0, 0, y), BackgroundTransparency = 1,
+                    BorderSizePixel = 0, ClipsDescendants = false, ZIndex = 9,
+                })
+                -- Hexágono con piezas nativas y contorno continuo; no depende de imágenes.
+                local middle = mk("Frame", {Parent = Card, BackgroundColor3 = Theme.Secondary,
+                    BackgroundTransparency = 0.08, BorderSizePixel = 0, ZIndex = 9})
+                middle:SetAttribute("ThemeRole", "Secondary")
+                local wedges = {}
+                for i = 1, 2 do
+                    local clip = mk("Frame", {Parent = Card, BackgroundTransparency = 1,
+                        BorderSizePixel = 0, ClipsDescendants = true, ZIndex = 9})
+                    local fill = mk("Frame", {Parent = clip, AnchorPoint = Vector2.new(0.5, 0.5),
+                        BackgroundColor3 = Theme.Secondary, BackgroundTransparency = 0.08,
+                        Rotation = 45, BorderSizePixel = 0, ZIndex = 9})
+                    fill:SetAttribute("ThemeRole", "Secondary")
+                    wedges[i] = {clip = clip, fill = fill}
+                end
+                local edges = {}
+                for i = 1, 6 do
+                    local edge = mk("Frame", {Parent = Card, AnchorPoint = Vector2.new(0.5, 0.5),
+                        BackgroundColor3 = Theme.Accent, BackgroundTransparency = 0.24,
+                        BorderSizePixel = 0, ZIndex = 10})
+                    edge:SetAttribute("ThemeRole", "Accent")
+                    edges[i] = edge
+                end
+                local function layoutHex()
+                    local w, ht = Card.AbsoluteSize.X, Card.AbsoluteSize.Y
+                    if w <= 0 or ht <= 0 then return end
+                    local cut = math.min(ht / 2, w / 2)
+                    middle.Position = UDim2.fromOffset(cut, 0)
+                    middle.Size = UDim2.fromOffset(math.max(0, w - 2 * cut), ht)
+                    for i, wedge in ipairs(wedges) do
+                        local left = i == 1
+                        wedge.clip.Position = UDim2.fromOffset(left and 0 or w - cut, 0)
+                        wedge.clip.Size = UDim2.fromOffset(cut, ht)
+                        wedge.fill.Position = UDim2.fromOffset(left and cut or 0, ht / 2)
+                        wedge.fill.Size = UDim2.fromOffset(ht / math.sqrt(2), ht / math.sqrt(2))
+                    end
+                    local points = {{cut, 0}, {w-cut, 0}, {w, ht/2},
+                        {w-cut, ht}, {cut, ht}, {0, ht/2}}
+                    for i, edge in ipairs(edges) do
+                        local a, b = points[i], points[i % 6 + 1]
+                        local dx, dy = b[1]-a[1], b[2]-a[2]
+                        edge.Size = UDim2.fromOffset(math.sqrt(dx*dx + dy*dy) + 1, 1)
+                        edge.Position = UDim2.fromOffset((a[1]+b[1])/2, (a[2]+b[2])/2)
+                        edge.Rotation = math.deg(math.atan2(dy, dx))
+                    end
+                end
+                track(Card:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutHex))
+                layoutHex()
+
+                local Badge = mk("Frame", {
+                    Parent = Card,
+                    Size = UDim2.new(0, 24, 0, 24),
+                    Position = UDim2.new(0, 10, 0.5, -12),
+                    BackgroundColor3 = Theme.Accent,
+                    BackgroundTransparency = 1,
+                    BorderSizePixel = 0,
+                    ZIndex = 10,
+                })
+                Badge:SetAttribute("ThemeRole", "Accent")
+                corner(Badge, 11)
+                local StatIcon = mk("ImageLabel", {
+                    Parent = Badge,
+                    Size = UDim2.new(1, 0, 1, 0),
+                    AnchorPoint = Vector2.new(0.5, 0.5),
+                    Position = UDim2.new(0.5, 0, 0.5, 0),
+                    BackgroundTransparency = 1,
+                    Image = iconId and ("rbxassetid://" .. tostring(iconId)) or "",
+                    ScaleType = Enum.ScaleType.Fit,
+                    ZIndex = 11,
+                })
 
                 if Window and Window._NavidadIcons then
                     table.insert(Window._NavidadIcons, StatIcon)
@@ -672,118 +815,4 @@
                         local function screenOf(input) return Vector2.new(input.Position.X, input.Position.Y) end
                         Grab.InputBegan:Connect(function(input)
                             if holdInput then return end
-                            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-                                holdInput = input
-                                prevScroll = TabPage.ScrollingEnabled
-                                TabPage.ScrollingEnabled = false -- que la página no se mueva mientras lo arrastran
-                                ctl.Grab()
-                                local p = unproject(screenOf(input))
-                                if p then ctl.MoveTo(p) end
-                            end
-                        end)
-                        track(UserInputService.InputChanged:Connect(function(input)
-                            if not holdInput then return end
-                            local mouseDrag = holdInput.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseMovement
-                            if input == holdInput or mouseDrag then
-                                local p = unproject(screenOf(input))
-                                if p then ctl.MoveTo(p) end
-                            end
-                        end))
-                        track(UserInputService.InputEnded:Connect(function(input)
-                            if not holdInput then return end
-                            if input == holdInput or (holdInput.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseButton1) then
-                                holdInput = nil
-                                TabPage.ScrollingEnabled = prevScroll
-                                ctl.Release()
-                            end
-                        end))
-                    end
-
-                    -- Owner (mousoza) sentado en el piso, al fondo y a un costado, mirando de un lado a otro
-                    task.spawn(function()
-                        local okId, ownerId = pcall(function()
-                            return Players:GetUserIdFromNameAsync("mousoza")
-                        end)
-                        if not okId or type(ownerId) ~= "number" then return end
-                        local okM, owner = pcall(function()
-                            return Players:CreateHumanoidModelFromUserId(ownerId)
-                        end)
-                        if not okM or not owner or not World.Parent then return end
-                        owner.Name = "HomeOwnerModel"
-                        cleanModel(owner)
-                        owner.Parent = World
-                        local oRoot = owner:FindFirstChild("HumanoidRootPart") or owner:FindFirstChild("UpperTorso") or owner:FindFirstChild("Torso")
-                        if oRoot and owner.PrimaryPart == nil then
-                            pcall(function() owner.PrimaryPart = oRoot end)
-                        end
-                        pcall(function()
-                            local H = (okBox and size) and size.Y or 5
-                            local floorY = (okBox and cf) and (cf.Position.Y - size.Y / 2) or -2.5
-                            owner:PivotTo(CFrame.new())
-                            local oCf, oSize = owner:GetBoundingBox()
-                            local feetFromPivot = oCf.Position.Y - oSize.Y / 2
-                            local z = -H * 1.8
-                            local shadow = Instance.new("Part")
-                            shadow.Name = "OwnerShadow"
-                            shadow.Shape = Enum.PartType.Cylinder
-                            shadow.Anchored = true
-                            shadow.CanCollide = false
-                            shadow.CastShadow = false
-                            shadow.Material = Enum.Material.SmoothPlastic
-                            shadow.Color = Color3.new(0, 0, 0)
-                            shadow.Transparency = 0.62
-                            shadow.Size = Vector3.new(0.05, H * 0.85, H * 0.85)
-                            shadow.Parent = World
-                            -- Ubicación según el ancho REAL de la vista: el centro del owner queda al 38% del medio
-                            -- hacia la derecha, así no se sale del hueco entre las tarjetas (en celular la vista es
-                            -- más ancha que ese hueco). Se recalcula si la ventana cambia de tamaño.
-                            HomeAnim.OwnerEnv = { model = owner, shadow = shadow, floorY = floorY, H = H, standY = floorY - feetFromPivot }
-                            local function placeOwner()
-                                local abs = Viewport.AbsoluteSize
-                                local aspect = (abs.X > 0 and abs.Y > 0) and (abs.X / abs.Y) or 0.7
-                                local camPos = Camera.CFrame.Position
-                                local fov = (tonumber(Camera.FieldOfView) or 70)
-                                local d = camPos.Z - z
-                                local x = camPos.X + 0.38 * d * math.tan(math.rad(fov / 2)) * aspect
-                                local pos = Vector3.new(x, floorY - feetFromPivot, z)
-                                -- mira hacia la cámara
-                                local place = CFrame.new(pos, Vector3.new(camPos.X, pos.Y, camPos.Z))
-                                HomeAnim.OwnerEnv.home = place
-                                if HomeAnim.OwnerCtl then
-                                    HomeAnim.OwnerCtl.SetHome(place) -- si lo están moviendo, solo cambia a dónde vuelve
-                                    return
-                                end
-                                owner:PivotTo(place)
-                                -- sombra en el piso (un disco oscuro), corrida hacia donde quedan las piernas
-                                local legsAhead = place.LookVector * (H * 0.18)
-                                shadow.CFrame = CFrame.new(Vector3.new(x + legsAhead.X, floorY + 0.03, z + legsAhead.Z)) * CFrame.Angles(0, 0, math.rad(90))
-                            end
-                            placeOwner()
-                            track(Viewport:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
-                                if owner.Parent then pcall(placeOwner) end
-                            end))
-                        end)
-                        local okRig, rig = pcall(HomeAnim.Rig, owner)
-                        if okRig and rig and rig.count >= 4 then
-                            local env = HomeAnim.OwnerEnv
-                            local ctl = HomeAnim.Owner(rig, env and env.home and env or nil)
-                            HomeAnim.OwnerCtl = ctl
-                            ctl.Step(0)
-                            startAnimLoop()
-                            if env and env.home then
-                                pcall(HomeAnim.SetupOwnerGrab, ctl, env)
-                            end
-                        end
-                    end)
-
-                    task.defer(function()
-                        -- animación propia; si el modelo no tiene las articulaciones, queda el idle de Roblox de antes
-                        local okRig, rig = pcall(HomeAnim.Rig, model)
-                        if okRig and rig and rig.count >= 4 then
-                            HomeAnim.PlayerCtl = HomeAnim.Player(rig)
-                            startAnimLoop()
-                            return
-                        end
-                        pcall(function()
-                            local humanoid = model:FindFirstChildOfClass("Humanoid")
-                            if not humanoid th
+                  

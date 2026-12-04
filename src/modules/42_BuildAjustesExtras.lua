@@ -74,6 +74,19 @@ local function BuildAjustesExtras(Window, AutoTabAjustes, getSlidersHidden, setS
     end)
     seccion("interfaz")
 
+    -- Columnas: ver dos opciones a la vez, una al lado de la otra (por defecto 1)
+    RowKit.SettingsHeader(page, nil, "Columnas", "Columns",
+        "Ver las opciones de a 2 por fila. Auto: solo si la ventana es ancha",
+        "Show options 2 per row. Auto: only when the window is wide")
+    RowKit.Segmented(page, {
+        { key = "1",    es = "1",    en = "1"    },
+        { key = "2",    es = "2",    en = "2"    },
+        { key = "Auto", es = "Auto", en = "Auto" },
+    }, (Window.GetColumnsMode and Window.GetColumnsMode()) or "1", function(mode)
+        if Window.SetColumnsMode then Window.SetColumnsMode(mode) end
+    end)
+    seccion("interfaz")
+
     RowKit.SettingsHeader(page, 92038302677245, "Plataforma", "Platform", "Ajusta el tamaño de la ventana al dispositivo", "Fits the window size to your device")
     RowKit.Segmented(page, {
         { key = "Auto",   es = "Auto",  en = "Auto"   },

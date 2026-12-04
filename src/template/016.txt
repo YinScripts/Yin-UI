@@ -1456,6 +1456,137 @@
             Snow.Layer, Snow.Conn, Snow.Flakes = nil, nil, {}
         end
     end
+    -- COLUMNAS (pedido de un usuario; Ajustes > Interfaz, archivo Yin_Yang_Columnas.txt; por defecto 1):
+    --   "1" = como siempre (UIListLayout). "2" = las opciones (toggles, sliders, botones, dropdowns: lo que está en
+    --   _GlobalOptionRegistry) van de a dos por fila; títulos, separadores, textos y todo lo demás siguen a lo ancho.
+    --   "Auto" = 2 columnas solo si la página mide al menos Cols.AutoMin de ancho.
+    -- Con 2 columnas se saca el UIListLayout de la página y se ubica cada hijo a mano (mismo orden: LayoutOrder y después
+    -- el orden de creación), con 6 px entre filas y columnas. Al volver a 1 se devuelve el tamaño original y el layout.
+    local Cols = { Mode = "1", AutoMin = 640, Gap = 6, Pages = {} }
+    pcall(function()
+        if isfile and isfile("Yin_Yang_Columnas.txt") then
+            local m = readfile("Yin_Yang_Columnas.txt")
+            if m == "2" or m == "Auto" then Cols.Mode = m end
+        end
+    end)
+    function Window.GetColumnsMode() return Cols.Mode end
+    local function colsActive(page)
+        if Cols.Mode == "2" then return true end
+        if Cols.Mode == "Auto" then return page.AbsoluteSize.X >= Cols.AutoMin end
+        return false
+    end
+    local function colsRestore(entry)
+        for _, ch in ipairs(entry.page:GetChildren()) do
+            if ch:IsA("GuiObject") then
+                local orig = ch:GetAttribute("YYColSize")
+                if orig ~= nil then ch.Size = orig; ch:SetAttribute("YYColSize", nil) end
+                local op = ch:GetAttribute("YYColPos")
+                if op ~= nil then ch.Position = op; ch:SetAttribute("YYColPos", nil) end
+            end
+        end
+        if entry.layout and entry.layout.Parent ~= entry.page then entry.layout.Parent = entry.page end
+    end
+    local function colsLayout(entry)
+        entry.pending = false
+        local page = entry.page
+        if not page.Parent then return end
+        if not colsActive(page) then
+            if entry.on then entry.on = false; colsRestore(entry) end
+            return
+        end
+        entry.on = true
+        if entry.layout.Parent then entry.layout.Parent = nil end
+        local opts = {}
+        for _, e in ipairs(Window._GlobalOptionRegistry or {}) do
+            if e.Holder and e.Holder.Parent == page then opts[e.Holder] = true end
+        end
+        local list, idx = {}, {}
+        for i, ch in ipairs(page:GetChildren()) do
+            if ch:IsA("GuiObject") and ch.Visible then list[#list + 1] = ch; idx[ch] = i end
+        end
+        table.sort(list, function(a, b)
+            if a.LayoutOrder ~= b.LayoutOrder then return a.LayoutOrder < b.LayoutOrder end
+            return idx[a] < idx[b]
+        end)
+        local W, gap = page.AbsoluteSize.X - (page.ScrollBarThickness or 0), Cols.Gap
+        local half = math.floor((W - gap) / 2)
+        local y, leftH, open = 0, 0, false
+        for _, ch in ipairs(list) do
+            if ch:GetAttribute("YYColSize") == nil then ch:SetAttribute("YYColSize", ch.Size) end
+            if ch:GetAttribute("YYColPos") == nil then ch:SetAttribute("YYColPos", ch.Position) end
+            local orig = ch:GetAttribute("YYColSize")
+            if opts[ch] then
+                local s = UDim2.new(0, half, orig.Y.Scale, orig.Y.Offset)
+                if ch.Size ~= s then ch.Size = s end
+                local h = ch.AbsoluteSize.Y
+                local ax, ay = ch.AnchorPoint.X, ch.AnchorPoint.Y
+                if not open then
+                    ch.Position = UDim2.fromOffset(ax * half, y + ay * h)
+                    leftH, open = h, true
+                else
+                    ch.Position = UDim2.fromOffset(half + gap + ax * half, y + ay * h)
+                    y = y + math.max(leftH, h) + gap
+                    open = false
+                end
+            else
+                if open then y = y + leftH + gap; open = false end
+                if ch.Size ~= orig then ch.Size = orig end
+                local sz = ch.AbsoluteSize
+                ch.Position = UDim2.fromOffset(ch.AnchorPoint.X * sz.X, y + ch.AnchorPoint.Y * sz.Y)
+                y = y + sz.Y + gap
+            end
+        end
+    end
+    local function colsQueue(entry)
+        if entry.pending then return end
+        entry.pending = true
+        task.defer(function() pcall(colsLayout, entry) end)
+    end
+    local function colsWatch(entry, ch)
+        if not ch:IsA("GuiObject") or entry.watched[ch] then return end
+        entry.watched[ch] = {
+            ch:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() if entry.on then colsQueue(entry) end end),
+            ch:GetPropertyChangedSignal("Visible"):Connect(function() if entry.on then colsQueue(entry) end end),
+            ch:GetPropertyChangedSignal("LayoutOrder"):Connect(function() if entry.on then colsQueue(entry) end end),
+        }
+    end
+    function Window._ColsRegister(page, layout)
+        local entry = { page = page, layout = layout, on = false, pending = false, watched = setmetatable({}, { __mode = "k" }) }
+        table.insert(Cols.Pages, entry)
+        page.ChildAdded:Connect(function(ch)
+            if entry.on then colsWatch(entry, ch) end
+            colsQueue(entry)
+        end)
+        page.ChildRemoved:Connect(function(ch)
+            local w = entry.watched[ch]
+            if w then for _, c in ipairs(w) do c:Disconnect() end; entry.watched[ch] = nil end
+            if ch:IsA("GuiObject") and ch.Parent ~= page then
+                -- sale de la página (por ejemplo a "parked" de las secciones): vuelve a su tamaño original
+                local orig = ch:GetAttribute("YYColSize")
+                if orig ~= nil then ch.Size = orig; ch:SetAttribute("YYColSize", nil) end
+                local op = ch:GetAttribute("YYColPos")
+                if op ~= nil then ch.Position = op; ch:SetAttribute("YYColPos", nil) end
+            end
+            if entry.on then colsQueue(entry) end
+        end)
+        page:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+            if Cols.Mode ~= "1" then colsQueue(entry) end
+        end)
+        if Cols.Mode ~= "1" then
+            for _, ch in ipairs(page:GetChildren()) do colsWatch(entry, ch) end
+            colsQueue(entry)
+        end
+    end
+    function Window.SetColumnsMode(mode)
+        if mode ~= "1" and mode ~= "2" and mode ~= "Auto" then return end
+        Cols.Mode = mode
+        pcall(function() if writefile then writefile("Yin_Yang_Columnas.txt", mode) end end)
+        for _, entry in ipairs(Cols.Pages) do
+            if mode ~= "1" then for _, ch in ipairs(entry.page:GetChildren()) do colsWatch(entry, ch) end end
+            colsQueue(entry)
+        end
+    end
+
     -- ANIMACIÓN AL CAMBIAR DE PESTAÑA (pedido de Nick): una pastilla del color de la pestaña activa se desliza
     -- desde la pestaña anterior hasta la nueva, y el contenido entra subiendo un poco con un fundido corto.
     -- Se puede apagar en Ajustes (archivo Yin_Yang_TabAnim.txt) y no corre con el modo rendimiento (NoDecorAnim).

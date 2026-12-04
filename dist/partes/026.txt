@@ -1,4 +1,118 @@
-en return end
+          if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                                holdInput = input
+                                prevScroll = TabPage.ScrollingEnabled
+                                TabPage.ScrollingEnabled = false -- que la página no se mueva mientras lo arrastran
+                                ctl.Grab()
+                                local p = unproject(screenOf(input))
+                                if p then ctl.MoveTo(p) end
+                            end
+                        end)
+                        track(UserInputService.InputChanged:Connect(function(input)
+                            if not holdInput then return end
+                            local mouseDrag = holdInput.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseMovement
+                            if input == holdInput or mouseDrag then
+                                local p = unproject(screenOf(input))
+                                if p then ctl.MoveTo(p) end
+                            end
+                        end))
+                        track(UserInputService.InputEnded:Connect(function(input)
+                            if not holdInput then return end
+                            if input == holdInput or (holdInput.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseButton1) then
+                                holdInput = nil
+                                TabPage.ScrollingEnabled = prevScroll
+                                ctl.Release()
+                            end
+                        end))
+                    end
+
+                    -- Owner (mousoza) sentado en el piso, al fondo y a un costado, mirando de un lado a otro
+                    task.spawn(function()
+                        local okId, ownerId = pcall(function()
+                            return Players:GetUserIdFromNameAsync("mousoza")
+                        end)
+                        if not okId or type(ownerId) ~= "number" then return end
+                        local okM, owner = pcall(function()
+                            return Players:CreateHumanoidModelFromUserId(ownerId)
+                        end)
+                        if not okM or not owner or not World.Parent then return end
+                        owner.Name = "HomeOwnerModel"
+                        cleanModel(owner)
+                        owner.Parent = World
+                        local oRoot = owner:FindFirstChild("HumanoidRootPart") or owner:FindFirstChild("UpperTorso") or owner:FindFirstChild("Torso")
+                        if oRoot and owner.PrimaryPart == nil then
+                            pcall(function() owner.PrimaryPart = oRoot end)
+                        end
+                        pcall(function()
+                            local H = (okBox and size) and size.Y or 5
+                            local floorY = (okBox and cf) and (cf.Position.Y - size.Y / 2) or -2.5
+                            owner:PivotTo(CFrame.new())
+                            local oCf, oSize = owner:GetBoundingBox()
+                            local feetFromPivot = oCf.Position.Y - oSize.Y / 2
+                            local z = -H * 1.8
+                            local shadow = Instance.new("Part")
+                            shadow.Name = "OwnerShadow"
+                            shadow.Shape = Enum.PartType.Cylinder
+                            shadow.Anchored = true
+                            shadow.CanCollide = false
+                            shadow.CastShadow = false
+                            shadow.Material = Enum.Material.SmoothPlastic
+                            shadow.Color = Color3.new(0, 0, 0)
+                            shadow.Transparency = 0.62
+                            shadow.Size = Vector3.new(0.05, H * 0.85, H * 0.85)
+                            shadow.Parent = World
+                            -- Ubicación según el ancho REAL de la vista: el centro del owner queda al 38% del medio
+                            -- hacia la derecha, así no se sale del hueco entre las tarjetas (en celular la vista es
+                            -- más ancha que ese hueco). Se recalcula si la ventana cambia de tamaño.
+                            HomeAnim.OwnerEnv = { model = owner, shadow = shadow, floorY = floorY, H = H, standY = floorY - feetFromPivot }
+                            local function placeOwner()
+                                local abs = Viewport.AbsoluteSize
+                                local aspect = (abs.X > 0 and abs.Y > 0) and (abs.X / abs.Y) or 0.7
+                                local camPos = Camera.CFrame.Position
+                                local fov = (tonumber(Camera.FieldOfView) or 70)
+                                local d = camPos.Z - z
+                                local x = camPos.X + 0.38 * d * math.tan(math.rad(fov / 2)) * aspect
+                                local pos = Vector3.new(x, floorY - feetFromPivot, z)
+                                -- mira hacia la cámara
+                                local place = CFrame.new(pos, Vector3.new(camPos.X, pos.Y, camPos.Z))
+                                HomeAnim.OwnerEnv.home = place
+                                if HomeAnim.OwnerCtl then
+                                    HomeAnim.OwnerCtl.SetHome(place) -- si lo están moviendo, solo cambia a dónde vuelve
+                                    return
+                                end
+                                owner:PivotTo(place)
+                                -- sombra en el piso (un disco oscuro), corrida hacia donde quedan las piernas
+                                local legsAhead = place.LookVector * (H * 0.18)
+                                shadow.CFrame = CFrame.new(Vector3.new(x + legsAhead.X, floorY + 0.03, z + legsAhead.Z)) * CFrame.Angles(0, 0, math.rad(90))
+                            end
+                            placeOwner()
+                            track(Viewport:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+                                if owner.Parent then pcall(placeOwner) end
+                            end))
+                        end)
+                        local okRig, rig = pcall(HomeAnim.Rig, owner)
+                        if okRig and rig and rig.count >= 4 then
+                            local env = HomeAnim.OwnerEnv
+                            local ctl = HomeAnim.Owner(rig, env and env.home and env or nil)
+                            HomeAnim.OwnerCtl = ctl
+                            ctl.Step(0)
+                            startAnimLoop()
+                            if env and env.home then
+                                pcall(HomeAnim.SetupOwnerGrab, ctl, env)
+                            end
+                        end
+                    end)
+
+                    task.defer(function()
+                        -- animación propia; si el modelo no tiene las articulaciones, queda el idle de Roblox de antes
+                        local okRig, rig = pcall(HomeAnim.Rig, model)
+                        if okRig and rig and rig.count >= 4 then
+                            HomeAnim.PlayerCtl = HomeAnim.Player(rig)
+                            startAnimLoop()
+                            return
+                        end
+                        pcall(function()
+                            local humanoid = model:FindFirstChildOfClass("Humanoid")
+                            if not humanoid then return end
                             local animator = humanoid:FindFirstChildOfClass("Animator")
                             if not animator then
                                 animator = Instance.new("Animator")
@@ -776,201 +890,4 @@ en return end
         Chrome = Window._TEciclo({Color3.fromRGB(150, 155, 165), Color3.fromRGB(255, 255, 255), Color3.fromRGB(200, 205, 215), Color3.fromRGB(110, 115, 125)}, 0.7),
         Electric = function(t)
             local base = Color3.fromRGB(40, 130, 255):Lerp(Color3.fromRGB(120, 220, 255), (math.sin(t * 4) + 1) / 2)
-            if math.sin(t * 23) * math.sin(t * 7.3) > 0.82 then return Color3.new(1, 1, 1) end
-            return base
-        end,
-        Heartbeat = function(t)
-            local p = t % 1.1
-            local v = math.exp(-((p - 0.1) / 0.06) ^ 2) + 0.7 * math.exp(-((p - 0.32) / 0.07) ^ 2)
-            return Color3.fromRGB(110, 0, 20):Lerp(Color3.fromRGB(255, 70, 110), math.clamp(v, 0, 1))
-        end,
-    }
-
-    function Window:SetTextEffect(mode)
-        stopTextEffect()
-        Window.CurrentTextEffect = mode
-        SavedConfig.CurrentEffect = mode
-        SaveConfig()
-        -- Optimización: el efecto elegido queda guardado, pero no corre su loop
-        if PerfOpt.Flags.NoTextEffects then mode = "Off" end
-
-        if mode == "Off" then
-            for _, obj in ipairs(getAllTextObjects()) do
-                local role = obj:GetAttribute("ThemeTextRole")
-                if role and Theme[role] then
-                    obj.TextColor3 = Theme[role]
-                elseif not role then
-                    obj.TextColor3 = Theme.Text
-                end
-            end
-            return
-        end
-
-        local elapsed = 0
-        local RunService = game:GetService("RunService")
-
-        if mode == "WhiteCyan" then
-            local colorA = Color3.fromRGB(255, 255, 255)
-            local colorB = Color3.fromRGB(120, 225, 255)
-            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
-                local alpha = (math.sin(elapsed * 1.6) + 1) / 2
-                applyTextColorToAll(colorA:Lerp(colorB, alpha))
-            end))
-
-        elseif mode == "WhitePink" then
-            local colorA = Color3.fromRGB(255, 255, 255)
-            local colorB = Color3.fromRGB(255, 130, 205)
-            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
-                local alpha = (math.sin(elapsed * 0.6) + 1) / 2
-                applyTextColorToAll(colorA:Lerp(colorB, alpha))
-            end))
-
-        elseif mode == "Rainbow" then
-            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
-                local hue = (elapsed * 0.12) % 1
-                applyTextColorToAll(Color3.fromHSV(hue, 0.85, 1))
-            end))
-
-        elseif mode == "CatRainbow" then
-            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
-                local cycle = (elapsed * 5) % 1
-                
-                local color
-                if cycle < 0.5 then
-                    local t = cycle * 2
-                    color = Color3.fromRGB(
-                        255,
-                        math.floor(100 + (255 - 100) * t),
-                        math.floor(150 + (255 - 150) * t)
-                    )
-                else
-                    local t = (cycle - 0.5) * 2
-                    color = Color3.fromRGB(
-                        255,
-                        math.floor(255 - (255 - 100) * t),
-                        math.floor(255 - (255 - 150) * t)
-                    )
-                end
-                
-                applyTextColorToAll(color)
-            end))
-
-        elseif mode == "RainbowDarkWhite" then
-            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
-                local cycle = (elapsed * 0.25) % 1
-                
-                local color = Color3.fromRGB(
-                    math.floor(255 * cycle),
-                    math.floor(255 * cycle),
-                    math.floor(255 * cycle)
-                )
-                
-                applyTextColorToAll(color)
-            end))
-
-        elseif mode == "ErisRainbow" then
-            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
-                local cycle = (elapsed * 0.167) % 1
-                
-                local color
-                if cycle < 0.333 then
-                    local t = cycle / 0.333
-                    color = Color3.fromRGB(
-                        math.floor(255 - 255 * t),
-                        0,
-                        0
-                    )
-                elseif cycle < 0.667 then
-                    local t = (cycle - 0.333) / 0.334
-                    color = Color3.fromRGB(
-                        math.floor(255 * t),
-                        math.floor(255 * t),
-                        math.floor(255 * t)
-                    )
-                else
-                    local t = (cycle - 0.667) / 0.333
-                    color = Color3.fromRGB(
-                        255,
-                        math.floor(255 - 255 * t),
-                        math.floor(255 - 255 * t)
-                    )
-                end
-                
-                applyTextColorToAll(color)
-            end))
-
-        elseif mode == "ShylfieRainbow" then
-            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
-                local cycle = (elapsed * 0.4) % 1
-
-                local color
-                if cycle < 0.5 then
-                    local t = cycle * 2
-                    color = Color3.fromRGB(
-                        255,
-                        math.floor(215 + (255 - 215) * t),
-                        math.floor(0 + 255 * t)
-                    )
-                else
-                    local t = (cycle - 0.5) * 2
-                    color = Color3.fromRGB(
-                        255,
-                        math.floor(255 - (255 - 215) * t),
-                        math.floor(255 - 255 * t)
-                    )
-                end
-
-                applyTextColorToAll(color)
-            end))
-
-        elseif mode == "SukunaRainbow" then
-            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
-                local cycle = (elapsed * 0.4) % 1
-
-                local color
-                if cycle < 0.5 then
-                    local t = cycle * 2
-                    color = Color3.fromRGB(
-                        math.floor(200 * t),
-                        math.floor(20 * t),
-                        math.floor(25 * t)
-                    )
-                else
-                    local t = (cycle - 0.5) * 2
-                    color = Color3.fromRGB(
-                        math.floor(200 - 200 * t),
-                        math.floor(20 - 20 * t),
-                        math.floor(25 - 25 * t)
-                    )
-                end
-
-                applyTextColorToAll(color)
-            end))
-
-        elseif mode == "NeonPulse" then
-            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
-                local pulse = (math.sin(elapsed * 3.5) + 1) / 2
-                local color = Color3.fromRGB(
-                    math.floor(0 + 100 * (1 - pulse)),
-                    math.floor(200 + 55 * pulse),
-                    math.floor(180 + 75 * pulse)
-                )
-                applyTextColorToAll(color)
-            end))
-
-        elseif mode == "GoldenShine" then
-            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
-                local shine = (math.sin(elapsed * 1.2) + 1) / 2
-                local color = Color3.fromRGB(
-                    255,
-                    math.floor(180 + 
+            if mat

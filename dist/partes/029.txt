@@ -1,4 +1,180 @@
-extSize = 10,
+ition = UDim2.new(0.57, -6, 0, yOffset),
+            BackgroundColor3 = Theme.Secondary,
+            BorderSizePixel = 0,
+            Text = "",
+            PlaceholderText = GetText(labelSpanish, labelEnglish),
+            PlaceholderColor3 = Theme.TextDim,
+            TextColor3 = Theme.Text,
+            TextSize = 11,
+            Font = Enum.Font.Code,
+            ClearTextOnFocus = false,
+            TextXAlignment = Enum.TextXAlignment.Center,
+            ZIndex = 262,
+        })
+        field:SetAttribute("ThemeRole", "Secondary")
+        field:SetAttribute("ThemeTextRole", "Text")
+        field:SetAttribute("PlaceholderSpanish", labelSpanish)
+        field:SetAttribute("PlaceholderEnglish", labelEnglish)
+        corner(field, 7)
+        return field
+    end
+    local PickerHex = createPickerInput("#RRGGBB · Hex", "#RRGGBB · Hex", 101)
+    local PickerRed = createPickerInput("Rojo", "Red", 136)
+    local PickerGreen = createPickerInput("Verde", "Green", 171)
+    local PickerBlue = createPickerInput("Azul", "Blue", 206)
+
+    local PickerCancel = mk("TextButton", {
+        Parent = ColorPickerPanel,
+        Size = UDim2.new(0.44, -4, 0, 34),
+        Position = UDim2.new(0, 14, 1, -45),
+        BackgroundColor3 = Theme.Secondary,
+        BorderSizePixel = 0,
+        Text = GetText("Cancelar", "Cancel"),
+        TextColor3 = Theme.Text,
+        TextSize = 12,
+        Font = Enum.Font.GothamBold,
+        ZIndex = 262,
+    })
+    PickerCancel:SetAttribute("ThemeRole", "Secondary")
+    PickerCancel:SetAttribute("ThemeTextRole", "Text")
+    PickerCancel:SetAttribute("TextSpanish", "Cancelar")
+    PickerCancel:SetAttribute("TextEnglish", "Cancel")
+    corner(PickerCancel, 8)
+    local PickerApply = mk("TextButton", {
+        Parent = ColorPickerPanel,
+        Size = UDim2.new(0.44, -4, 0, 34),
+        Position = UDim2.new(0.56, -10, 1, -45),
+        BackgroundColor3 = Theme.Accent,
+        BorderSizePixel = 0,
+        Text = GetText("Aplicar", "Apply"),
+        TextColor3 = Theme.AccentText,
+        TextSize = 12,
+        Font = Enum.Font.GothamBold,
+        ZIndex = 262,
+    })
+    PickerApply:SetAttribute("ThemeRole", "Accent")
+    PickerApply:SetAttribute("ThemeTextRole", "AccentText")
+    PickerApply:SetAttribute("TextSpanish", "Aplicar")
+    PickerApply:SetAttribute("TextEnglish", "Apply")
+    corner(PickerApply, 8)
+
+    local pickerTarget = nil
+    local pickerHue, pickerSaturation, pickerValue = 0, 0, 1
+    local draggingPicker, draggingHue = false, false
+    local function pickerColor()
+        return Color3.fromHSV(pickerHue, pickerSaturation, pickerValue)
+    end
+    local function refreshPicker()
+        local selected = pickerColor()
+        PickerArea.BackgroundColor3 = Color3.fromHSV(pickerHue, 1, 1)
+        PickerPreview.BackgroundColor3 = selected
+        SVHandle.Position = UDim2.new(pickerSaturation, 0, 1 - pickerValue, 0)
+        HueHandle.Position = UDim2.new(0.5, 0, pickerHue, 0)
+        PickerHex.Text = colorToHex(selected)
+        PickerRed.Text = tostring(math.floor(selected.R * 255 + 0.5))
+        PickerGreen.Text = tostring(math.floor(selected.G * 255 + 0.5))
+        PickerBlue.Text = tostring(math.floor(selected.B * 255 + 0.5))
+    end
+    local function setPickerColor(color)
+        pickerHue, pickerSaturation, pickerValue = color:ToHSV()
+        refreshPicker()
+    end
+    local function updateSVAt(position)
+        local size = PickerArea.AbsoluteSize
+        if size.X <= 0 or size.Y <= 0 then return end
+        local pointer = Vector2.new(position.X, position.Y)
+        local localPosition = pointer - PickerArea.AbsolutePosition
+        pickerSaturation = math.clamp(localPosition.X / size.X, 0, 1)
+        pickerValue = math.clamp(1 - localPosition.Y / size.Y, 0, 1)
+        refreshPicker()
+    end
+    local function updateHueAt(position)
+        local size = HueBar.AbsoluteSize
+        if size.Y <= 0 then return end
+        local pointer = Vector2.new(position.X, position.Y)
+        pickerHue = math.clamp((pointer.Y - HueBar.AbsolutePosition.Y) / size.Y, 0, 1)
+        refreshPicker()
+    end
+    local function closeColorPicker()
+        draggingPicker, draggingHue = false, false
+        ColorPickerOverlay.Visible = false
+        pickerTarget = nil
+    end
+    openThemeColorPicker = function(role)
+        local field = colorFields[role]
+        if not field then return end
+        local current = hexToColor(field.Box.Text) or field.Swatch.BackgroundColor3
+        pickerTarget = field
+        ColorPickerOverlay.Visible = true
+        task.defer(function()
+            if pickerTarget then setPickerColor(current) end
+        end)
+    end
+    PickerArea.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            draggingPicker = true
+            updateSVAt(input.Position)
+        end
+    end)
+    HueBar.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            draggingHue = true
+            updateHueAt(input.Position)
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if draggingPicker and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then updateSVAt(input.Position) end
+        if draggingHue and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then updateHueAt(input.Position) end
+    end)
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then draggingPicker, draggingHue = false, false end
+    end)
+    PickerHex.FocusLost:Connect(function()
+        local color = hexToColor(PickerHex.Text)
+        if color then setPickerColor(color) else refreshPicker() end
+    end)
+    local function applyRGBFields()
+        local color = Color3.fromRGB(
+            math.clamp(tonumber(PickerRed.Text) or 0, 0, 255),
+            math.clamp(tonumber(PickerGreen.Text) or 0, 0, 255),
+            math.clamp(tonumber(PickerBlue.Text) or 0, 0, 255)
+        )
+        setPickerColor(color)
+    end
+    PickerRed.FocusLost:Connect(applyRGBFields)
+    PickerGreen.FocusLost:Connect(applyRGBFields)
+    PickerBlue.FocusLost:Connect(applyRGBFields)
+    PickerClose.MouseButton1Click:Connect(closeColorPicker)
+    PickerCancel.MouseButton1Click:Connect(closeColorPicker)
+    PickerApply.MouseButton1Click:Connect(function()
+        if pickerTarget then
+            local selected = pickerColor()
+            pickerTarget.Box.Text = colorToHex(selected)
+            pickerTarget.Swatch.BackgroundColor3 = selected
+        end
+        closeColorPicker()
+    end)
+
+    for index, info in ipairs(colorRoles) do
+        local cell = mk("Frame", {
+            Parent = ColorGridHolder,
+            BackgroundColor3 = Theme.Secondary,
+            BorderSizePixel = 0,
+            LayoutOrder = index,
+            ZIndex = 202,
+        })
+        cell:SetAttribute("ThemeRole", "Secondary")
+        corner(cell, 12)
+        stroke(cell, Theme.Stroke, 1, 0.7)
+
+        local label = mk("TextLabel", {
+            Parent = cell,
+            Size = UDim2.new(1, -12, 0, 14),
+            Position = UDim2.new(0, 6, 0, 6),
+            BackgroundTransparency = 1,
+            Text = GetText(info[2], info[3]),
+            TextColor3 = Theme.Text,
+            TextSize = 10,
             Font = Enum.Font.GothamBold,
             TextXAlignment = Enum.TextXAlignment.Center,
             TextTruncate = Enum.TextTruncate.AtEnd,
@@ -835,170 +1011,4 @@ extSize = 10,
     end
 
     local function createPreview(parent, mode, accentColor)
-        local preview = mk("Frame", {
-            Parent = parent,
-            Size = UDim2.new(1, -12, 0, 64),
-            Position = UDim2.new(0, 6, 0, 6),
-            BackgroundColor3 = Theme.Background, -- antes negro fijo: ahora sigue al tema
-            BackgroundTransparency = 0.25,
-            BorderSizePixel = 0,
-            ClipsDescendants = true,
-            ZIndex = 11,
-        })
-        preview:SetAttribute("ThemeRole", "Background")
-        corner(preview, 11)
-
-        local glow = mk("Frame", {
-            Parent = preview,
-            Size = UDim2.new(1, 0, 1, 0),
-            BackgroundColor3 = Color3.new(1, 1, 1),
-            BackgroundTransparency = 0.78,
-            BorderSizePixel = 0,
-            ZIndex = 11,
-        })
-        corner(glow, 11)
-        local glowGrad = mk("UIGradient", {
-            Parent = glow,
-            Rotation = 0,
-            Transparency = NumberSequence.new({
-                NumberSequenceKeypoint.new(0, 0.1),
-                NumberSequenceKeypoint.new(0.5, 0.55),
-                NumberSequenceKeypoint.new(1, 0.1),
-            }),
-        })
-
-        local PreviewLabel = mk("TextLabel", {
-            Parent = preview,
-            Size = UDim2.new(1, -12, 1, -8),
-            Position = UDim2.new(0, 6, 0, 0),
-            BackgroundTransparency = 1,
-            Text = "Yin Yang",
-            Font = Enum.Font.GothamBlack,
-            TextSize = 22,
-            TextScaled = false,
-            TextColor3 = accentColor,
-            TextStrokeColor3 = Color3.fromRGB(0, 0, 0),
-            TextStrokeTransparency = 0.55,
-            TextTruncate = Enum.TextTruncate.AtEnd,
-            ZIndex = 13,
-        })
-        PreviewLabel:SetAttribute("IgnoreTextEffect", true)
-        local textGrad = mk("UIGradient", {Parent = PreviewLabel})
-
-        local bar = mk("Frame", {
-            Parent = preview,
-            Size = UDim2.new(1, 0, 0, 3),
-            Position = UDim2.new(0, 0, 1, -3),
-            BackgroundColor3 = Color3.new(1, 1, 1),
-            BorderSizePixel = 0,
-            ZIndex = 13,
-        })
-        local barGrad = mk("UIGradient", {Parent = bar})
-
-        local previewData = {
-            Off = {Color3.fromRGB(230, 230, 230), Color3.fromRGB(180, 180, 180), Color3.fromRGB(120, 120, 120)},
-            WhiteCyan = {Color3.fromRGB(255, 255, 255), Color3.fromRGB(130, 225, 255), Color3.fromRGB(90, 180, 255)},
-            WhitePink = {Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 145, 205), Color3.fromRGB(220, 90, 170)},
-            Rainbow = {Color3.fromRGB(255, 70, 70), Color3.fromRGB(255, 210, 0), Color3.fromRGB(80, 120, 255)},
-            RainbowFast = {Color3.fromRGB(255, 0, 180), Color3.fromRGB(0, 220, 255), Color3.fromRGB(255, 170, 0)},
-            RainbowDarkWhite = {Color3.fromRGB(10, 10, 10), Color3.fromRGB(120, 120, 120), Color3.fromRGB(255, 255, 255)},
-            ErisRainbow = {Color3.fromRGB(255, 70, 70), Color3.fromRGB(40, 10, 15), Color3.fromRGB(255, 255, 255)},
-            FireEffect = {Color3.fromRGB(255, 70, 20), Color3.fromRGB(255, 140, 50), Color3.fromRGB(255, 220, 120)},
-            NeonPulse = {Color3.fromRGB(0, 255, 170), Color3.fromRGB(120, 255, 220), Color3.fromRGB(210, 255, 240)},
-            GoldenShine = {Color3.fromRGB(255, 210, 60), Color3.fromRGB(255, 240, 170), Color3.fromRGB(255, 255, 255)},
-            IceBlue = {Color3.fromRGB(120, 220, 255), Color3.fromRGB(200, 240, 255), Color3.fromRGB(245, 250, 255)},
-            PurpleGlow = {Color3.fromRGB(170, 90, 255), Color3.fromRGB(220, 180, 255), Color3.fromRGB(255, 245, 255)},
-            MatrixGreen = {Color3.fromRGB(0, 200, 60), Color3.fromRGB(80, 255, 120), Color3.fromRGB(190, 255, 200)},
-            Sunset = {Color3.fromRGB(255, 140, 80), Color3.fromRGB(255, 80, 150), Color3.fromRGB(180, 80, 255)},
-        }
-
-        local entry = {
-            frame = preview,
-            mode = mode,
-            text = PreviewLabel,
-            textGrad = textGrad,
-            glowGrad = glowGrad,
-            barGrad = barGrad,
-        }
-        local sample = previewData[mode] or previewData.Off
-        setPreviewStripColors(entry, sample[1], sample[2], sample[3])
-        table.insert(effectPreviews, entry)
-
-        return preview
-    end
-
-    local function createEffectRow(mode, titleES, titleEN, descES, descEN, accentColor, layoutOrder)
-        local Card = mk("Frame", {
-            Parent = EffectsUI.Grid,
-            Size = UDim2.new(0.5, -5, 0, 136),
-            BackgroundColor3 = Theme.Secondary,
-            BackgroundTransparency = 0.20,
-            BorderSizePixel = 0,
-            ZIndex = 10,
-            LayoutOrder = layoutOrder,
-        })
-        Card:SetAttribute("ThemeRole", "Secondary")
-        corner(Card, 14)
-        local CardStroke = stroke(Card, Theme.Stroke, 1.5, 0.75)
-        CardStroke:SetAttribute("ThemeRole", "Stroke")
-        local CardScale = mk("UIScale", {Parent = Card, Scale = 1})
-
-        local preview = createPreview(Card, mode, accentColor)
-
-        local TitleLabel = mk("TextLabel", {
-            Parent = Card,
-            Size = UDim2.new(1, -20, 0, 18),
-            Position = UDim2.new(0, 10, 0, 76),
-            BackgroundTransparency = 1,
-            Text = GetText(titleES, titleEN),
-            Font = Enum.Font.GothamBlack,
-            TextSize = 13,
-            TextColor3 = Theme.Text,
-            TextXAlignment = Enum.TextXAlignment.Left,
-            TextTruncate = Enum.TextTruncate.AtEnd,
-            ZIndex = 11,
-        })
-        TitleLabel:SetAttribute("ThemeTextRole", "Text")
-        TitleLabel:SetAttribute("TextSpanish", titleES)
-        TitleLabel:SetAttribute("TextEnglish", titleEN)
-
-        local DescLabel = mk("TextLabel", {
-            Parent = Card,
-            Size = UDim2.new(1, -20, 0, 30),
-            Position = UDim2.new(0, 10, 0, 96),
-            BackgroundTransparency = 1,
-            Text = GetText(descES, descEN),
-            Font = Enum.Font.GothamMedium,
-            TextSize = 10,
-            TextColor3 = Theme.TextDim,
-            TextWrapped = true,
-            TextXAlignment = Enum.TextXAlignment.Left,
-            TextYAlignment = Enum.TextYAlignment.Top,
-            TextTruncate = Enum.TextTruncate.AtEnd,
-            ZIndex = 11,
-        })
-        DescLabel:SetAttribute("ThemeTextRole", "TextDim")
-        DescLabel:SetAttribute("TextSpanish", descES)
-        DescLabel:SetAttribute("TextEnglish", descEN)
-
-        local Badge = mk("Frame", {
-            Parent = preview,
-            Size = UDim2.fromOffset(0, 18),
-            AutomaticSize = Enum.AutomaticSize.X,
-            AnchorPoint = Vector2.new(1, 0),
-            Position = UDim2.new(1, -6, 0, 6),
-            BackgroundColor3 = accentColor,
-            BackgroundTransparency = 0.0,
-            BorderSizePixel = 0,
-            ZIndex = 14,
-            Visible = isEffectActive(mode),
-        })
-        Badge:SetAttribute("ThemeRole", "Accent")
-        corner(Badge, 999)
-        mk("UIPadding", {Parent = Badge, PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8)})
-        mk("UIListLayout", {Parent = Badge, FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder})
-        local BadgeCheck = mk("Frame", {Parent = Badge, Size = UDim2.fromOffset(10, 10), BackgroundTransparency = 1, LayoutOrder = 0, ZIndex = 15})
-        RowKit.Icon(BadgeCheck, 103456899356871, 10, 15, "AccentText")
-        local BadgeLabel = mk("TextLabel", {
-            Parent = Badge,
-            Size = UDim2.new(0, 0, 1, 0)
+        local preview = mk("Frame"

@@ -1,4 +1,195 @@
-        From = TabIconCarousel.Offset,
+            }),
+                        Rotation = 90,
+                    }, win)
+                end
+
+                local existingStroke = win:FindFirstChildOfClass("UIStroke")
+                if existingStroke then
+                    existingStroke.Thickness = thisIsCircle and 3 or 2.5
+                end
+
+                local label = win:FindFirstChildOfClass("TextLabel")
+                if label and not winHasLinkedSlider then
+                    label.Size = thisIsCircle and UDim2.new(1, -24, 1, -24) or UDim2.new(1, -24, 1, 0)
+                    label.Position = thisIsCircle and UDim2.new(0, 12, 0, 12) or UDim2.new(0, 12, 0, 0)
+                    label.TextSize = thisIsCircle and 11 or 21
+                    label.TextWrapped = thisIsCircle
+                    label.TextTruncate = thisIsCircle and Enum.TextTruncate.None or Enum.TextTruncate.AtEnd
+                end
+                if floatData.ClampPosition then
+                    pcall(floatData.ClampPosition)
+                end
+            end
+        end
+    end
+    Window.TopBarArt     = TopBarArt
+    Window.TabListArt    = TabListArt
+
+    local LibrarySizePresets = {
+        Small  = { Width = 500,  Height = 430 },
+        Large  = { Width = 760,  Height = 720 },
+        PC     = { Width = 920,  Height = 620 },
+    }
+
+    local LibrarySizeMode = ((SavedConfig.LibrarySizeMode or "Small") == "Large") and "Large" or "Small"
+
+    local function getCurrentLibraryPreset()
+        return LibrarySizePresets[LibrarySizeMode] or LibrarySizePresets.Small
+    end
+
+    Window.DetectPlatformType = function()
+        local preferredInput = nil
+        pcall(function()
+            local preferred = UserInputService.PreferredInput
+            if preferred == Enum.PreferredInput.KeyboardAndMouse then
+                preferredInput = "PC"
+            elseif preferred == Enum.PreferredInput.Touch then
+                preferredInput = "Mobile"
+            end
+        end)
+        if preferredInput then return preferredInput end
+
+        local hasKeyboard, hasMouse, hasTouch = false, false, false
+        pcall(function() hasKeyboard = UserInputService.KeyboardEnabled end)
+        pcall(function() hasMouse    = UserInputService.MouseEnabled    end)
+        pcall(function() hasTouch    = UserInputService.TouchEnabled    end)
+
+        local screenX = 0
+        pcall(function()
+            screenX = workspace.CurrentCamera.ViewportSize.X
+        end)
+
+        if hasKeyboard and hasMouse and not hasTouch then return "PC"     end
+        if hasTouch and not hasMouse and not hasKeyboard then return "Mobile" end
+        return (screenX >= 1080) and "PC" or "Mobile"
+    end
+
+    Window.UpdateWindowSize = function()
+        local effectiveMode = LibrarySizeMode
+
+        local platformMode = SavedConfig.PlatformMode or "Auto"
+        if platformMode == "Auto" then
+            if Window.DetectPlatformType() == "PC" then
+                effectiveMode = "PC"
+            end
+        elseif platformMode == "PC" then
+            effectiveMode = "PC"
+        end
+
+        local preset = LibrarySizePresets[effectiveMode] or LibrarySizePresets.Small
+        local screen  = ScreenGui.AbsoluteSize
+        local width   = preset.Width
+        local height  = preset.Height
+
+        if screen.X > 0 and screen.Y > 0 then
+            width  = math.min(width,  math.floor(screen.X * 0.92))
+            height = math.min(height, math.floor(screen.Y * 0.92))
+        end
+
+        shownSize = UDim2.new(0, width, 0, height)
+        if Main and not isMaximized then
+            Main.Size        = shownSize
+            normalWindowSize = shownSize
+        end
+    end
+
+    Window.UpdateWindowSize()
+    ScreenGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(Window.UpdateWindowSize)
+
+    function Window:SetLibraryVersion(isLarge)
+        LibrarySizeMode = isLarge and "Large" or "Small"
+        self.LibrarySizeMode = LibrarySizeMode
+        self.LibraryHeight = getCurrentLibraryPreset().Height
+        SavedConfig.LibrarySizeMode = LibrarySizeMode
+        SavedConfig.LibraryHeight = self.LibraryHeight
+        SaveConfig()
+        Window.UpdateWindowSize()
+    end
+
+    Window.LibrarySizeMode = LibrarySizeMode
+    Window.LibraryHeight = getCurrentLibraryPreset().Height
+
+    -- Opcional: reutiliza la mecanica de iconos de TestUI_sprite_v7 sin cambiar
+    -- la navegacion original por defecto. Solo se activa desde Ajustes.
+    local TabIconCarousel = {
+        Enabled = false,
+        Items = {},
+        Offset = 0,
+        Velocity = 0,
+        ViewW = 0,
+        Anim = nil,
+        ActiveTab = nil,
+        Spin = 0,
+        LastOffset = 0,
+    }
+
+    local TAB_ICON_SIZE = 42
+    local TAB_ICON_GAP = 6
+    local TAB_ICON_STEP = TAB_ICON_SIZE + TAB_ICON_GAP
+    local TAB_DRAG_THRESHOLD = 7
+    local TAB_FRICTION = 4.2
+    local TAB_SPIN_GAIN = 0.6
+    local TAB_SPIN_MAX = 24
+    local TAB_SPIN_DECAY = 9
+
+    local function tabCarouselScale()
+        local s = MainScale.Scale
+        if type(s) ~= "number" or s < 0.05 then return 1 end
+        return s
+    end
+
+    local function applyTabCarouselSpin()
+        local spin = TabIconCarousel.Spin
+        for _, item in ipairs(TabIconCarousel.Items) do
+            local rotor = item.Tab and item.Tab.IconLabel
+            if rotor then
+                rotor.Rotation = spin * (0.6 + 0.8 * (item.Dist or 0))
+            end
+        end
+    end
+
+    local function renderTabCarousel()
+        if not TabIconCarousel.Enabled then return end
+        local count = #TabIconCarousel.Items
+        local viewW = TabIconCarousel.ViewW
+        if count == 0 or viewW <= 0 then return end
+
+        local length = count * TAB_ICON_STEP
+        TabIconCarousel.Offset = TabIconCarousel.Offset % length
+        local moved = ((TabIconCarousel.Offset - (TabIconCarousel.LastOffset or TabIconCarousel.Offset) + length / 2) % length) - length / 2
+        TabIconCarousel.LastOffset = TabIconCarousel.Offset
+        TabIconCarousel.Spin = math.clamp(TabIconCarousel.Spin - moved * TAB_SPIN_GAIN, -TAB_SPIN_MAX, TAB_SPIN_MAX)
+
+        for index, item in ipairs(TabIconCarousel.Items) do
+            local x = (((index - 1) * TAB_ICON_STEP - TabIconCarousel.Offset + TAB_ICON_SIZE) % length) - TAB_ICON_SIZE
+            item.Button.Position = UDim2.new(0, x + TAB_ICON_SIZE / 2, 0.5, 0)
+            local d = math.abs((x + TAB_ICON_SIZE / 2) - viewW / 2) / math.max(viewW / 2, 1)
+            local edge = math.clamp((d - 0.6) / 0.4, 0, 1)
+            item.Scale.Scale = 1 - 0.2 * edge
+            item.Dist = math.clamp(d, 0, 1)
+        end
+        applyTabCarouselSpin()
+    end
+
+    local function focusTabCarousel(tab, animate)
+        if not TabIconCarousel.Enabled or TabIconCarousel.ViewW <= 0 then return end
+        local index
+        for i, item in ipairs(TabIconCarousel.Items) do
+            if item.Tab == tab then
+                index = i
+                break
+            end
+        end
+        if not index then return end
+
+        local length = #TabIconCarousel.Items * TAB_ICON_STEP
+        local target = (index - 1) * TAB_ICON_STEP + TAB_ICON_SIZE / 2 - TabIconCarousel.ViewW / 2
+        local delta = (target - TabIconCarousel.Offset + length / 2) % length - length / 2
+        TabIconCarousel.Velocity = 0
+
+        if animate then
+            TabIconCarousel.Anim = {
+                From = TabIconCarousel.Offset,
                 To = TabIconCarousel.Offset + delta,
                 T0 = os.clock(),
                 Dur = 0.35,
@@ -357,11 +548,13 @@
             AutomaticCanvasSize = Enum.AutomaticSize.Y,
         }, ContentArea)
         TabPage:SetAttribute("YYTabPage", true) -- resetScrollTop no la sube si la estás mirando
-        mk("UIListLayout", {
+        local TabPageLayout = mk("UIListLayout", {
             Padding = UDim.new(0, 6),
             SortOrder = Enum.SortOrder.LayoutOrder,
             VerticalAlignment = Enum.VerticalAlignment.Top,
         }, TabPage)
+        -- Ajustes > Columnas: con 2 columnas esta página se acomoda a mano (ver Window._ColsRegister)
+        if Window._ColsRegister then pcall(Window._ColsRegister, TabPage, TabPageLayout) end
 
         local function clampTabScroll()
             task.defer(function()
@@ -757,165 +950,4 @@
                     PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8),
                     PaddingTop = UDim.new(0, 7), PaddingBottom = UDim.new(0, 7),
                 }, b)
-                -- ícono navideño de la sección (solo tema Navidad; ver Window._SegNavIconNames)
-                local navName = Window._SegNavIconNames and Window._SegNavIconNames[seg.Id]
-                if navName then
-                    local navImg = mk("ImageLabel", {
-                        Name = "YYSegIcon",
-                        AnchorPoint = Vector2.new(1, 0.5),
-                        Position = UDim2.new(0, -2, 0.5, 0),
-                        Size = UDim2.fromOffset(24, 24),
-                        BackgroundTransparency = 1,
-                        ScaleType = Enum.ScaleType.Fit,
-                        Visible = false,
-                        ZIndex = 11,
-                    }, b)
-                    local item = { img = navImg, pad = segPad, name = navName }
-                    table.insert(Window._SegNavIcons, item)
-                    pcall(Window._RefreshSegIcon, item)
-                end
-                corner(b, 18)
-                stroke(b, Theme.Stroke, 1, 0.75)
-                buttons[seg.Id] = b
-                b.MouseButton1Click:Connect(function() choose(seg.Id) end)
-            end
-            end
-            buildButtons(segments)
-            -- lo que se agregue después a la pestaña también se ordena por sección
-            TabPage.ChildAdded:Connect(function(ch)
-                if selected and not applying and ch ~= Bar then task.defer(apply) end
-            end)
-            self._Segments = { Assign = assign, Parked = parked, Bar = Bar }
-            if segments[1] then choose(segments[1].Id) end
-            return {
-                Select = choose,
-                Refresh = apply,
-                GetSelected = function() return selected end,
-                Bar = Bar,
-                Parked = parked,
-                SetSegments = function(list)
-                    buildButtons(list)
-                    local still = false
-                    for _, s in ipairs(segments) do if s.Id == selected then still = true end end
-                    if still then paint() apply() elseif segments[1] then choose(segments[1].Id) end
-                end,
-            }
-        end
-
-        local function Select()
-            TabIconCarousel.ActiveTab = Tab
-            -- pestaña que estaba abierta (para la animación de cambio)
-            local prevTab = nil
-            for _, t in pairs(Window.Tabs) do
-                if t ~= Tab and t.Page and t.Page.Visible then prevTab = t end
-            end
-            local wasOpen = TabPage.Visible
-            for _, t in pairs(Window.Tabs) do
-                t.Page.Visible = false
-                t.Button.TextColor3 = Theme.Text
-                t.Button.BackgroundColor3 = Theme.Background
-                t.Button.BackgroundTransparency = Theme.TransparentTabs and 1 or 0
-            end
-            TabButton.BackgroundTransparency = 0
-            TabPage.Visible = true
-            TabPage.CanvasPosition = Vector2.new(0, 0)
-            task.defer(function()
-                if TabPage and TabPage.Parent then
-                    TabPage.CanvasPosition = Vector2.new(0, 0)
-                end
-            end)
-            TabButton.TextColor3 = Color3.fromRGB(255, 255, 255)
-            TabButton.BackgroundColor3 = Theme.TabActive
-            if Window._RefreshCompactNavigation then Window._RefreshCompactNavigation() end
-            if Window._DecorateActiveTab then pcall(Window._DecorateActiveTab, Tab) end
-            if not wasOpen and Window._AnimateTabSwitch then pcall(Window._AnimateTabSwitch, prevTab, Tab) end
-        end
-
-        TabButton.MouseButton1Click:Connect(function()
-            if not TabIconCarousel.Enabled then
-                Select()
-            end
-        end)
-
-        TabButton.MouseEnter:Connect(function()
-            local isActive = (TabPage.Visible)
-            if not isActive then
-                TweenService:Create(TabButton, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-                    {BackgroundTransparency = 0.30}):Play()
-            end
-        end)
-        TabButton.MouseLeave:Connect(function()
-            local isActive = (TabPage.Visible)
-            if not isActive then
-                TweenService:Create(TabButton, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-                    {BackgroundTransparency = (Window._SpotifyAmbient and Window._SpotifyAmbient.Active) and 1 or (Theme.TransparentTabs and 1 or 0)}):Play()
-            end
-        end)
-        TabButton.InputBegan:Connect(function(inp)
-            if inp.UserInputType == Enum.UserInputType.Touch then
-                local isActive = (TabPage.Visible)
-                if not isActive then
-                    TweenService:Create(TabButton, TweenInfo.new(0.10, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-                        {BackgroundTransparency = 0.35}):Play()
-                end
-            end
-        end)
-        TabButton.InputEnded:Connect(function(inp)
-            if inp.UserInputType == Enum.UserInputType.Touch then
-                local isActive = (TabPage.Visible)
-                if not isActive then
-                    TweenService:Create(TabButton, TweenInfo.new(0.20, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-                        {BackgroundTransparency = (Window._SpotifyAmbient and Window._SpotifyAmbient.Active) and 1 or (Theme.TransparentTabs and 1 or 0)}):Play()
-                end
-            end
-        end)
-
-        table.insert(Window.Tabs, Tab)
-        Tab.Select = Select
-        if Window._RegisterCompactTab then Window._RegisterCompactTab(Tab) end
-        Window._RegisterCarouselTab(Tab, TabButton, Select)
-        if #Window.Tabs == 1 then Select() end
-        if SavedConfig.TabIconLayout == "Carousel" then
-            Window._RefreshTabIconLayout()
-        end
-
-
-        function Tab:CreateFloatingToggle(textSpanish, textEnglishOrDefault, defaultOrCallback, callback, creditInfo)
-            local textEnglish = textSpanish
-            local default, cb
-
-            if type(textEnglishOrDefault) == "string" then
-                textEnglish = textEnglishOrDefault
-                default = defaultOrCallback
-                cb = callback
-            else
-                default = textEnglishOrDefault
-                cb = defaultOrCallback
-            end
-
-            local displayText = GetText(textSpanish, textEnglish)
-            local state = default or false
-            local isFloating = false
-            local isLocked = false
-
-
-            local tog = self:CreateToggle(textSpanish, textEnglish, state, function(newState)
-                state = newState
-                pcall(cb, state)
-            end, nil, creditInfo)
-
-            local Holder     = tog.Holder
-            local HolderSwitch = tog.Switch
-            local HolderClick  = tog.Click
-
-            local credHasBadge = type(creditInfo) == "table" and (creditInfo.imageId or creditInfo.name) and true or false
-            local credHasDesc  = type(creditInfo) == "table" and type(creditInfo.description) == "string" and #creditInfo.description > 0
-            local hasCredit    = credHasBadge or credHasDesc
-            local credZoneH    = (credHasBadge and credHasDesc) and 110 or 90
-            local credRowY     = credZoneH + 4
-
-            Holder.Size = hasCredit and UDim2.new(1, 0, 0, credZoneH + 38) or UDim2.new(1, 0, 0, 92)
-            HolderSwitch.Position = hasCredit and UDim2.new(1, -66, 0, math.floor(credZoneH / 2) - 14) or UDim2.new(1, -66, 0, 18)
-
-            local DetachBtn = mk("TextButton", {
-                Parent
+                -- íc
