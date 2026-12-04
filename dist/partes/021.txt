@@ -1,4 +1,6 @@
- end
+  end)
+            self._Segments = { Assign = assign, Parked = parked, Bar = Bar }
+            if segments[1] then choose(segments[1].Id) end
             return {
                 Select = choose,
                 Refresh = apply,
@@ -127,6 +129,7 @@
             local credRowY     = credZoneH + 4
 
             Holder.Size = hasCredit and UDim2.new(1, 0, 0, credZoneH + 38) or UDim2.new(1, 0, 0, 92)
+            if hasCredit then Holder:SetAttribute("YYCredit", true) end -- Columnas: siempre a lo ancho
             HolderSwitch.Position = hasCredit and UDim2.new(1, -66, 0, math.floor(credZoneH / 2) - 14) or UDim2.new(1, -66, 0, 18)
 
             local DetachBtn = mk("TextButton", {
@@ -502,6 +505,32 @@
                         status.Position = UDim2.new(0, 16, 0, narrow and 25 or 38)
                     end
                     local y = narrow and 48 or 18
+                    -- Columnas (2): la fila de botones va dentro de un carrusel que se desliza de costado (idea de Nick),
+                    -- así no se sale de la tarjeta angosta. Fuera de ese modo queda como siempre.
+                    local rowMode = narrow and Holder:FindFirstChild("YYColCap") ~= nil
+                    local rowBtns = { ComboBtn, FavBtn, DetachBtn, PinBtn, HolderSwitch }
+                    local row = Holder:FindFirstChild("YYBtnRow")
+                    if rowMode then
+                        if not row then
+                            row = mk("ScrollingFrame", {
+                                Name = "YYBtnRow", Parent = Holder, BackgroundTransparency = 1, BorderSizePixel = 0,
+                                Position = UDim2.new(0, 8, 0, 42), Size = UDim2.new(1, -16, 0, 44),
+                                ScrollingDirection = Enum.ScrollingDirection.X, ScrollBarThickness = 0,
+                                AutomaticCanvasSize = Enum.AutomaticSize.X, CanvasSize = UDim2.new(), ZIndex = HolderSwitch.ZIndex,
+                                ElasticBehavior = Enum.ElasticBehavior.Always,
+                            })
+                            mk("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8),
+                                HorizontalAlignment = Enum.HorizontalAlignment.Center, VerticalAlignment = Enum.VerticalAlignment.Center,
+                                SortOrder = Enum.SortOrder.LayoutOrder }, row)
+                        end
+                        for i, b in ipairs(rowBtns) do
+                            if b.Parent ~= row then b.Parent = row end
+                            b.LayoutOrder = i
+                        end
+                    else
+                        for _, b in ipairs(rowBtns) do if b.Parent ~= Holder then b.Parent = Holder end end
+                        if row then row:Destroy() end
+                    end
                     HolderSwitch.Position = UDim2.new(1, -66, 0, y)
                     ComboBtn.Position = UDim2.new(1, -194, 0, y + 2)
                     FavBtn.Position = UDim2.new(1, -164, 0, y - 1)
@@ -835,44 +864,4 @@
 
                     local clampedX = maxX < minX and ((viewport.X - windowSize.X) / 2) - pos.X.Scale * viewport.X
                         or math.clamp(pos.X.Offset, minX, maxX)
-                    local clampedY = maxY < minY and ((viewport.Y - windowSize.Y) / 2) - pos.Y.Scale * viewport.Y
-                        or math.clamp(pos.Y.Offset, minY, maxY)
-
-                    if clampedX ~= pos.X.Offset or clampedY ~= pos.Y.Offset then
-                        FloatingWindow.Position = UDim2.new(pos.X.Scale, clampedX, pos.Y.Scale, clampedY)
-                    end
-                end
-
-                clampFloatingWindow()
-                track(Window.ScreenGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(clampFloatingWindow))
-
-                FloatClick.InputBegan:Connect(function(input)
-                    if (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) and not isLocked then
-                        dragging = false
-                        dragMoved = false
-                        dragStart = input.Position
-                        startPos = FloatingWindow.Position
-                    end
-                end)
-
-                track(UserInputService.InputChanged:Connect(function(input)
-                    if dragStart and not isLocked and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-                        local delta = input.Position - dragStart
-                        if delta.Magnitude > 4 then
-                            dragging = true
-                            dragMoved = true
-                            FloatingWindow.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
-                            clampFloatingWindow()
-                        end
-                    end
-                end))
-
-                track(UserInputService.InputEnded:Connect(function(input)
-                    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-                        task.defer(function() dragging = false end)
-                        dragStart = nil
-                    end
-                end))
-
-                table.insert(Window.FloatingToggles, {
-                    Windo
+        

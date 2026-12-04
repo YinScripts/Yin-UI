@@ -1,4 +1,88 @@
-r track.audioURL or ""
+
+        return (tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+    end
+
+    local function clamp(v, minV, maxV)
+        if v < minV then return minV end
+        if v > maxV then return maxV end
+        return v
+    end
+
+    local function durationToSeconds(duration)
+        if type(duration) == "number" then
+            return math.max(0, math.floor(duration))
+        end
+
+        local text = trim(duration)
+        if text == "" then
+            return 0
+        end
+
+        local mm, ss = text:match("^(%d+):(%d+)$")
+        if mm and ss then
+            return tonumber(mm) * 60 + tonumber(ss)
+        end
+
+        local numeric = tonumber(text)
+        return numeric and math.max(0, math.floor(numeric)) or 0
+    end
+
+    local function secondsToClock(seconds)
+        seconds = math.max(0, math.floor(tonumber(seconds) or 0))
+        local mm = math.floor(seconds / 60)
+        local ss = seconds % 60
+        return string.format("%d:%02d", mm, ss)
+    end
+
+    local function safeDestroy(instance)
+        if instance then
+            pcall(function()
+                instance:Destroy()
+            end)
+        end
+    end
+
+    local function destroyAllSpotifySounds()
+        local function clean(parent)
+            if not parent then
+                return
+            end
+            for _, inst in ipairs(parent:GetDescendants()) do
+                if inst:IsA("Sound") and inst.Name == "YY_Spotify_CurrentSound" then
+                    pcall(function()
+                        inst:Stop()
+                    end)
+                    safeDestroy(inst)
+                end
+            end
+        end
+
+        clean(workspace)
+        if game:GetService("SoundService") then
+            clean(game:GetService("SoundService"))
+        end
+    end
+
+    local function normalizeTrack(track, index)
+        if type(track) ~= "table" then
+            return nil
+        end
+
+        local name = track.Name or track.name or track.Title or track.title or ("Track " .. tostring(index))
+        local artist = track.Artist or track.artist or ""
+        local duration = track.Duration or track.duration or "0:00"
+        if type(duration) == "number" then
+            duration = secondsToClock(duration)
+        else
+            duration = trim(duration)
+            if duration == "" then
+                duration = "0:00"
+            end
+        end
+
+        local cover = track.Cover or track.cover or track.CoverId or track.coverId or track.coverUrl or ""
+        local coverDownloadUrl = track.CoverURL or track.coverURL or track.CoverUrl or ""
+        local audioUrl = track.AudioURL or track.audioUrl or track.AudioUrl or track.audioURL or ""
 
         local safeName = tostring(name):lower():gsub("[^%w]+", "_"):gsub("_+", "_"):gsub("^_", ""):gsub("_$", "")
         if safeName == "" then
@@ -1190,56 +1274,4 @@ r track.audioURL or ""
 
     UserSongURL.FocusLost:Connect(function()
         local originalUrl = trim(UserSongURL.Text)
-        local normalizedUrl = normalizeDownloadUrl(originalUrl)
-        if normalizedUrl ~= originalUrl then
-            UserSongURL.Text = normalizedUrl
-            UserSongStatus.Text = GetText("Enlace de GitHub convertido a descarga directa.", "GitHub link converted to a direct download.")
-            UserSongStatus.TextColor3 = spotifyGreen
-        end
-    end)
-
-    UserSongCover.FocusLost:Connect(function()
-        local originalUrl = trim(UserSongCover.Text)
-        local normalizedUrl = normalizeDownloadUrl(originalUrl)
-        if normalizedUrl ~= originalUrl then UserSongCover.Text = normalizedUrl end
-    end)
-
-    local function addUserSong()
-        local name = trim(UserSongName.Text)
-        local artist = trim(UserSongArtist.Text)
-        local audioUrl = normalizeDownloadUrl(UserSongURL.Text)
-        local coverUrl = normalizeDownloadUrl(UserSongCover.Text)
-
-        if name == "" or artist == "" or audioUrl == "" then
-            UserSongStatus.TextColor3 = Color3.fromRGB(255, 125, 125)
-            UserSongStatus.Text = GetText("Completá nombre, artista y enlace MP3.", "Enter the song title, artist, and MP3 link.")
-            return
-        end
-        if #name > 100 or #artist > 100 then
-            UserSongStatus.TextColor3 = Color3.fromRGB(255, 125, 125)
-            UserSongStatus.Text = GetText("El nombre y el artista deben tener 100 caracteres o menos.", "Song title and artist must be 100 characters or fewer.")
-            return
-        end
-        if not isDirectMp3Url(audioUrl) then
-            UserSongStatus.TextColor3 = Color3.fromRGB(255, 125, 125)
-            UserSongStatus.Text = GetText("El enlace debe ser HTTPS y terminar en .mp3. Los enlaces de GitHub se convierten automáticamente.", "The link must be HTTPS and end in .mp3. GitHub links are converted automatically.")
-            return
-        end
-        if coverUrl ~= "" and not coverUrl:match("^https://") then
-            UserSongStatus.TextColor3 = Color3.fromRGB(255, 125, 125)
-            UserSongStatus.Text = GetText("La portada debe usar un enlace HTTPS directo.", "The cover must use a direct HTTPS link.")
-            return
-        end
-
-        local slug = (name .. "_" .. artist):lower():gsub("[^%w]+", "_"):gsub("^_+", ""):gsub("_+$", "")
-        if slug == "" then slug = "user_song" end
-        local id = "user_" .. tostring(os.time()) .. "_" .. tostring(math.random(1000, 9999))
-        local track = {
-            Id = id,
-            Name = name,
-            Artist = artist,
-            Duration = "0:00",
-            Cover = "",
-            CoverURL = coverUrl,
-            CoverCacheName = coverUrl ~= "" and (slug .. "_" .. id .. "_cover.jpg") or "",
-     
+        local normalizedUrl = normalizeDownloadUr

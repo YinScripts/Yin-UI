@@ -1,4 +1,56 @@
-       AudioURL = audioUrl,
+l(originalUrl)
+        if normalizedUrl ~= originalUrl then
+            UserSongURL.Text = normalizedUrl
+            UserSongStatus.Text = GetText("Enlace de GitHub convertido a descarga directa.", "GitHub link converted to a direct download.")
+            UserSongStatus.TextColor3 = spotifyGreen
+        end
+    end)
+
+    UserSongCover.FocusLost:Connect(function()
+        local originalUrl = trim(UserSongCover.Text)
+        local normalizedUrl = normalizeDownloadUrl(originalUrl)
+        if normalizedUrl ~= originalUrl then UserSongCover.Text = normalizedUrl end
+    end)
+
+    local function addUserSong()
+        local name = trim(UserSongName.Text)
+        local artist = trim(UserSongArtist.Text)
+        local audioUrl = normalizeDownloadUrl(UserSongURL.Text)
+        local coverUrl = normalizeDownloadUrl(UserSongCover.Text)
+
+        if name == "" or artist == "" or audioUrl == "" then
+            UserSongStatus.TextColor3 = Color3.fromRGB(255, 125, 125)
+            UserSongStatus.Text = GetText("Completá nombre, artista y enlace MP3.", "Enter the song title, artist, and MP3 link.")
+            return
+        end
+        if #name > 100 or #artist > 100 then
+            UserSongStatus.TextColor3 = Color3.fromRGB(255, 125, 125)
+            UserSongStatus.Text = GetText("El nombre y el artista deben tener 100 caracteres o menos.", "Song title and artist must be 100 characters or fewer.")
+            return
+        end
+        if not isDirectMp3Url(audioUrl) then
+            UserSongStatus.TextColor3 = Color3.fromRGB(255, 125, 125)
+            UserSongStatus.Text = GetText("El enlace debe ser HTTPS y terminar en .mp3. Los enlaces de GitHub se convierten automáticamente.", "The link must be HTTPS and end in .mp3. GitHub links are converted automatically.")
+            return
+        end
+        if coverUrl ~= "" and not coverUrl:match("^https://") then
+            UserSongStatus.TextColor3 = Color3.fromRGB(255, 125, 125)
+            UserSongStatus.Text = GetText("La portada debe usar un enlace HTTPS directo.", "The cover must use a direct HTTPS link.")
+            return
+        end
+
+        local slug = (name .. "_" .. artist):lower():gsub("[^%w]+", "_"):gsub("^_+", ""):gsub("_+$", "")
+        if slug == "" then slug = "user_song" end
+        local id = "user_" .. tostring(os.time()) .. "_" .. tostring(math.random(1000, 9999))
+        local track = {
+            Id = id,
+            Name = name,
+            Artist = artist,
+            Duration = "0:00",
+            Cover = "",
+            CoverURL = coverUrl,
+            CoverCacheName = coverUrl ~= "" and (slug .. "_" .. id .. "_cover.jpg") or "",
+            AudioURL = audioUrl,
             CacheName = "YinYang_UserSong_" .. slug .. "_" .. id .. ".mp3",
             IsUserSong = true,
         }
@@ -1097,74 +1149,4 @@
             Parent = parent,
             BackgroundColor3 = Color3.fromRGB(255, 255, 255),
             BackgroundTransparency = 0.92,
-            BorderSizePixel = 0,
-            Text = text,
-            TextColor3 = Color3.fromRGB(235, 235, 235),
-            Font = Enum.Font.GothamBold,
-            TextSize = 11,
-            AutoButtonColor = false,
-            ZIndex = 44,
-        })
-        corner(chip, 999)
-        return chip
-    end
-    PM.paintChip = function(chip, on)
-        chip.BackgroundColor3 = on and spotifyGreen or Color3.fromRGB(255, 255, 255)
-        chip.BackgroundTransparency = on and 0 or 0.92
-        chip.TextColor3 = on and Color3.fromRGB(0, 0, 0) or Color3.fromRGB(235, 235, 235)
-    end
-
-    local function applyPlaybackVolume(value)
-        SpotifyState.PlaybackVolume = clamp(value, 0, 1)
-        if SpotifyState.CurrentSound then pcall(function() SpotifyState.CurrentSound.Volume = SpotifyState.PlaybackVolume end) end
-        refreshSpotifyPlaybackMenu(); refreshSpotifyFloatingPlayer()
-    end
-    local function applyPlaybackSpeed(value)
-        SpotifyState.PlaybackSpeed = clamp(value, 0.50, 2)
-        if SpotifyState.CurrentSound then pcall(function() SpotifyState.CurrentSound.PlaybackSpeed = SpotifyState.PlaybackSpeed end) end
-        refreshSpotifyPlaybackMenu(); refreshSpotifyFloatingPlayer()
-    end
-
-    PM.VolumeBox = PM.section(1, 52)
-    PM.label(PM.VolumeBox, "Volumen", 0)
-    PM.VolumeValue = PM.valueLabel(PM.VolumeBox, 0)
-    PM.VolumeTrack = mk("Frame", {
-        Parent = PM.VolumeBox,
-        Size = UDim2.new(1, -14, 0, 4),
-        Position = UDim2.new(0, 7, 0, 34),
-        BackgroundColor3 = Color3.fromRGB(77, 77, 77),
-        BorderSizePixel = 0,
-        ZIndex = 43,
-    })
-    corner(PM.VolumeTrack, 999)
-    PM.VolumeFill = mk("Frame", {
-        Parent = PM.VolumeTrack,
-        Size = UDim2.new(0.75, 0, 1, 0),
-        BackgroundColor3 = spotifyGreen,
-        BorderSizePixel = 0,
-        ZIndex = 44,
-    })
-    corner(PM.VolumeFill, 999)
-    PM.VolumeKnob = mk("Frame", {
-        Parent = PM.VolumeTrack,
-        Size = UDim2.fromOffset(14, 14),
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.new(0.75, 0, 0.5, 0),
-        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-        BorderSizePixel = 0,
-        ZIndex = 45,
-    })
-    corner(PM.VolumeKnob, 999)
-    PM.VolumeHit = mk("TextButton", {
-        Parent = PM.VolumeBox,
-        Size = UDim2.new(1, 0, 0, 30),
-        Position = UDim2.new(0, 0, 0, 21),
-        BackgroundTransparency = 1,
-        Text = "",
-        AutoButtonColor = false,
-        ZIndex = 46,
-    })
-    PM.volumeFromX = function(x)
-        local pos, size = PM.VolumeTrack.AbsolutePosition.X, PM.VolumeTrack.AbsoluteSize.X
-        if size <= 0 then return end
-        local pct
+            BorderSiz

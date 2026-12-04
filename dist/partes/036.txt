@@ -1,4 +1,71 @@
-ntShade", Parent = Main,
+ndColor3 = Color3.fromRGB(255, 55, 55),
+        BorderSizePixel = 0,
+        Visible = false,
+        ZIndex = 20,
+    })
+    corner(ChatBadge, 999)
+    local ChatBadgeLabel = mk("TextLabel", {
+        Parent = ChatBadge,
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundTransparency = 1,
+        Text = "0",
+        Font = Enum.Font.GothamBold,
+        TextSize = 10,
+        TextColor3 = Color3.fromRGB(255, 255, 255),
+        ZIndex = 21,
+    })
+    local lastBadge = 0
+    local function setChatBadge(total)
+        total = tonumber(total) or 0
+        ChatBadge.Visible = total > 0
+        if total > 0 then
+            ChatBadgeLabel.Text = total > 99 and "99+" or tostring(total)
+            if total > lastBadge then
+                ChatBadge.Size = UDim2.fromOffset(10, 10)
+                TweenService:Create(ChatBadge, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = UDim2.fromOffset(18, 18) }):Play()
+            end
+        end
+        lastBadge = total
+    end
+
+    local okChat, chatResult = pcall(YinYang._BuildChatGlobal, {
+        Host = ChatHost,
+        Glass = function(parent)
+            local image = mk("ImageLabel", {Name = "ChatGlass", Parent = parent,
+                Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
+                ImageTransparency = 0.35, ScaleType = Enum.ScaleType.Stretch, ZIndex = parent.ZIndex})
+            corner(image, 18)
+            YinIcons.get("spotify-glass", function(asset) if image.Parent then image.Image = asset end end)
+        end,
+        OverlayParent = ScreenGui.Parent,
+        OnlineLabel = TopBarOnlineLabel,
+        SetBadge = setChatBadge,
+        Open = function()
+            pcall(function() Window:Show() end)
+            if ChatTab.Select then ChatTab.Select() end
+        end,
+    })
+    if okChat and type(chatResult) == "table" then
+        ChatApi = chatResult
+        local spotify = Window._SpotifyAmbient
+        if spotify and spotify.Active and spotify.Saved and spotify.Saved.visible then
+            spotify.Saved.visible[TopBarCounter] = true
+        else
+            TopBarCounter.Visible = true
+        end
+        if SavedConfig.ChatCornerMessages == false then
+            pcall(ChatApi.SetSideNotifs, false)
+        end
+        ScreenGui.Destroying:Connect(function() pcall(ChatApi.Destroy) end)
+    else
+        warn("[ChatGlobal] No se pudo iniciar el chat: " .. tostring(chatResult))
+    end
+
+    -- Vista inmersiva del chat: un único fondo del tema cubre toda la ventana.
+    do
+        local A = {Active = false}
+        Window._ChatAmbient = A
+        local shade = mk("Frame", {Name = "ChatAmbientShade", Parent = Main,
             Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(8, 7, 11),
             BackgroundTransparency = 0.48, BorderSizePixel = 0, Visible = false, ZIndex = 6})
         corner(shade, 10)
@@ -911,67 +978,4 @@ ntShade", Parent = Main,
     end
     -- chips (segmentado): opts = { {key, es, en}, ... }
     local function chips(parent, opts, order, onPick, height)
-        local row = mk("ScrollingFrame", {
-            Parent = parent,
-            Size = UDim2.new(1, 0, 0, height or 28),
-            BackgroundTransparency = 1,
-            BorderSizePixel = 0,
-            ScrollingDirection = Enum.ScrollingDirection.X,
-            AutomaticCanvasSize = Enum.AutomaticSize.X,
-            CanvasSize = UDim2.new(0, 0, 0, 0),
-            ScrollBarThickness = 0,
-            LayoutOrder = order,
-            ZIndex = Z + 3,
-        })
-        list(row, 6, true)
-        local items = {}
-        local api = {}
-        function api.Set(key)
-            for k, it in pairs(items) do
-                local on = k == key
-                it.BackgroundColor3 = on and Theme.Accent or Theme.Background
-                it.BackgroundTransparency = on and 0 or 0.3
-                it.TextColor3 = on and Theme.AccentText or Theme.Text
-                it:SetAttribute("ThemeRole", on and "Accent" or "Background")
-                it:SetAttribute("ThemeTextRole", on and "AccentText" or "Text")
-            end
-            api.Value = key
-        end
-        for i, o in ipairs(opts) do
-            local b = mk("TextButton", {
-                Parent = row,
-                Size = UDim2.fromOffset(0, (height or 28) - 2),
-                AutomaticSize = Enum.AutomaticSize.X,
-                BackgroundColor3 = Theme.Background,
-                BorderSizePixel = 0,
-                TextSize = 11,
-                Font = Enum.Font.GothamBold,
-                LayoutOrder = i,
-                ZIndex = Z + 4,
-            })
-            b:SetAttribute("IgnoreTextEffect", true)
-            L(b, o[2], o[3])
-            corner(b, 999)
-            pad(b, 0, 11, 11, 0)
-            local sc = mk("UIScale", { Parent = b, Scale = 1 })
-            b.MouseButton1Down:Connect(function() TweenService:Create(sc, TweenInfo.new(0.07), { Scale = 0.9 }):Play() end)
-            b.MouseButton1Up:Connect(function() TweenService:Create(sc, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play() end)
-            b.MouseLeave:Connect(function() sc.Scale = 1 end)
-            b.MouseButton1Click:Connect(function()
-                playSound(Sounds.Click, 0.35)
-                api.Set(o[1])
-                onPick(o[1])
-            end)
-            items[o[1]] = b
-        end
-        api.Row = row
-        api.Items = items
-        return api
-    end
-    local function fmtNum(v, step)
-        if step >= 1 then return tostring(math.floor(v + 0.5)) end
-        if step >= 0.1 then return string.format("%.1f", v) end
-        return string.format("%.2f", v)
-    end
-    local function toHex(c)
-        return string.format("#%02X%02X%02X", m
+        local row = mk("ScrollingFra

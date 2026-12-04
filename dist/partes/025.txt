@@ -1,4 +1,72 @@
-      Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -9, 1, -9),
+s[i] = { Card = Card, Stroke = CardStroke, Label = Label }
+
+                Btn.MouseButton1Click:Connect(function()
+                    playSound(Sounds.Click, 0.5)
+                    local isSelected
+                    if selectable then
+                        if selectedIndex == i then
+                            selectedIndex = nil
+                            isSelected = false
+                        else
+                            selectedIndex = i
+                            isSelected = true
+                        end
+                        refreshSelection()
+                    else
+                        isSelected = true
+                    end
+                    pcall(callback, item, i, isSelected)
+                end)
+            end
+
+            refreshSelection()
+            if contentParent == TabPage then resetScrollTop(TabPage) end
+
+            return {
+                Holder = GridHolder,
+                GetSelected = function()
+                    return selectedIndex
+                end,
+                SetSelected = function(index)
+                    selectedIndex = index
+                    refreshSelection()
+                end,
+            }
+        end
+
+        function Tab:CreateWelcomeCard()
+            if self._homeBuilt then
+                return self._homeRoot
+            end
+
+            self._homeBuilt = true
+
+            local HomeRoot = mk("Frame", {
+                Parent = TabPage,
+                Size = UDim2.new(1, 0, 0, 296),
+                BackgroundTransparency = 1,
+                BorderSizePixel = 0,
+                ClipsDescendants = false,
+                ZIndex = 9,
+            })
+            self._homeRoot = HomeRoot
+
+            -- Marco central de la opción 4. Se dimensiona desde el ancho disponible
+            -- para mantener libre el espacio de las tarjetas también en teléfonos.
+            local diamond = mk("Frame", {
+                Name = "HomeDiamond", Parent = HomeRoot,
+                AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0, 144),
+                Size = UDim2.fromOffset(120, 120), Rotation = 45,
+                BackgroundColor3 = Theme.Secondary, BackgroundTransparency = 0.30,
+                BorderSizePixel = 0, ZIndex = 9,
+            })
+            diamond:SetAttribute("ThemeRole", "Secondary")
+            corner(diamond, 5)
+            local diamondBorder = stroke(diamond, Theme.Accent, 2, 0.04)
+            diamondBorder:SetAttribute("ThemeRole", "Accent")
+            local inner = mk("Frame", {
+                Name = "InnerDiamond", Parent = diamond, AnchorPoint = Vector2.new(0.5, 0.5),
+                Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -9, 1, -9),
                 BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 9,
             })
             corner(inner, 3)
@@ -760,41 +828,4 @@
                             local piv = env.model:GetPivot()
                             local sitting = ctl.state == "sit"
                             local center = piv.Position + Vector3.new(0, sitting and -env.H * 0.2 or 0, 0)
-                            local sp, d, abs, tanV = project(center)
-                            if not sp then return end
-                            local hPx = env.H / (2 * d * tanV) * abs.Y
-                            local w, h = hPx * 0.75, hPx * (sitting and 0.7 or 1)
-                            Grab.Size = UDim2.fromOffset(w, h)
-                            Grab.Position = UDim2.fromOffset(sp.X - w / 2, sp.Y - h / 2)
-                        end
-                        HomeAnim.OwnerAfterStep = updateGrab
-                        updateGrab()
-                        function HomeAnim.OwnerHit(pos)
-                            local a, sz = Grab.AbsolutePosition, Grab.AbsoluteSize
-                            return pos.X >= a.X and pos.X <= a.X + sz.X and pos.Y >= a.Y and pos.Y <= a.Y + sz.Y
-                        end
-                        local holdInput, prevScroll = nil, true
-                        local function screenOf(input) return Vector2.new(input.Position.X, input.Position.Y) end
-                        Grab.InputBegan:Connect(function(input)
-                            if holdInput then return end
-                            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-                                holdInput = input
-                                prevScroll = TabPage.ScrollingEnabled
-                                TabPage.ScrollingEnabled = false -- que la página no se mueva mientras lo arrastran
-                                ctl.Grab()
-                                local p = unproject(screenOf(input))
-                                if p then ctl.MoveTo(p) end
-                            end
-                        end)
-                        track(UserInputService.InputChanged:Connect(function(input)
-                            if not holdInput then return end
-                            local mouseDrag = holdInput.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseMovement
-                            if input == holdInput or mouseDrag then
-                                local p = unproject(screenOf(input))
-                                if p then ctl.MoveTo(p) end
-                            end
-                        end))
-                        track(UserInputService.InputEnded:Connect(function(input)
-                            if not holdInput then return end
-                            if input == holdInput or (holdInput.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseButton1) then
-                                holdInput = nil
+                            local s
