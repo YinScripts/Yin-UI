@@ -1,3 +1,62 @@
+ed or 60, time = 0 } }
+        end
+        return out
+    end
+    local function stepLayers(entries, dt)
+        for _, entry in ipairs(entries) do
+            local lbl, def, st = entry.label, entry.def, entry.state
+            if lbl.Parent then
+                local mv = def.Movement or "None"
+                local spd = def.Speed or 60
+                local amt = def.Amount or 0
+                local dir = def.Direction or 1
+                local sc = def.Scale or 1.6
+                local off = -((sc - 1) / 2)
+                st.time = st.time + dt
+                if mv == "Spin" then
+                    if (def.Style or "Constant") == "Organic" then
+                        local target = spd + math.sin(st.time * 0.8) * (spd * 0.33)
+                        st.speed = st.speed + (target - st.speed) * 0.08
+                    else
+                        st.speed = spd
+                    end
+                    st.angle = st.angle + st.speed * dir * dt
+                    lbl.Rotation = st.angle
+                elseif mv == "Pulse" then
+                    local scale = 1 + math.sin(st.time * (2 * math.pi / spd)) * ((amt ~= 0 and amt or 12) / 100)
+                    lbl.Size = UDim2.new(sc * scale, 0, sc * scale, 0)
+                    lbl.Position = UDim2.new(off * scale, 0, off * scale, 0)
+                elseif mv == "Orbit" then
+                    local radius = amt ~= 0 and amt or 6
+                    local angle = st.time * math.rad(spd) * dir
+                    lbl.Position = UDim2.new(off, math.cos(angle) * radius, off, math.sin(angle) * radius)
+                elseif mv == "Float" then
+                    lbl.Position = UDim2.new(off, 0, off, math.sin(st.time * (2 * math.pi / spd)) * (amt ~= 0 and amt or 4))
+                elseif mv == "Shake" then
+                    local intensity = amt ~= 0 and amt or 2
+                    lbl.Position = UDim2.new(off, math.sin(st.time * spd * math.pi * 2 + 0.3) * intensity, off, math.cos(st.time * spd * math.pi * 2) * intensity)
+                elseif mv == "Fade" then
+                    local maxAlpha = math.clamp(amt ~= 0 and amt or 0.6, 0, 1)
+                    lbl.ImageTransparency = ((math.sin(st.time * (2 * math.pi / spd)) + 1) / 2) * maxAlpha
+                end
+            end
+        end
+    end
+    -- Botón base: círculo del color del tema (o el elegido) + borde 1.5, igual que ToggleButton
+    local function paintButtonBase(btn, btnStroke, icon)
+        if icon.NoBackground then
+            btn.BackgroundTransparency = 1
+            btnStroke.Transparency = 1
+        else
+            btn.BackgroundTransparency = 0
+            btn.BackgroundColor3 = icon.BgColor or Theme.Accent
+            btnStroke.Transparency = 0
+            btnStroke.Color = icon.BorderColor or Theme.Accent
+        end
+    end
+    -- Miniatura fija (tarjetas y cabecera): botón + todas las capas, sin animar
+    local function composite(parent, icon, px, z)
+        local holder = mk("Frame", {
             Parent = parent,
             Name = "LogoComposite",
             Size = UDim2.fromOffset(px, px),
@@ -706,48 +765,4 @@
     corner(PickHueHandle, 3)
     local PickSwatch = mk("Frame", { Parent = PickPanel, Size = UDim2.new(0.5, -40, 0, 46), Position = UDim2.new(0.5, 26, 0, 38), BorderSizePixel = 0, ZIndex = Z + 62 })
     corner(PickSwatch, 10)
-    stroke(PickSwatch, Theme.Stroke, 1, 0.3)
-    local PickHex = mk("TextBox", { Parent = PickPanel, Size = UDim2.new(0.5, -40, 0, 30), Position = UDim2.new(0.5, 26, 0, 92), BackgroundColor3 = Theme.Secondary, BorderSizePixel = 0, Text = "", TextColor3 = Theme.Text, TextSize = 12, Font = Enum.Font.Code, ClearTextOnFocus = false, ZIndex = Z + 62 })
-    PickHex:SetAttribute("ThemeRole", "Secondary")
-    PickHex:SetAttribute("ThemeTextRole", "Text")
-    corner(PickHex, 8)
-    local PickQuick = mk("Frame", { Parent = PickPanel, Size = UDim2.new(0.5, -40, 0, 48), Position = UDim2.new(0.5, 26, 0, 130), BackgroundTransparency = 1, ZIndex = Z + 62 })
-    mk("UIGridLayout", { Parent = PickQuick, CellSize = UDim2.fromOffset(18, 18), CellPadding = UDim2.fromOffset(6, 6), SortOrder = Enum.SortOrder.LayoutOrder })
-    local PickCancel = button(PickPanel, "Cancelar", "Cancel", "Secondary", { Size = UDim2.new(0.5, -20, 0, 32), Position = UDim2.new(0, 14, 1, -44), ZIndex = Z + 63 })
-    local PickApply = button(PickPanel, "Aplicar", "Apply", "Accent", { Size = UDim2.new(0.5, -20, 0, 32), Position = UDim2.new(0.5, 6, 1, -44), ZIndex = Z + 63, TextSize = 12 })
-    local function pickColor() return Color3.fromHSV(PK.H, PK.S, PK.V) end
-    local function pickRefresh()
-        local c = pickColor()
-        PickArea.BackgroundColor3 = Color3.fromHSV(PK.H, 1, 1)
-        PickHandle.Position = UDim2.fromScale(PK.S, 1 - PK.V)
-        PickHueHandle.Position = UDim2.fromScale(0.5, PK.H)
-        PickSwatch.BackgroundColor3 = c
-        if not PickHex:IsFocused() then PickHex.Text = toHex(c) end
-        if PK.onLive then PK.onLive(c) end
-    end
-    local function pickSet(c)
-        local h, s, v = c:ToHSV()
-        if s > 0.001 then PK.H = h end
-        PK.S, PK.V = s, v
-        pickRefresh()
-    end
-    for i, c in ipairs({
-        Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 82, 82), Color3.fromRGB(255, 160, 60), Color3.fromRGB(255, 214, 70),
-        Color3.fromRGB(110, 255, 120), Color3.fromRGB(60, 220, 255), Color3.fromRGB(90, 120, 255), Color3.fromRGB(180, 100, 255),
-        Color3.fromRGB(255, 105, 200), Color3.fromRGB(120, 120, 130), Color3.fromRGB(30, 30, 34), Color3.fromRGB(0, 0, 0),
-    }) do
-        local q = mk("TextButton", { Parent = PickQuick, BackgroundColor3 = c, Text = "", LayoutOrder = i, ZIndex = Z + 63 })
-        corner(q, 999)
-        mk("UIStroke", { Parent = q, Color = WHITE, Thickness = 1, Transparency = 0.5 })
-        q.MouseButton1Click:Connect(function() pickSet(c) end)
-    end
-    local function pickAt(pos)
-        if PK.drag == "SV" then
-            local a, s = PickArea.AbsolutePosition, PickArea.AbsoluteSize
-            if s.X <= 0 or s.Y <= 0 then return end
-            PK.S = math.clamp((pos.X - a.X) / s.X, 0, 1)
-            PK.V = math.clamp(1 - (pos.Y - a.Y) / s.Y, 0, 1)
-        elseif PK.drag == "H" then
-            local a, s = PickHue.AbsolutePosition, PickHue.AbsoluteSize
-            if s.Y <= 0 then return end
-            PK.H =
+    stroke(PickS

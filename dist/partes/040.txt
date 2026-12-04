@@ -1,4 +1,92 @@
-ate.MySongsView then
+erURL = tostring(coverDownloadUrl),
+            CoverCacheName = tostring(coverCacheName),
+            AudioURL = tostring(audioUrl),
+            CacheName = tostring(cacheName),
+            IsUserSong = track.IsUserSong == true,
+            Raw = track,
+        }
+    end
+
+    local SpotifyState = {
+        Catalog = {},
+        SelectedIndex = 1,
+        IsPlaying = false,
+        IsRepeat = false,
+        CurrentLiked = {},
+        RowButtons = {},
+        HiddenRows = {},
+        CurrentSound = nil,
+        SoundProgressConnection = nil,
+        SoundEndedConnection = nil,
+        CurrentTrack = nil,
+        CurrentTrackSeconds = 0,
+        CurrentPausedPosition = 0,
+        CatalogLoaded = false,
+        SearchQuery = "",
+        PlaybackVolume = 0.75,
+        PlaybackSpeed = 1,
+        SettingsMenuVisible = false,
+        FloatingPlayerVisible = false,
+        FavoritesView = false,
+        MySongsView = false,
+        UserSongs = {},
+    }
+
+    local refreshSpotifyFloatingPlayer = function() end
+    local refreshSpotifyPlaybackMenu = function() end
+
+    local function getRenderOrder()
+        local order = {}
+        for i = 1, #SpotifyState.Catalog do
+            order[#order + 1] = i
+        end
+
+        table.sort(order, function(a, b)
+            local likedA = SpotifyState.CurrentLiked[a] == true
+            local likedB = SpotifyState.CurrentLiked[b] == true
+            if likedA ~= likedB then
+                return likedA and not likedB
+            end
+            return a < b
+        end)
+
+        return order
+    end
+
+
+    local function normalizeSearchText(value)
+        local s = tostring(value or "")
+        local replacements = {
+            ["á"] = "a", ["à"] = "a", ["ä"] = "a", ["â"] = "a", ["ã"] = "a", ["å"] = "a",
+            ["Á"] = "a", ["À"] = "a", ["Ä"] = "a", ["Â"] = "a", ["Ã"] = "a", ["Å"] = "a",
+            ["é"] = "e", ["è"] = "e", ["ë"] = "e", ["ê"] = "e",
+            ["É"] = "e", ["È"] = "e", ["Ë"] = "e", ["Ê"] = "e",
+            ["í"] = "i", ["ì"] = "i", ["ï"] = "i", ["î"] = "i",
+            ["Í"] = "i", ["Ì"] = "i", ["Ï"] = "i", ["Î"] = "i",
+            ["ó"] = "o", ["ò"] = "o", ["ö"] = "o", ["ô"] = "o", ["õ"] = "o",
+            ["Ó"] = "o", ["Ò"] = "o", ["Ö"] = "o", ["Ô"] = "o", ["Õ"] = "o",
+            ["ú"] = "u", ["ù"] = "u", ["ü"] = "u", ["û"] = "u",
+            ["Ú"] = "u", ["Ù"] = "u", ["Ü"] = "u", ["Û"] = "u",
+            ["ñ"] = "n", ["Ñ"] = "n",
+            ["ç"] = "c", ["Ç"] = "c",
+        }
+        for from, to in pairs(replacements) do
+            s = s:gsub(from, to)
+        end
+        s = s:lower()
+        s = trim(s)
+        return s
+    end
+
+    local function getVisibleRenderOrder()
+        local query = normalizeSearchText(SpotifyState.SearchQuery or "")
+        local order = getRenderOrder()
+        local filtered = {}
+
+        for _, index in ipairs(order) do
+            local track = SpotifyState.Catalog[index]
+            local matchesView = true
+            if SpotifyState.MySongsView then
                 matchesView = track ~= nil and track.IsUserSong == true
             elseif SpotifyState.FavoritesView then
                 matchesView = SpotifyState.CurrentLiked[index] == true
@@ -1160,69 +1248,4 @@ ate.MySongsView then
     local createSongRow
     local resolveTrackCoverImage
     local requestRowCover
-    local createFavoritesTile
-    local createMySongsTile
-    local FavPage = {}
-
-    local function refreshSpotifyCatalogMode()
-        local favorites = SpotifyState.FavoritesView == true
-        local mySongs = SpotifyState.MySongsView == true
-        local subview = favorites or mySongs
-        FavoritesHeader.Visible = subview
-        FavoritesHeaderTitle.Text = mySongs and GetText("Mis canciones", "My songs") or GetText("Favoritos", "Favorites")
-        FavoritesHeaderTitle:SetAttribute("TextSpanish", mySongs and "Mis canciones" or "Favoritos")
-        FavoritesHeaderTitle:SetAttribute("TextEnglish", mySongs and "My songs" or "Favorites")
-        AddUserSongButton.Visible = mySongs
-        local compactInset = Window.CompactNavigation and 60 or 0
-        SongSearchHolder.Position = UDim2.new(0, 12 + compactInset, 0, subview and 50 or 8)
-        SongSearchHolder.Size = UDim2.new(1, -24 - compactInset, 0, 30)
-        FavoritesHeader.Position = UDim2.new(0, 12 + compactInset, 0, 8)
-        FavoritesHeader.Size = UDim2.new(1, -24 - compactInset, 0, 34)
-        SongList.Position = UDim2.new(0, 12, 0, subview and 86 or 50)
-        -- Reservar espacio para la barra de reproducción y la navegación inferior.
-        SongList.Size = UDim2.new(1, -24, 1, subview and -182 or -146)
-        if SpotifyState.RefreshCatalogNavigation then SpotifyState.RefreshCatalogNavigation() end
-        if SpotifyState.CatalogLoaded then
-            renderSongRows()
-        end
-    end
-
-    FavoritesBackButton.Activated:Connect(function()
-        SpotifyState.FavoritesView = false
-        SpotifyState.MySongsView = false
-        SongList.CanvasPosition = Vector2.new(0, 0)
-        refreshSpotifyCatalogMode()
-    end)
-
-    SongSearchBox:GetPropertyChangedSignal("Text"):Connect(function()
-        SpotifyState.SearchQuery = SongSearchBox.Text or ""
-        if renderSongRows then
-            renderSongRows()
-        end
-        updateSongListCanvas()
-    end)
-
-    SpotifyRootLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
-        updateSpotifyCanvas()
-    end)
-
-    if Window._SpotifyAmbient then
-        Window._SpotifyAmbient.LayoutCatalog = function()
-            local inset = Window.CompactNavigation and 60 or 0
-            local subview = SpotifyState.FavoritesView == true or SpotifyState.MySongsView == true
-            SongSearchHolder.Position = UDim2.new(0, 12 + inset, 0, subview and 50 or 8)
-            SongSearchHolder.Size = UDim2.new(1, -24 - inset, 0, 30)
-            FavoritesHeader.Position = UDim2.new(0, 12 + inset, 0, 8)
-            FavoritesHeader.Size = UDim2.new(1, -24 - inset, 0, 34)
-        end
-    end
-
-    local function applySpotifyNowPlayingLayout()
-        local m = getSpotifyMetrics()
-        local cardW, cardH = 0, 0
-        pcall(function()
-            local size = spotifyLogicalSize(NowPlayingCard)
-            cardW, cardH = size.X, size.Y
-        end)
-        local compactCard = cardW > 0 and cardW < 640
-        -- La
+    local cr

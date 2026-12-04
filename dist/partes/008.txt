@@ -1,4 +1,57 @@
-pawn = false, DisplayOrder = displayOrder or 50}, parent)
+out[key] = (typeof(themed) == "Color3") and themed or value
+        end
+        out.AccentText = (typeof(active.AccentText) == "Color3") and active.AccentText or getContrastColor(out.Accent)
+        return out
+    end
+    function Kit.Contrast(color) return getContrastColor(color) end
+    function Kit.Tween(obj, t, props, style, dir)
+        local tw = TweenService:Create(obj, TweenInfo.new(t, style or Enum.EasingStyle.Quint, dir or Enum.EasingDirection.Out), props)
+        tw:Play()
+        return tw
+    end
+    -- crea una instancia; roles = {bg = "Background", text = "Text", image = "Accent", stroke = "Stroke"}
+    -- le pone roles a algo que ya existe y lo pinta ya con el tema activo
+    function Kit.Role(obj, roles)
+        if not (obj and roles) then return obj end
+        local p = Kit.Palette()
+        if roles.bg then
+            obj:SetAttribute("ThemeRole", roles.bg)
+            if obj:IsA("UIStroke") then obj.Color = p[roles.bg] or obj.Color else pcall(function() obj.BackgroundColor3 = p[roles.bg] or obj.BackgroundColor3 end) end
+        end
+        if roles.text then
+            obj:SetAttribute("ThemeTextRole", roles.text)
+            pcall(function() obj.TextColor3 = p[roles.text] or obj.TextColor3 end)
+        end
+        if roles.image then
+            obj:SetAttribute("ThemeImageRole", roles.image)
+            pcall(function() obj.ImageColor3 = p[roles.image] or obj.ImageColor3 end)
+        end
+        return obj
+    end
+    function Kit.New(class, props, parent, roles)
+        local obj = mk(class, props or {}, nil)
+        if roles then Kit.Role(obj, roles) end
+        if parent then obj.Parent = parent end
+        return obj
+    end
+    function Kit.Corner(obj, radius) return mk("UICorner", {CornerRadius = UDim.new(0, radius or 8)}, obj) end
+    function Kit.Stroke(obj, role, thickness, transparency)
+        return Kit.New("UIStroke", {Thickness = thickness or 1.2, Transparency = transparency or 0.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, obj, {bg = role or "Stroke"})
+    end
+    function Kit.Pad(obj, top, right, bottom, left)
+        return mk("UIPadding", {PaddingTop = UDim.new(0, top or 0), PaddingRight = UDim.new(0, right or top or 0),
+            PaddingBottom = UDim.new(0, bottom or top or 0), PaddingLeft = UDim.new(0, left or right or top or 0)}, obj)
+    end
+    function Kit.List(obj, padding, horizontal)
+        return mk("UIListLayout", {Padding = UDim.new(0, padding or 6), SortOrder = Enum.SortOrder.LayoutOrder,
+            FillDirection = horizontal and Enum.FillDirection.Horizontal or Enum.FillDirection.Vertical}, obj)
+    end
+    -- pantalla propia (se borra la anterior con el mismo nombre) que sigue el tema
+    function Kit.Screen(name, displayOrder, parentOverride)
+        local parent = parentOverride or LocalPlayer:WaitForChild("PlayerGui")
+        local old = parent:FindFirstChild(name)
+        if old then old:Destroy() end
+        local gui = mk("ScreenGui", {Name = name, ResetOnSpawn = false, DisplayOrder = displayOrder or 50}, parent)
         Kit.Roots[#Kit.Roots + 1] = gui
         return gui
     end
@@ -672,48 +725,4 @@ do
         if o.Lock then
             W.LockButton = headButton("📌")
             W.Locked = o.Locked == true
-            W.LockButton.BackgroundTransparency = W.Locked and 0 or 0.6
-            W.LockButton.Activated:Connect(function()
-                W.Locked = not W.Locked
-                W.LockButton.BackgroundTransparency = W.Locked and 0 or 0.6
-                if o.OnLock then o.OnLock(W.Locked) end
-            end)
-        end
-        if o.Count then
-            W.CountChip = Kit.New("TextLabel", {AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -right, 0.5, 0), Size = UDim2.fromOffset(44, 22),
-                BorderSizePixel = 0, Font = Enum.Font.GothamBold, TextSize = 12, Text = "0"}, head, {bg = "Accent", text = "AccentText"})
-            Kit.Corner(W.CountChip, 11)
-            right = right + 50
-        end
-        if o.Badge then
-            W.BadgeChip = Kit.New("TextLabel", {AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -right, 0.5, 0), Size = UDim2.fromOffset(62, 24),
-                BorderSizePixel = 0, Font = Enum.Font.GothamBlack, TextSize = 12, Text = ""}, head, {bg = "Accent", text = "AccentText"})
-            Kit.Corner(W.BadgeChip, 12)
-            right = right + 68
-        end
-        local titleH = (o.Subtitle or o.Info) and 20 or headH
-        W.TitleLabel = Label(head, {Position = UDim2.fromOffset(x, (o.Subtitle or o.Info) and 6 or 0), Size = UDim2.new(1, -x - right, 0, titleH),
-            Font = Enum.Font.GothamBlack, TextSize = o.TitleSize or 15, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
-            Text = o.Title or ""}, "Text")
-        if o.Subtitle then
-            W.SubtitleLabel = Label(head, {Position = UDim2.fromOffset(x, 26), Size = UDim2.new(1, -x - right, 0, 14), Font = Enum.Font.GothamMedium,
-                TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Text = o.Subtitle}, "TextDim")
-        end
-        if o.Info then
-            W.InfoLabel = Label(head, {Position = UDim2.fromOffset(x, o.Subtitle and 40 or 26), Size = UDim2.new(1, -x - 16, 0, 14), TextSize = 11,
-                TextXAlignment = Enum.TextXAlignment.Left, RichText = true, Text = ""}, "Text")
-        end
-        if o.Drag ~= false and not o.Modal then dragFrom(head, frame, function() return W.Locked end) end
-
-        -- cuerpo
-        local body
-        local pad = o.Pad or 12
-        if o.Scroll then
-            body = Kit.New("ScrollingFrame", {Position = UDim2.fromOffset(0, headH), Size = UDim2.new(1, 0, 1, -headH), BackgroundTransparency = 1,
-                BorderSizePixel = 0, ScrollBarThickness = 3, ScrollBarImageColor3 = Kit.Palette().Accent, CanvasSize = UDim2.new(),
-                AutomaticCanvasSize = Enum.AutomaticSize.Y}, frame)
-        else
-            body = Kit.New("Frame", {Position = UDim2.fromOffset(0, headH), Size = UDim2.new(1, 0, auto and 0 or 1, auto and 0 or -headH),
-                AutomaticSize = auto and Enum.AutomaticSize.Y or Enum.AutomaticSize.None, BackgroundTransparency = 1, ClipsDescendants = o.Clip == true}, frame)
-        end
-        if 
+            W.LockButton.BackgroundTransparency = W.L

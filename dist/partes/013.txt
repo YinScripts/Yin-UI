@@ -1,4 +1,60 @@
-(Header, UI.ICON.search, 34, 20, {Position = UDim2.new(1, -118, 0, 12), Visible = false, ZIndex = 3})
+= Chat.searchQuery
+        meta.row.Visible = q == "" or string.find(meta.searchText or "", q, 1, true) ~= nil
+    end
+    Chat.applySearchAll = function()
+        for _, meta in pairs(messageRows) do Chat.applySearch(meta) end
+    end
+    Chat.maskName = function(name)
+        name = tostring(name or "?"):gsub("[%c%z]", "")
+        local first = name:sub(1, 2)
+        if first == "" then first = "??" end
+        return first .. string.rep("*", math.clamp(#name - 2, 3, 8))
+    end
+    Chat.rememberDM = function(uid, name, user, bump)
+        uid = tonumber(uid)
+        if not uid or uid == LocalPlayer.UserId then return end
+        local list = Chat.settings.RecentDMs
+        local found
+        for i, e in ipairs(list) do
+            if type(e) == "table" and tonumber(e.uid) == uid then found = i break end
+        end
+        local entry = found and list[found] or {uid = uid}
+        local changed = not found
+        if name and tostring(name) ~= "" and entry.name ~= tostring(name) then entry.name = tostring(name) changed = true end
+        if user and tostring(user) ~= "" and entry.user ~= tostring(user) then entry.user = tostring(user) changed = true end
+        entry.name = entry.name or entry.user or tostring(uid)
+        if bump or not found then
+            if found then table.remove(list, found) end
+            table.insert(list, 1, entry)
+            entry.ts = os.time()
+            while #list > 12 do table.remove(list) end
+            changed = true
+        end
+        if changed then Chat.saveSettings() end
+    end
+    do
+        UI.BackButton = UI.iconButton(Header, UI.ICON.back, 34, 22, {Position = UDim2.fromOffset(8, 12), Visible = false, ZIndex = 3})
+        UI.BackCount = mk("TextLabel", {
+            Size = UDim2.fromOffset(0, 18), AutomaticSize = Enum.AutomaticSize.X, AnchorPoint = Vector2.new(0, 0),
+            Position = UDim2.fromOffset(28, 4), BackgroundColor3 = UI.C.blue, BorderSizePixel = 0, Text = "",
+            TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 11, Visible = false, ZIndex = 5,
+        }, UI.BackButton)
+        corner(UI.BackCount, 9)
+        mk("UIPadding", {PaddingLeft = UDim.new(0, 5), PaddingRight = UDim.new(0, 5)}, UI.BackCount)
+        UI.HeaderAvatar = mk("ImageLabel", {
+            Size = UDim2.fromOffset(40, 40), Position = UDim2.fromOffset(52, 9),
+            BackgroundColor3 = THEME.PANEL2, BorderSizePixel = 0, Image = "",
+            ScaleType = Enum.ScaleType.Crop, Visible = false, ZIndex = 3,
+        }, Header)
+        corner(UI.HeaderAvatar, 20)
+        UI.HeaderRing = UI.storyRing(UI.HeaderAvatar, 2)
+        UI.HeaderDot = mk("Frame", {
+            Size = UDim2.fromOffset(11, 11), Position = UDim2.fromOffset(30, 30),
+            BackgroundColor3 = UI.C.online, BorderSizePixel = 0, Visible = false, ZIndex = 4,
+        }, UI.HeaderAvatar)
+        corner(UI.HeaderDot, 6)
+        stroke(UI.HeaderDot, THEME.BG, 2, 0)
+        UI.SearchBtn = UI.iconButton(Header, UI.ICON.search, 34, 20, {Position = UDim2.new(1, -118, 0, 12), Visible = false, ZIndex = 3})
         local muteImg
         UI.MuteBtn, muteImg = UI.iconButton(Header, UI.ICON.bell, 34, 20, {Position = UDim2.new(1, -82, 0, 12), Visible = false, ZIndex = 3})
         UI.MuteIcon = muteImg
@@ -781,76 +837,4 @@
         end
         UI.ConfirmOk = sheetButton("Eliminar", THEME.DANGER, 4)
         UI.ConfirmCancel = sheetButton("Cancelar", THEME.TXT, 6)
-        UI.ConfirmCancel.MouseButton1Click:Connect(function() UI.Confirm.Visible = false end)
-        UI.Confirm.MouseButton1Click:Connect(function() UI.Confirm.Visible = false end)
-        UI.ConfirmOk.MouseButton1Click:Connect(function()
-            UI.Confirm.Visible = false
-            local fn = Chat.confirmAction
-            Chat.confirmAction = nil
-            if fn then fn() end
-        end)
-    end
-    Chat.askDeleteChat = function(uid, name)
-        uid = tonumber(uid)
-        if not uid then return end
-        UI.ConfirmTitle.Text = "¿Eliminar el chat con " .. tostring(name) .. "?"
-        UI.ConfirmBody.Text = "Se quita de tu lista de chats. Si te vuelve a escribir, el chat aparecerá de nuevo."
-        Chat.confirmAction = function() Chat.deleteChat(uid) end
-        UI.Confirm.Visible = true
-    end
-    Chat.deleteChat = function(uid)
-        uid = tonumber(uid)
-        if not uid then return end
-        local room = Chat.dmRoom(uid)
-        local list = Chat.settings.RecentDMs
-        for i = #list, 1, -1 do
-            if type(list[i]) == "table" and tonumber(list[i].uid) == uid then table.remove(list, i) end
-        end
-        local prev = Chat.previews[room]
-        local lastMs = math.max(tonumber(Chat.settings.DMLastSeen[room]) or 0, prev and math.floor((prev.ts or 0) * 1000) or 0)
-        Chat.settings.DMLastSeen[room] = lastMs
-        Chat.settings.HiddenDMs[tostring(uid)] = lastMs
-        Chat.previews[room] = nil
-        Chat.unread[room] = nil
-        Chat.saveSettings()
-        if Chat.view == "chat" and Chat.room == room then
-            Chat.goHome()
-        else
-            Chat.updateBadge()
-            Chat.refreshHome(true)
-        end
-        Chat.flash("Chat eliminado")
-    end
-    Chat.openChat = function(kind, uid, name, user)
-        hideMessageActions()
-        cancelReply()
-        StickerPanel.Visible = false
-        reactionPickerTargetKey = nil
-        Chat.hideOverlays()
-        if kind == "private" then
-            uid = tonumber(uid)
-            if not uid or uid == LocalPlayer.UserId then return end
-            Chat.kind = "private"
-            Chat.room = Chat.dmRoom(uid)
-            Chat.target = uid
-            Chat.targetName = tostring(name or user or uid)
-            Chat.targetUser = user and tostring(user) or nil
-            Chat.rememberDM(uid, Chat.targetName, Chat.targetUser, true)
-            Chat.settings.HiddenDMs[tostring(uid)] = nil
-        else
-            Chat.kind = "global"
-            Chat.room = FIREBASE_ROOM
-            Chat.target, Chat.targetName, Chat.targetUser = nil, nil, nil
-        end
-        Chat.roomGen += 1
-        for _, child in ipairs(MessageScroll:GetChildren()) do
-            if child:IsA("GuiObject") then child:Destroy() end
-        end
-        table.clear(renderedKeys)
-        table.clear(firebaseSeen)
-        table.clear(contentSeen)
-        table.clear(messageRows)
-        table.clear(localReactions)
-        table.clear(chatMessages)
-        table.clear(Chat.byFbKey)
-        ta
+        UI.ConfirmCancel.MouseButto

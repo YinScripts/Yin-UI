@@ -1,4 +1,78 @@
-ackgroundTransparency = 1, Image = UI.ICON.globalBg, ScaleType = Enum.ScaleType.Crop,
+er}, target)
+        mk("UIGradient", {
+            Rotation = 45,
+            Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0, Color3.fromRGB(254, 218, 117)),
+                ColorSequenceKeypoint.new(0.35, Color3.fromRGB(250, 126, 30)),
+                ColorSequenceKeypoint.new(0.65, Color3.fromRGB(214, 41, 118)),
+                ColorSequenceKeypoint.new(1, Color3.fromRGB(150, 47, 191)),
+            }),
+        }, s)
+        return s
+    end
+    local function getRequest()
+        return (syn and syn.request)
+            or (http and http.request)
+            or fluxus_request
+            or http_request
+            or request
+            or function(opts)
+                local method = string.upper(opts.Method or "GET")
+                local ok, result = pcall(function()
+                    if method == "POST" then
+                        return HttpService:PostAsync(opts.Url, opts.Body or "", Enum.HttpContentType.ApplicationJson)
+                    elseif method ~= "GET" then
+                        return HttpService:RequestAsync({
+                            Url = opts.Url,
+                            Method = method,
+                            Headers = opts.Headers or { ["Content-Type"] = "application/json" },
+                            Body = opts.Body or "",
+                        }).Body
+                    else
+                        return HttpService:GetAsync(opts.Url)
+                    end
+                end)
+                return {
+                    Success = ok,
+                    Body = ok and tostring(result or "") or "",
+                    StatusCode = ok and 200 or 0,
+                }
+            end
+    end
+    local request = getRequest()
+    local OverlayParent = ctx.OverlayParent or LocalPlayer:WaitForChild("PlayerGui")
+    pcall(function()
+        local old = OverlayParent:FindFirstChild(CONFIG.NAME .. "_UI")
+        if old then old:Destroy() end
+    end)
+    local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+    -- capa aparte solo para lo que va fuera de la ventana (avisos al costado)
+    local ScreenGui = mk("ScreenGui", {
+        Name = CONFIG.NAME .. "_UI",
+        ResetOnSpawn = false,
+        IgnoreGuiInset = true,
+        DisplayOrder = 2147483000,
+        ZIndexBehavior = Enum.ZIndexBehavior.Global,
+    }, OverlayParent)
+    local Surface = mk("Frame", {
+        Name = CONFIG.NAME,
+        Size = UDim2.fromScale(1, 1),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ClipsDescendants = true,
+    }, ctx.Host)
+    local Root = mk("Frame", {
+        Size = UDim2.fromScale(1, 1),
+        BackgroundColor3 = THEME.BG, BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        Active = true,
+    }, Surface)
+    UI.RootScale = mk("UIScale", {Scale = 1}, Root)
+    corner(Root, 22)
+    Root.ClipsDescendants = true
+    UI.ChatBg = mk("ImageLabel", {
+        Size = UDim2.new(1, 0, 1, -58), Position = UDim2.fromOffset(0, 58),
+        BackgroundTransparency = 1, Image = UI.ICON.globalBg, ScaleType = Enum.ScaleType.Crop,
         ImageTransparency = 0.1, Visible = false, ZIndex = 1,
     }, Root)
     mk("Frame", {
@@ -1018,68 +1092,4 @@ ackgroundTransparency = 1, Image = UI.ICON.globalBg, ScaleType = Enum.ScaleType.
             local inner = Chat.mdInline(Chat.esc(body))
             if st then
                 if style ~= "sub" then inner = "<b>" .. inner .. "</b>" end
-                inner = '<font size="' .. size .. '"' .. (st.color and (' color="' .. st.color .. '"') or "") .. ">" .. inner .. "</font>"
-            end
-            rich[#rich + 1] = inner
-            local plain = Chat.mdStrip(body)
-            if plain == "" then plain = " " end
-            local b = TextService:GetTextSize(plain, size, font, Vector2.new(maxWidth, 10000))
-            local extra = (font ~= baseFont or inner:find("<b>", 1, true)) and 1.07 or 1
-            w = math.max(w, b.X * extra)
-            h += b.Y + (st and 4 or 0)
-        end
-        return table.concat(rich, "\n"), math.ceil(w) + 2, math.ceil(h)
-    end
-    Chat.rainbowBody = function(text)
-        local body = tostring(text or ""):match("^%+%s*(.+)$")
-        if body and body:match("%a") then return body end
-        return nil
-    end
-    Chat.RAINBOW = ColorSequence.new({
-        ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 70, 70)),
-        ColorSequenceKeypoint.new(0.17, Color3.fromRGB(255, 165, 40)),
-        ColorSequenceKeypoint.new(0.33, Color3.fromRGB(255, 235, 60)),
-        ColorSequenceKeypoint.new(0.50, Color3.fromRGB(70, 230, 110)),
-        ColorSequenceKeypoint.new(0.67, Color3.fromRGB(60, 170, 255)),
-        ColorSequenceKeypoint.new(0.83, Color3.fromRGB(170, 90, 255)),
-        ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 70, 70)),
-    })
-    Chat.applyRainbow = function(label)
-        label.TextColor3 = Color3.new(1, 1, 1)
-        local g = mk("UIGradient", {Color = Chat.RAINBOW, Rotation = 0, Offset = Vector2.new(-0.5, 0)}, label)
-        task.spawn(function()
-            local t = 0
-            while label.Parent do
-                t = (t + 0.02) % 1
-                g.Offset = Vector2.new(t - 0.5, 0)
-                task.wait(0.05)
-            end
-        end)
-        return g
-    end
-    Chat.ownerNameFx = function(label)
-        mk("UIStroke", {Color = Color3.new(1, 1, 1), Thickness = 1.2, Transparency = 0.72, ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual}, label)
-        local grad = mk("UIGradient", {
-            Transparency = NumberSequence.new({
-                NumberSequenceKeypoint.new(0, 0.65),
-                NumberSequenceKeypoint.new(0.5, 0),
-                NumberSequenceKeypoint.new(1, 0.65),
-            }),
-            Offset = Vector2.new(-1, 0),
-        }, label)
-        pcall(function()
-            TweenService:Create(grad,
-                TweenInfo.new(1.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, false, 0.6),
-                {Offset = Vector2.new(1, 0)}):Play()
-        end)
-    end
-    Chat.addCrown = function(avatarObj, size)
-        local c = math.floor(size * 0.55)
-        return UI.icon(avatarObj, UI.ICON.crown, c, UI.C.gold, {
-            Name = "OwnerCrown", AnchorPoint = Vector2.new(0.5, 0.5),
-            Position = UDim2.new(1, -math.floor(c * 0.25), 0, math.floor(c * 0.1)),
-            Rotation = 32, ZIndex = (avatarObj.ZIndex or 1) + 2 - ZB,
-        })
-    end
-    renderMessage = function(name, uid, text, ts, id, reply, info)
-        info = type(info) == "table" and info or {}
+                inner = '<font size="' .. size .. '"' .. (st.color and (' color="' .. st.color .. '"') or 

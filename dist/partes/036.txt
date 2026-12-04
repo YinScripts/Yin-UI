@@ -1,4 +1,68 @@
-erSpanish")
+bLabel.Parent.ZIndex}
+            for _, obj in ipairs({BannerFrame, BoomboxPill, WindowControls, TopBarCounter,
+                TitleDivider, TopBarArt, TabListArt, CatImage, Main:FindFirstChild("RotatingSubText")}) do
+                if obj then A.saved.visible[obj] = obj.Visible; obj.Visible = false end
+            end
+            BackgroundArt.Parent = Main
+            BackgroundArt.AnchorPoint = Vector2.new(0, 0)
+            BackgroundArt.Position = UDim2.fromOffset(0, 0)
+            BackgroundArt.Size = UDim2.fromScale(1, 1)
+            shade.Visible = true
+            TopBar.BackgroundTransparency = 1
+            TabList.BackgroundTransparency = 1
+            TitleLabel.Size = UDim2.fromOffset(106, 26)
+            TitleLabel.ZIndex = 60
+            DaraHubLabel.Parent.ZIndex = 60
+            DaraHubLabel.ZIndex = 61
+            A.Layout()
+        end
+        function A.leave()
+            if not A.Active then return end
+            A.Active = false
+            shade.Visible = false
+            for obj, visible in pairs(A.saved.visible or {}) do if obj.Parent then obj.Visible = visible end end
+            Window._ApplyFullBackground()
+            TopBar.BackgroundTransparency = A.saved.top
+            TabList.BackgroundTransparency = A.saved.tabs
+            TitleLabel.Size = A.saved.titleSize
+            TitleLabel.ZIndex = A.saved.titleZ
+            DaraHubLabel.ZIndex = A.saved.badgeZ
+            DaraHubLabel.Parent.ZIndex = A.saved.badgeFrameZ
+            local compact = Window.CompactNavigation == true
+            local side = compact and 58 or 110
+            ContentArea.Position = UDim2.new(0, side, 0, 0)
+            ContentArea.Size = UDim2.new(1, -side, 1, 0)
+            TabListArt.Visible = not compact
+            CatImage.Visible = not compact and Theme.ThemeName == "Dark"
+            local rail = Body:FindFirstChild("CompactTabRail")
+            if rail then rail.BackgroundTransparency = 1 end
+            if ChatApi and ChatApi.SetHeaderInset then ChatApi.SetHeaderInset(0) end
+        end
+        track(ChatTabPage:GetPropertyChangedSignal("Visible"):Connect(function()
+            task.defer(function()
+                if ChatTabPage.Parent then
+                    if ChatTabPage.Visible then A.enter() else A.leave() end
+                end
+            end)
+        end))
+        if ChatTabPage.Visible then A.enter() end
+    end
+    return ChatTab
+    end
+
+    if options.Chat == true then Window:CreateChatTab() end
+
+    RefreshLibraryLanguage = function()
+        for _, el in ipairs(Window.ScreenGui:GetDescendants()) do
+            if el:IsA("TextLabel") or el:IsA("TextButton") or el:IsA("TextBox") then
+                local sp = el:GetAttribute("TextSpanish")
+                local en = el:GetAttribute("TextEnglish")
+                if sp and en then
+                    el.Text = GetText(sp, en)
+                end
+
+                if el:IsA("TextBox") then
+                    local psp = el:GetAttribute("PlaceholderSpanish")
                     local pen = el:GetAttribute("PlaceholderEnglish")
                     if psp and pen then
                         el.PlaceholderText = GetText(psp, pen)
@@ -913,62 +977,4 @@ erSpanish")
                 ZIndex = zBase + i,
             })
             mk("UIAspectRatioConstraint", { AspectRatio = 1 }, lbl)
-            out[i] = { label = lbl, def = def, state = { angle = 0, speed = def.Speed or 60, time = 0 } }
-        end
-        return out
-    end
-    local function stepLayers(entries, dt)
-        for _, entry in ipairs(entries) do
-            local lbl, def, st = entry.label, entry.def, entry.state
-            if lbl.Parent then
-                local mv = def.Movement or "None"
-                local spd = def.Speed or 60
-                local amt = def.Amount or 0
-                local dir = def.Direction or 1
-                local sc = def.Scale or 1.6
-                local off = -((sc - 1) / 2)
-                st.time = st.time + dt
-                if mv == "Spin" then
-                    if (def.Style or "Constant") == "Organic" then
-                        local target = spd + math.sin(st.time * 0.8) * (spd * 0.33)
-                        st.speed = st.speed + (target - st.speed) * 0.08
-                    else
-                        st.speed = spd
-                    end
-                    st.angle = st.angle + st.speed * dir * dt
-                    lbl.Rotation = st.angle
-                elseif mv == "Pulse" then
-                    local scale = 1 + math.sin(st.time * (2 * math.pi / spd)) * ((amt ~= 0 and amt or 12) / 100)
-                    lbl.Size = UDim2.new(sc * scale, 0, sc * scale, 0)
-                    lbl.Position = UDim2.new(off * scale, 0, off * scale, 0)
-                elseif mv == "Orbit" then
-                    local radius = amt ~= 0 and amt or 6
-                    local angle = st.time * math.rad(spd) * dir
-                    lbl.Position = UDim2.new(off, math.cos(angle) * radius, off, math.sin(angle) * radius)
-                elseif mv == "Float" then
-                    lbl.Position = UDim2.new(off, 0, off, math.sin(st.time * (2 * math.pi / spd)) * (amt ~= 0 and amt or 4))
-                elseif mv == "Shake" then
-                    local intensity = amt ~= 0 and amt or 2
-                    lbl.Position = UDim2.new(off, math.sin(st.time * spd * math.pi * 2 + 0.3) * intensity, off, math.cos(st.time * spd * math.pi * 2) * intensity)
-                elseif mv == "Fade" then
-                    local maxAlpha = math.clamp(amt ~= 0 and amt or 0.6, 0, 1)
-                    lbl.ImageTransparency = ((math.sin(st.time * (2 * math.pi / spd)) + 1) / 2) * maxAlpha
-                end
-            end
-        end
-    end
-    -- Botón base: círculo del color del tema (o el elegido) + borde 1.5, igual que ToggleButton
-    local function paintButtonBase(btn, btnStroke, icon)
-        if icon.NoBackground then
-            btn.BackgroundTransparency = 1
-            btnStroke.Transparency = 1
-        else
-            btn.BackgroundTransparency = 0
-            btn.BackgroundColor3 = icon.BgColor or Theme.Accent
-            btnStroke.Transparency = 0
-            btnStroke.Color = icon.BorderColor or Theme.Accent
-        end
-    end
-    -- Miniatura fija (tarjetas y cabecera): botón + todas las capas, sin animar
-    local function composite(parent, icon, px, z)
-        local holder = mk("Frame", {
+            out[i] = { label = lbl, def = def, state = { angle = 0, speed = def.Spe

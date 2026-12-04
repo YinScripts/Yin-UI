@@ -1,4 +1,70 @@
-[part] ~= nil and distance[part] <= keepRadius
+ candidates[index].part
+            if not self.MirrorProxies[source] then
+                local proxy = self:_createMirrorProxy(source)
+                if proxy then
+                    self.MirrorProxies[source] = proxy
+                    created = created + 1
+                end
+            end
+        end
+        self:_updateMirror(planeChanged)
+    end
+
+    function ShaderReflections:_recover()
+        -- al cambiar de ronda el mapa se rehace: limpiamos refs muertas y volvemos a cubrir el mapa nuevo
+        for part in pairs(self.Original) do
+            if not (part and part.Parent) then
+                self.Original[part] = nil; self.Applied[part] = nil
+                self.ModelApplied[part] = nil; self.CharacterApplied[part] = nil
+            end
+        end
+        self.SceneQueue, self.SceneCursor, self.SceneComplete = {}, 1, false
+        self:_clearMirror()
+        local _, root = self:_root()
+        self.SceneAnchor = root and root.Position or self.SceneAnchor
+        self:Refresh()
+        self:QueueSceneCoverage()
+    end
+
+    function ShaderReflections:Refresh()
+        if not self.Enabled then return end
+        local character, root = self:_root()
+        if not root then return end
+        if self.SceneAnchor and (root.Position - self.SceneAnchor).Magnitude > 600 then
+            self.SceneAnchor = root.Position
+            for part in pairs(self.Original) do
+                if not (part and part.Parent) then self.Original[part] = nil; self.Applied[part] = nil end
+            end
+            self.SceneQueue, self.SceneCursor, self.SceneComplete = {}, 1, false
+            self:QueueSceneCoverage()
+        elseif not self.SceneAnchor then
+            self.SceneAnchor = root.Position
+        end
+        local profile = shaderQualityProfile()
+        local active, count = {}, 0
+        local parts, distance = self:_sortedScan(root.Position, profile.reflectionRadius, character)
+        for _, part in ipairs(parts) do
+            if count >= profile.reflectionLimit then break end
+            if not part:IsDescendantOf(character) and self:_applyWetPart(part) then
+                active[part] = true
+                count = count + 1
+            end
+        end
+        if self.CharacterSpecularEnabled and character then
+            local characterCount = 0
+            for _, part in ipairs(character:GetDescendants()) do
+                if characterCount >= 28 then break end
+                if part:IsA("BasePart") and self:_applyWetPart(part) then
+                    active[part] = true
+                    characterCount = characterCount + 1
+                end
+            end
+        end
+        if not self.SceneCoverage then
+            -- histéresis: lo que ya brillaba se queda mientras siga dentro del radio (sin parpadeo en el borde del límite)
+            local keepRadius = profile.reflectionRadius * 1.15
+            for part in pairs(self.Applied) do
+                local near = part and part.Parent and distance[part] ~= nil and distance[part] <= keepRadius
                 if not active[part] and not near and not self.CharacterApplied[part] then
                     local original = self.Original[part]
                     if original ~= nil and part and part.Parent then pcall(function() part.Reflectance = original end) end
@@ -954,61 +1020,4 @@
         for index = 1, #points - 1 do
             segment(points[index], points[index + 1], 2.4 - 1.2 * (index / #points))
         end
-        for _ = 1, self.Random:NextInteger(2, 4) do
-            local point = points[self.Random:NextInteger(3, steps - 3)]
-            local branch = Vector3.new(self.Random:NextNumber(-1, 1), -self.Random:NextNumber(0.5, 1), self.Random:NextNumber(-1, 1)).Unit
-            for _ = 1, self.Random:NextInteger(3, 6) do
-                local nextPoint = point + branch * self.Random:NextNumber(12, 24) + Vector3.new(self.Random:NextNumber(-6, 6), 0, self.Random:NextNumber(-6, 6))
-                segment(point, nextPoint, 0.7)
-                point = nextPoint
-            end
-        end
-        folder.Parent = workspace
-        return folder, distance
-    end
-
-    -- Trueno: llega con retraso según la distancia (como en la vida real: primero la luz, después el sonido).
-    -- Usa los truenos reales de ThunderSounds; ThunderSoundId (si se define) tiene prioridad.
-    function ShaderRain:_thunder(distance, strength, withBolt)
-        if not self.SoundEnabled then return end
-        local delayTime = math.clamp((distance or 300) / 210, 0.5, 2.8)
-        local pick
-        if self.ThunderSoundId then
-            pick = {id = self.ThunderSoundId, length = 9}
-        elseif self.ThunderSounds and #self.ThunderSounds > 0 then
-            pick = self.ThunderSounds[withBolt and #self.ThunderSounds or 1]
-        end
-        task.delay(delayTime, function()
-            if not self.Enabled then return end
-            local sound = Instance.new("Sound")
-            sound.Name = "YinYangShader_Thunder"
-            local speed
-            if pick then
-                sound.SoundId = pick.id
-                speed = self.Random:NextNumber(0.92, 1.04)
-            else
-                sound.SoundId = "rbxassetid://107459242972988"
-                speed = self.Random:NextNumber(0.26, 0.34)
-            end
-            sound.PlaybackSpeed = speed
-            -- más fuerte cuanto más cerca y más intenso el rayo
-            local near = 1 - math.clamp(((distance or 300) - 170) / 260, 0, 1)
-            local peak = math.clamp(self.SoundVolume * (1.8 + near * 1.2) * (strength or 1), 0.15, 1)
-            sound.Volume = pick and peak or 0
-            sound.Parent = SoundService
-            pcall(function() sound:Play() end)
-            if pick then
-                -- el audio real ya trae su propio retumbo: se deja sonar entero y se borra al terminar
-                task.delay(pick.length / speed + 0.5, function() pcall(function() sound:Destroy() end) end)
-            else
-                TweenService:Create(sound, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Volume = peak}):Play()
-                task.delay(0.6, function()
-                    TweenService:Create(sound, TweenInfo.new(2.6, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {Volume = 0}):Play()
-                end)
-                task.delay(3.4, function() pcall(function() sound:Destroy() end) end)
-            end
-        end)
-    end
-
-    function ShaderRain:_endFlash(restore)
-        self.FlashToken = (self.FlashTok
+        for _ = 1, self.Random:NextInteger(2, 4

@@ -1,4 +1,61 @@
- then
+amarilla y pareja, colores lavados de cinta, luces quemadas
+        Level0 = {
+            Lighting = {
+                ClockTime = 12.0, GeographicLatitude = 40, Brightness = 1.6,
+                Ambient = Color3.fromRGB(122, 112, 62), OutdoorAmbient = Color3.fromRGB(150, 140, 82),
+                ColorShift_Top = Color3.fromRGB(255, 240, 170), ColorShift_Bottom = Color3.fromRGB(120, 110, 60),
+                EnvironmentDiffuseScale = 0.60, EnvironmentSpecularScale = 0.30,
+                ExposureCompensation = 0.25, GlobalShadows = true, ShadowSoftness = 1.0,
+                FogColor = Color3.fromRGB(178, 168, 96), FogStart = 20, FogEnd = 260,
+            },
+            Atmosphere = {
+                Density = 0.42, Offset = 0.0, Color = Color3.fromRGB(200, 190, 120),
+                Decay = Color3.fromRGB(110, 100, 50), Glare = 0, Haze = 2.6,
+            },
+            Clouds = {Cover = 0.6, Density = 0.4, Color = Color3.fromRGB(200, 190, 140)},
+            ColorCorrectionEffect = {Enabled = true, Brightness = 0.06, Contrast = -0.08, Saturation = -0.18, TintColor = Color3.fromRGB(255, 246, 190)},
+            BloomEffect = {Enabled = true, Intensity = 0.90, Size = 40, Threshold = 0.82},
+            BlurEffect = {Enabled = true, Size = 2},
+            DepthOfFieldEffect = {Enabled = true, FarIntensity = 0.25, FocusDistance = 25, InFocusRadius = 30, NearIntensity = 0},
+            SunRaysEffect = {Enabled = false, Intensity = 0, Spread = 0.50},
+            ColorGradingEffect = {Enabled = false, TonemapperPreset = Enum.TonemapperPreset.Default},
+        },
+    }
+
+    function ShaderCore.new()
+        local self = setmetatable({}, ShaderCore)
+        self.Namespace = "YinYangShader"
+        self.Targets = shaderCopy(ShaderTargets)
+        self.Presets = shaderCopy(ShaderPresets)
+        self.Instances = {}
+        self.Created = {}
+        self.Original = {}
+        self.Tweens = {}
+        self.ActivePreset = nil
+        self.Destroyed = false
+        return self
+    end
+
+    function ShaderCore:_assertAlive()
+        assert(not self.Destroyed, "El sistema de shaders ya fue destruido")
+    end
+
+    function ShaderCore:_resolve(id, allowCreate)
+        local spec = self.Targets[id]
+        if not spec then return nil, "target no registrado: " .. tostring(id) end
+        if spec.instance then
+            if spec.instance and spec.instance.Parent then return spec.instance, false end
+            return nil, "target destruido: " .. tostring(id)
+        end
+        if spec.kind == "service" then
+            local ok, service = shaderSafe(function() return game:GetService(spec.serviceName) end)
+            if ok then return service, false end
+            return nil, service
+        end
+        local parent = shaderParent(spec)
+        if not parent then return nil, "parent no disponible para " .. tostring(id) end
+        local cached = self.Instances[id]
+        if cached and cached.Parent == parent and cached.ClassName == spec.className then
             return cached, self.Created[id] == true
         end
         local managedName = self.Namespace .. "_" .. id
@@ -864,70 +921,4 @@
         local created = 0
         for index = 1, math.min(#candidates, profile.mirrorLimit) do
             if created >= budget then break end
-            local source = candidates[index].part
-            if not self.MirrorProxies[source] then
-                local proxy = self:_createMirrorProxy(source)
-                if proxy then
-                    self.MirrorProxies[source] = proxy
-                    created = created + 1
-                end
-            end
-        end
-        self:_updateMirror(planeChanged)
-    end
-
-    function ShaderReflections:_recover()
-        -- al cambiar de ronda el mapa se rehace: limpiamos refs muertas y volvemos a cubrir el mapa nuevo
-        for part in pairs(self.Original) do
-            if not (part and part.Parent) then
-                self.Original[part] = nil; self.Applied[part] = nil
-                self.ModelApplied[part] = nil; self.CharacterApplied[part] = nil
-            end
-        end
-        self.SceneQueue, self.SceneCursor, self.SceneComplete = {}, 1, false
-        self:_clearMirror()
-        local _, root = self:_root()
-        self.SceneAnchor = root and root.Position or self.SceneAnchor
-        self:Refresh()
-        self:QueueSceneCoverage()
-    end
-
-    function ShaderReflections:Refresh()
-        if not self.Enabled then return end
-        local character, root = self:_root()
-        if not root then return end
-        if self.SceneAnchor and (root.Position - self.SceneAnchor).Magnitude > 600 then
-            self.SceneAnchor = root.Position
-            for part in pairs(self.Original) do
-                if not (part and part.Parent) then self.Original[part] = nil; self.Applied[part] = nil end
-            end
-            self.SceneQueue, self.SceneCursor, self.SceneComplete = {}, 1, false
-            self:QueueSceneCoverage()
-        elseif not self.SceneAnchor then
-            self.SceneAnchor = root.Position
-        end
-        local profile = shaderQualityProfile()
-        local active, count = {}, 0
-        local parts, distance = self:_sortedScan(root.Position, profile.reflectionRadius, character)
-        for _, part in ipairs(parts) do
-            if count >= profile.reflectionLimit then break end
-            if not part:IsDescendantOf(character) and self:_applyWetPart(part) then
-                active[part] = true
-                count = count + 1
-            end
-        end
-        if self.CharacterSpecularEnabled and character then
-            local characterCount = 0
-            for _, part in ipairs(character:GetDescendants()) do
-                if characterCount >= 28 then break end
-                if part:IsA("BasePart") and self:_applyWetPart(part) then
-                    active[part] = true
-                    characterCount = characterCount + 1
-                end
-            end
-        end
-        if not self.SceneCoverage then
-            -- histéresis: lo que ya brillaba se queda mientras siga dentro del radio (sin parpadeo en el borde del límite)
-            local keepRadius = profile.reflectionRadius * 1.15
-            for part in pairs(self.Applied) do
-                local near = part and part.Parent and distance
+            local source =

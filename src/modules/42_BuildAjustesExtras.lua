@@ -119,6 +119,65 @@ local function BuildAjustesExtras(Window, AutoTabAjustes, getSlidersHidden, setS
             end
         end
     end)
+
+    -- Flotantes encima de la interfaz (pedido de Nick; por defecto SÍ): los toggles flotantes (y los que llevan slider)
+    -- se dibujan arriba de la ventana; antes quedaban abajo y del slider solo se veía el texto. El ScreenGui usa
+    -- ZIndexBehavior.Global, así que se le suma FLOT_Z al ZIndex de la ventanita y de todo lo de adentro (y se
+    -- devuelve al apagarlo). Archivo Yin_Yang_FlotEncima.txt ("0" = por debajo, como antes).
+    do
+        local FLOT_FILE, FLOT_Z = "Yin_Yang_FlotEncima.txt", 300
+        local flotTop = true
+        pcall(function()
+            if isfile and isfile(FLOT_FILE) and readfile(FLOT_FILE) == "0" then flotTop = false end
+        end)
+        local busy = false
+        local function zfix(o)
+            if not o:IsA("GuiObject") then return end
+            local base = o:GetAttribute("YYBaseZ")
+            if base == nil then base = o.ZIndex; o:SetAttribute("YYBaseZ", base) end
+            local want = flotTop and base + FLOT_Z or base
+            if o.ZIndex ~= want then busy = true; o.ZIndex = want; busy = false end
+        end
+        local watched = setmetatable({}, { __mode = "k" })
+        local function watch(o)
+            if not o:IsA("GuiObject") or watched[o] then return end
+            watched[o] = true
+            zfix(o)
+            -- si otro código le cambia el ZIndex (por ejemplo al rearmar la píldora), ese pasa a ser su base
+            o:GetPropertyChangedSignal("ZIndex"):Connect(function()
+                if busy then return end
+                local cur = o.ZIndex
+                local base = o:GetAttribute("YYBaseZ") or cur
+                local want = flotTop and base + FLOT_Z or base
+                if cur ~= want then o:SetAttribute("YYBaseZ", cur); zfix(o) end
+            end)
+        end
+        local function hook(win)
+            if not win:GetAttribute("YYFloatScale") or watched[win] then return end
+            watch(win)
+            for _, d in ipairs(win:GetDescendants()) do watch(d) end
+            win.DescendantAdded:Connect(function(d) task.defer(watch, d) end)
+        end
+        local function applyAll()
+            for _, ch in ipairs(Window.ScreenGui:GetChildren()) do
+                if ch:GetAttribute("YYFloatScale") then
+                    hook(ch)
+                    zfix(ch)
+                    for _, d in ipairs(ch:GetDescendants()) do zfix(d) end
+                end
+            end
+        end
+        Window.ScreenGui.ChildAdded:Connect(function(ch)
+            -- el atributo se pone después de crearla: se revisa al cuadro siguiente
+            task.defer(function() if ch.Parent then hook(ch) end end)
+        end)
+        applyAll()
+        AutoTabAjustes:CreateToggle("Flotantes encima de la interfaz", "Floating toggles above the UI", flotTop, function(state)
+            flotTop = state and true or false
+            pcall(function() if writefile then writefile(FLOT_FILE, flotTop and "1" or "0") end end)
+            applyAll()
+        end)
+    end
     seccion("flotantes")
 
     RowKit.SettingsHeader(page, 131461432895733, "Estilo de pestañas", "Tab Style",

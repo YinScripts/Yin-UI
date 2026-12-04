@@ -1,4 +1,108 @@
-k.defer(function()
+tiveGlowTweens[key]
+        if tweens then
+            for _, tw in ipairs(tweens) do
+                pcall(function() tw:Cancel() end)
+            end
+        end
+    end
+
+    local function setMainGlowEnabled(enabled)
+        local key = tostring(Main)
+        if enabled then
+            local tweens = ActiveGlowTweens[key]
+            if tweens then
+                for _, tw in ipairs(tweens) do
+                    pcall(function() tw:Play() end)
+                end
+            else
+                buildAnimatedBorder(Main, Theme.Border, UDim.new(0, 10))
+            end
+        else
+            pauseMainGlowOnly(key)
+        end
+    end
+
+    local function showMainWindow()
+        if windowTweenBusy or uiVisible then
+            return
+        end
+
+        windowTweenBusy = true
+        uiVisible = true
+
+        if activeWindowTween then
+            pcall(function()
+                activeWindowTween:Cancel()
+            end)
+            activeWindowTween = nil
+        end
+
+        setMainGlowEnabled(true)
+        ShadowFrame.Visible = false
+        Main.Visible = true
+        -- Evita recalcular el tamaño de todos los controles durante la apertura.
+        MainScale.Scale = 1
+        Main.BackgroundTransparency = 0
+
+        local tw = TweenService:Create(
+            MainScale,
+            TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+            { Scale = 1 }
+        )
+        activeWindowTween = tw
+        tw:Play()
+        tw.Completed:Once(function()
+            if activeWindowTween == tw then
+                activeWindowTween = nil
+            end
+            ShadowFrame.Visible = true
+            windowTweenBusy = false
+        end)
+
+        local turboEnd = os.clock() + 4
+        for _, entry in ipairs(logoLayers) do
+            if entry.def.Movement == "Spin" then
+                entry.state.turboEndTime = entry.def.TurboSeconds and (os.clock() + entry.def.TurboSeconds) or turboEnd
+            end
+        end
+    end
+
+    local function hideMainWindow()
+        if windowTweenBusy or not uiVisible then
+            return
+        end
+
+        windowTweenBusy = true
+        uiVisible = false
+
+        if activeWindowTween then
+            pcall(function() activeWindowTween:Cancel() end)
+            activeWindowTween = nil
+        end
+
+        ShadowFrame.Visible = false
+
+        local tw1 = TweenService:Create(
+            MainScale,
+            TweenInfo.new(0.25, Enum.EasingStyle.Cubic, Enum.EasingDirection.In),
+            { Scale = 1 }
+        )
+        local tw2 = TweenService:Create(
+            Main,
+            TweenInfo.new(0.25, Enum.EasingStyle.Cubic, Enum.EasingDirection.In),
+            { BackgroundTransparency = 1 }
+        )
+
+        activeWindowTween = tw1
+        tw1:Play()
+        tw2:Play()
+
+        tw1.Completed:Once(function()
+            if activeWindowTween == tw1 then
+                activeWindowTween = nil
+            end
+            setMainGlowEnabled(false)
+            task.defer(function()
                 Main.Visible = false
             end)
             MainScale.Scale = 1
@@ -998,85 +1102,4 @@ k.defer(function()
         Position = UDim2.fromOffset(66, 38),
         BackgroundTransparency = 1,
         Text = GetText("Encontrá cualquier función al toque", "Find any feature instantly"),
-        TextColor3 = Theme.TextDim,
-        Font = Enum.Font.GothamMedium,
-        TextSize = 11,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        ZIndex = 1002,
-    }, GlobalSearch.Panel)
-    GlobalSearch.Subtitle:SetAttribute("ThemeTextRole", "TextDim")
-
-    GlobalSearch.Close = mk("TextButton", {
-        Size = UDim2.fromOffset(32, 32),
-        Position = UDim2.new(1, -48, 0, 19),
-        BackgroundColor3 = Theme.Secondary,
-        BackgroundTransparency = 0.2,
-        Text = "X",
-        TextColor3 = Theme.TextDim,
-        Font = Enum.Font.GothamBlack,
-        TextSize = 13,
-        AutoButtonColor = false,
-        ZIndex = 1004,
-    }, GlobalSearch.Panel)
-    GlobalSearch.Close:SetAttribute("ThemeRole", "Secondary")
-    GlobalSearch.Close:SetAttribute("ThemeTextRole", "TextDim")
-    corner(GlobalSearch.Close, 999)
-
-    -- caja de búsqueda tipo píldora
-    GlobalSearch.Holder = mk("Frame", {
-        Size = UDim2.new(1, -36, 0, 44),
-        Position = UDim2.fromOffset(18, 68),
-        BackgroundColor3 = Theme.Secondary,
-        BackgroundTransparency = 0.05,
-        ZIndex = 1002,
-    }, GlobalSearch.Panel)
-    GlobalSearch.Holder:SetAttribute("ThemeRole", "Secondary")
-    corner(GlobalSearch.Holder, 999)
-    GlobalSearch.HolderStroke = mk("UIStroke", { Color = Theme.Stroke, Thickness = 1.2, Transparency = 0.5 }, GlobalSearch.Holder)
-
-    GlobalSearch.BoxIcon = mk("ImageLabel", {
-        Size = UDim2.fromOffset(18, 18),
-        Position = UDim2.fromOffset(16, 13),
-        BackgroundTransparency = 1,
-        Image = "rbxassetid://83456197177232",
-        ImageColor3 = Theme.TextDim,
-        ScaleType = Enum.ScaleType.Fit,
-        ZIndex = 1003,
-    }, GlobalSearch.Holder)
-
-    GlobalSearch.Box = mk("TextBox", {
-        Size = UDim2.new(1, -86, 1, 0),
-        Position = UDim2.fromOffset(44, 0),
-        BackgroundTransparency = 1,
-        Text = "",
-        PlaceholderText = GetText("Buscar una función...", "Search a feature..."),
-        PlaceholderColor3 = Theme.TextDim,
-        TextColor3 = Theme.Text,
-        Font = Enum.Font.GothamMedium,
-        TextSize = 14,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        ClearTextOnFocus = false,
-        ZIndex = 1003,
-    }, GlobalSearch.Holder)
-    GlobalSearch.Box:SetAttribute("ThemeTextRole", "Text")
-
-    GlobalSearch.Clear = mk("TextButton", {
-        AnchorPoint = Vector2.new(1, 0.5),
-        Position = UDim2.new(1, -8, 0.5, 0),
-        Size = UDim2.fromOffset(28, 28),
-        BackgroundColor3 = Theme.Background,
-        BackgroundTransparency = 0.2,
-        Text = "X",
-        TextColor3 = Theme.TextDim,
-        Font = Enum.Font.GothamBlack,
-        TextSize = 11,
-        AutoButtonColor = false,
-        Visible = false,
-        ZIndex = 1004,
-    }, GlobalSearch.Holder)
-    GlobalSearch.Clear:SetAttribute("ThemeRole", "Background")
-    corner(GlobalSearch.Clear, 999)
-
-    GlobalSearch.Count = mk("TextLabel", {
-        Size = UDim2.new(1, -36, 0, 16),
-        Position = UDim2.fromOffse
+        TextColor3 = Theme

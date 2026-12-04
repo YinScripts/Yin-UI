@@ -477,6 +477,65 @@ local function BuildAjustesExtras(Window, AutoTabAjustes, getSlidersHidden, setS
             end
         end
     end)
+
+    -- Flotantes encima de la interfaz (pedido de Nick; por defecto SÍ): los toggles flotantes (y los que llevan slider)
+    -- se dibujan arriba de la ventana; antes quedaban abajo y del slider solo se veía el texto. El ScreenGui usa
+    -- ZIndexBehavior.Global, así que se le suma FLOT_Z al ZIndex de la ventanita y de todo lo de adentro (y se
+    -- devuelve al apagarlo). Archivo Yin_Yang_FlotEncima.txt ("0" = por debajo, como antes).
+    do
+        local FLOT_FILE, FLOT_Z = "Yin_Yang_FlotEncima.txt", 300
+        local flotTop = true
+        pcall(function()
+            if isfile and isfile(FLOT_FILE) and readfile(FLOT_FILE) == "0" then flotTop = false end
+        end)
+        local busy = false
+        local function zfix(o)
+            if not o:IsA("GuiObject") then return end
+            local base = o:GetAttribute("YYBaseZ")
+            if base == nil then base = o.ZIndex; o:SetAttribute("YYBaseZ", base) end
+            local want = flotTop and base + FLOT_Z or base
+            if o.ZIndex ~= want then busy = true; o.ZIndex = want; busy = false end
+        end
+        local watched = setmetatable({}, { __mode = "k" })
+        local function watch(o)
+            if not o:IsA("GuiObject") or watched[o] then return end
+            watched[o] = true
+            zfix(o)
+            -- si otro código le cambia el ZIndex (por ejemplo al rearmar la píldora), ese pasa a ser su base
+            o:GetPropertyChangedSignal("ZIndex"):Connect(function()
+                if busy then return end
+                local cur = o.ZIndex
+                local base = o:GetAttribute("YYBaseZ") or cur
+                local want = flotTop and base + FLOT_Z or base
+                if cur ~= want then o:SetAttribute("YYBaseZ", cur); zfix(o) end
+            end)
+        end
+        local function hook(win)
+            if not win:GetAttribute("YYFloatScale") or watched[win] then return end
+            watch(win)
+            for _, d in ipairs(win:GetDescendants()) do watch(d) end
+            win.DescendantAdded:Connect(function(d) task.defer(watch, d) end)
+        end
+        local function applyAll()
+            for _, ch in ipairs(Window.ScreenGui:GetChildren()) do
+                if ch:GetAttribute("YYFloatScale") then
+                    hook(ch)
+                    zfix(ch)
+                    for _, d in ipairs(ch:GetDescendants()) do zfix(d) end
+                end
+            end
+        end
+        Window.ScreenGui.ChildAdded:Connect(function(ch)
+            -- el atributo se pone después de crearla: se revisa al cuadro siguiente
+            task.defer(function() if ch.Parent then hook(ch) end end)
+        end)
+        applyAll()
+        AutoTabAjustes:CreateToggle("Flotantes encima de la interfaz", "Floating toggles above the UI", flotTop, function(state)
+            flotTop = state and true or false
+            pcall(function() if writefile then writefile(FLOT_FILE, flotTop and "1" or "0") end end)
+            applyAll()
+        end)
+    end
     seccion("flotantes")
 
     RowKit.SettingsHeader(page, 131461432895733, "Estilo de pestañas", "Tab Style",
@@ -873,57 +932,4 @@ do
         local out = {}
         for key, value in pairs(FALLBACK) do
             local themed = active[key]
-            out[key] = (typeof(themed) == "Color3") and themed or value
-        end
-        out.AccentText = (typeof(active.AccentText) == "Color3") and active.AccentText or getContrastColor(out.Accent)
-        return out
-    end
-    function Kit.Contrast(color) return getContrastColor(color) end
-    function Kit.Tween(obj, t, props, style, dir)
-        local tw = TweenService:Create(obj, TweenInfo.new(t, style or Enum.EasingStyle.Quint, dir or Enum.EasingDirection.Out), props)
-        tw:Play()
-        return tw
-    end
-    -- crea una instancia; roles = {bg = "Background", text = "Text", image = "Accent", stroke = "Stroke"}
-    -- le pone roles a algo que ya existe y lo pinta ya con el tema activo
-    function Kit.Role(obj, roles)
-        if not (obj and roles) then return obj end
-        local p = Kit.Palette()
-        if roles.bg then
-            obj:SetAttribute("ThemeRole", roles.bg)
-            if obj:IsA("UIStroke") then obj.Color = p[roles.bg] or obj.Color else pcall(function() obj.BackgroundColor3 = p[roles.bg] or obj.BackgroundColor3 end) end
-        end
-        if roles.text then
-            obj:SetAttribute("ThemeTextRole", roles.text)
-            pcall(function() obj.TextColor3 = p[roles.text] or obj.TextColor3 end)
-        end
-        if roles.image then
-            obj:SetAttribute("ThemeImageRole", roles.image)
-            pcall(function() obj.ImageColor3 = p[roles.image] or obj.ImageColor3 end)
-        end
-        return obj
-    end
-    function Kit.New(class, props, parent, roles)
-        local obj = mk(class, props or {}, nil)
-        if roles then Kit.Role(obj, roles) end
-        if parent then obj.Parent = parent end
-        return obj
-    end
-    function Kit.Corner(obj, radius) return mk("UICorner", {CornerRadius = UDim.new(0, radius or 8)}, obj) end
-    function Kit.Stroke(obj, role, thickness, transparency)
-        return Kit.New("UIStroke", {Thickness = thickness or 1.2, Transparency = transparency or 0.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, obj, {bg = role or "Stroke"})
-    end
-    function Kit.Pad(obj, top, right, bottom, left)
-        return mk("UIPadding", {PaddingTop = UDim.new(0, top or 0), PaddingRight = UDim.new(0, right or top or 0),
-            PaddingBottom = UDim.new(0, bottom or top or 0), PaddingLeft = UDim.new(0, left or right or top or 0)}, obj)
-    end
-    function Kit.List(obj, padding, horizontal)
-        return mk("UIListLayout", {Padding = UDim.new(0, padding or 6), SortOrder = Enum.SortOrder.LayoutOrder,
-            FillDirection = horizontal and Enum.FillDirection.Horizontal or Enum.FillDirection.Vertical}, obj)
-    end
-    -- pantalla propia (se borra la anterior con el mismo nombre) que sigue el tema
-    function Kit.Screen(name, displayOrder, parentOverride)
-        local parent = parentOverride or LocalPlayer:WaitForChild("PlayerGui")
-        local old = parent:FindFirstChild(name)
-        if old then old:Destroy() end
-        local gui = mk("ScreenGui", {Name = name, ResetOnS
+            
