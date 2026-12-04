@@ -1,57 +1,4 @@
-ono navideño de la sección (solo tema Navidad; ver Window._SegNavIconNames)
-                local navName = Window._SegNavIconNames and Window._SegNavIconNames[seg.Id]
-                if navName then
-                    local navImg = mk("ImageLabel", {
-                        Name = "YYSegIcon",
-                        AnchorPoint = Vector2.new(1, 0.5),
-                        Position = UDim2.new(0, -2, 0.5, 0),
-                        Size = UDim2.fromOffset(24, 24),
-                        BackgroundTransparency = 1,
-                        ScaleType = Enum.ScaleType.Fit,
-                        Visible = false,
-                        ZIndex = 11,
-                    }, b)
-                    local item = { img = navImg, pad = segPad, name = navName }
-                    table.insert(Window._SegNavIcons, item)
-                    pcall(Window._RefreshSegIcon, item)
-                end
-                corner(b, 18)
-                stroke(b, Theme.Stroke, 1, 0.75)
-                buttons[seg.Id] = b
-                b.MouseButton1Click:Connect(function() choose(seg.Id) end)
-            end
-            end
-            buildButtons(segments)
-            -- lo que se agregue después a la pestaña también se ordena por sección
-            TabPage.ChildAdded:Connect(function(ch)
-                if selected and not applying and ch ~= Bar then task.defer(apply) end
-            end)
-            self._Segments = { Assign = assign, Parked = parked, Bar = Bar }
-            if segments[1] then choose(segments[1].Id) end
-            return {
-                Select = choose,
-                Refresh = apply,
-                GetSelected = function() return selected end,
-                Bar = Bar,
-                Parked = parked,
-                SetSegments = function(list)
-                    buildButtons(list)
-                    local still = false
-                    for _, s in ipairs(segments) do if s.Id == selected then still = true end end
-                    if still then paint() apply() elseif segments[1] then choose(segments[1].Id) end
-                end,
-            }
-        end
-
-        local function Select()
-            TabIconCarousel.ActiveTab = Tab
-            -- pestaña que estaba abierta (para la animación de cambio)
-            local prevTab = nil
-            for _, t in pairs(Window.Tabs) do
-                if t ~= Tab and t.Page and t.Page.Visible then prevTab = t end
-            end
-            local wasOpen = TabPage.Visible
-            for _, t in pairs(Window.Tabs) do
+     for _, t in pairs(Window.Tabs) do
                 t.Page.Visible = false
                 t.Button.TextColor3 = Theme.Text
                 t.Button.BackgroundColor3 = Theme.Background
@@ -876,4 +823,55 @@ ono navideño de la sección (solo tema Navidad; ver Window._SegNavIconNames)
                 track(Window.ScreenGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(clampFloatingWindow))
 
                 FloatClick.InputBegan:Connect(function(input)
-                    if (input.UserInpu
+                    if (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) and not isLocked then
+                        dragging = false
+                        dragMoved = false
+                        dragStart = input.Position
+                        startPos = FloatingWindow.Position
+                    end
+                end)
+
+                track(UserInputService.InputChanged:Connect(function(input)
+                    if dragStart and not isLocked and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+                        local delta = input.Position - dragStart
+                        if delta.Magnitude > 4 then
+                            dragging = true
+                            dragMoved = true
+                            FloatingWindow.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+                            clampFloatingWindow()
+                        end
+                    end
+                end))
+
+                track(UserInputService.InputEnded:Connect(function(input)
+                    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                        task.defer(function() dragging = false end)
+                        dragStart = nil
+                    end
+                end))
+
+                table.insert(Window.FloatingToggles, {
+                    Window = FloatingWindow,
+                    Name = displayText,
+                    RefreshVisual = updateFloatVisual,
+                    ClampPosition = clampFloatingWindow,
+                })
+                FloatingPillV5.Studio.Attach(FloatingWindow, FloatingGlow, FloatLabel, favId, function() return state end, {
+                    Refresh = function() updateFloatVisual(true) end,
+                })
+            end
+            
+            
+            toggleFloating = function()
+                playSound(Sounds.Click, 0.6)
+                if not isFloating then
+                    isFloating = true
+                    createFloatingWindow()
+                    DetachBtn.Text = "←"
+                else
+                    isFloating = false
+                    if animationConnection then
+                        animationConnection:Disconnect()
+                        animationConnection = nil
+                    end
+                    if Fl

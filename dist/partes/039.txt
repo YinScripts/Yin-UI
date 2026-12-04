@@ -1,32 +1,4 @@
-, color, props)
-        local t = mk("TextLabel", { Parent = parent, BackgroundTransparency = 1, Text = txt, TextColor3 = color or WHITE, TextSize = size, Font = Enum.Font.GothamBold, TextScaled = false, ZIndex = DZ + 2 })
-        t:SetAttribute("IgnoreTextEffect", true)
-        for k, v in pairs(props or {}) do t[k] = v end
-        return t
-    end
-    -- paisaje
-    for _, m in ipairs({ { 0.2, 0.7 }, { 0.62, 0.9 }, { 0.95, 0.6 } }) do
-        dframe({ Size = UDim2.fromScale(m[2] * 0.6, m[2] * 0.6), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(m[1], 0.74), Rotation = 45, BackgroundColor3 = Color3.fromRGB(96, 128, 170), ZIndex = DZ })
-    end
-    local dGround = dframe({ Size = UDim2.fromScale(1, 0.3), Position = UDim2.fromScale(0, 0.72), BackgroundColor3 = WHITE, ZIndex = DZ + 1 })
-    vgrad(dGround, Color3.fromRGB(112, 186, 104), Color3.fromRGB(58, 118, 62))
-
-    -- mini panel del estudio (arriba): campo de ID + chips + colores + guardar
-    local dPanel = dframe({ Size = UDim2.new(0.92, 0, 0.3, 0), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.04), BackgroundColor3 = Color3.fromRGB(18, 18, 24), BackgroundTransparency = 0.15, ZIndex = DZ + 2 })
-    corner(dPanel, 10)
-    local dId = dframe({ Parent = dPanel, Size = UDim2.new(0.94, 0, 0.36, 0), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.08), BackgroundColor3 = Color3.fromRGB(40, 40, 48), ZIndex = DZ + 3 })
-    corner(dId, 6)
-    local dIdText = dtext(dId, "ID: ", 9, Color3.fromRGB(230, 230, 240), { Size = UDim2.new(1, -10, 1, 0), Position = UDim2.fromOffset(6, 0), Font = Enum.Font.Code, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = DZ + 4 })
-    local function dchip(txt, x)
-        local c = dframe({ Parent = dPanel, Size = UDim2.new(0.24, 0, 0.34, 0), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(x, 0.56), BackgroundColor3 = Color3.fromRGB(50, 50, 60), ZIndex = DZ + 3 })
-        corner(c, 999)
-        dtext(c, txt, 8, WHITE, { Size = UDim2.fromScale(1, 1), ZIndex = DZ + 4 })
-        return c
-    end
-    local chipSpin = dchip("Girar", 0.15)
-    local swPink = dframe({ Parent = dPanel, Size = UDim2.new(0, 14, 0, 14), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.38, 0, 0.56, 0), BackgroundColor3 = Color3.fromRGB(255, 90, 170), ZIndex = DZ + 3 })
-    corner(swPink, 999)
-    local swGold = dframe({ Parent = dPanel, Size = UDim2.new(0, 14, 0, 14), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.56, 0), BackgroundColor3 = GOLD_A, ZIndex = DZ + 3 })
+im2.new(0.5, 0, 0.56, 0), BackgroundColor3 = GOLD_A, ZIndex = DZ + 3 })
     corner(swGold, 999)
     local chipSave = dchip("Guardar", 0.8)
     chipSave.BackgroundColor3 = GOLD_B
@@ -852,4 +824,68 @@
         if instance then
             pcall(function()
                 instance:Destroy()
-         
+            end)
+        end
+    end
+
+    local function destroyAllSpotifySounds()
+        local function clean(parent)
+            if not parent then
+                return
+            end
+            for _, inst in ipairs(parent:GetDescendants()) do
+                if inst:IsA("Sound") and inst.Name == "YY_Spotify_CurrentSound" then
+                    pcall(function()
+                        inst:Stop()
+                    end)
+                    safeDestroy(inst)
+                end
+            end
+        end
+
+        clean(workspace)
+        if game:GetService("SoundService") then
+            clean(game:GetService("SoundService"))
+        end
+    end
+
+    local function normalizeTrack(track, index)
+        if type(track) ~= "table" then
+            return nil
+        end
+
+        local name = track.Name or track.name or track.Title or track.title or ("Track " .. tostring(index))
+        local artist = track.Artist or track.artist or ""
+        local duration = track.Duration or track.duration or "0:00"
+        if type(duration) == "number" then
+            duration = secondsToClock(duration)
+        else
+            duration = trim(duration)
+            if duration == "" then
+                duration = "0:00"
+            end
+        end
+
+        local cover = track.Cover or track.cover or track.CoverId or track.coverId or track.coverUrl or ""
+        local coverDownloadUrl = track.CoverURL or track.coverURL or track.CoverUrl or ""
+        local audioUrl = track.AudioURL or track.audioUrl or track.AudioUrl or track.audioURL or ""
+
+        local safeName = tostring(name):lower():gsub("[^%w]+", "_"):gsub("_+", "_"):gsub("^_", ""):gsub("_$", "")
+        if safeName == "" then
+            safeName = "track_" .. tostring(index)
+        end
+
+        local cacheName = track.CacheName or track.cacheName or track.audioFile or track.AudioFile
+        if not cacheName or trim(cacheName) == "" then
+            cacheName = safeName .. ".mp3"
+        end
+
+        local coverCacheName = track.CoverCacheName or track.coverCacheName or ""
+        if trim(coverDownloadUrl) ~= "" and trim(coverCacheName) == "" then
+            local urlWithoutQuery = tostring(coverDownloadUrl):match("^[^%?#]+") or tostring(coverDownloadUrl)
+            local urlExt = urlWithoutQuery:match("%.([%w]+)$")
+            urlExt = (urlExt and urlExt ~= "" and #urlExt <= 5) and urlExt:lower() or "png"
+            coverCacheName = safeName .. "_cover." .. urlExt
+        end
+
+        local id

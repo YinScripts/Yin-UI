@@ -1,39 +1,4 @@
-0, GlobalShadows = true, ShadowSoftness = 0.50,
-                FogColor = Color3.fromRGB(40, 20, 70), FogStart = 20, FogEnd = 600,
-            },
-            Atmosphere = {
-                Density = 0.40, Offset = 0.20, Color = Color3.fromRGB(110, 50, 170),
-                Decay = Color3.fromRGB(20, 140, 200), Glare = 0.60, Haze = 2.40,
-            },
-            Clouds = {Cover = 0.50, Density = 0.35, Color = Color3.fromRGB(90, 50, 140)},
-            ColorCorrectionEffect = {Enabled = true, Brightness = 0.02, Contrast = 0.30, Saturation = 0.38, TintColor = Color3.fromRGB(230, 214, 255)},
-            BloomEffect = {Enabled = true, Intensity = 0.90, Size = 36, Threshold = 0.70},
-            BlurEffect = {Enabled = false, Size = 0},
-            DepthOfFieldEffect = {Enabled = false},
-            SunRaysEffect = {Enabled = false, Intensity = 0, Spread = 0.50},
-            ColorGradingEffect = {Enabled = false, TonemapperPreset = Enum.TonemapperPreset.Default},
-        },
-        Monsoon = {
-            Lighting = {
-                ClockTime = 14.8, GeographicLatitude = 18, Brightness = 0.75,
-                Ambient = Color3.fromRGB(28, 32, 42), OutdoorAmbient = Color3.fromRGB(48, 54, 66),
-                ColorShift_Top = Color3.fromRGB(96, 110, 140), ColorShift_Bottom = Color3.fromRGB(28, 34, 48),
-                EnvironmentDiffuseScale = 0.40, EnvironmentSpecularScale = 1.0,
-                ExposureCompensation = -0.25, GlobalShadows = true, ShadowSoftness = 1.0,
-                FogColor = Color3.fromRGB(58, 66, 82), FogStart = 6, FogEnd = 260,
-            },
-            Atmosphere = {
-                Density = 0.58, Offset = 0.26, Color = Color3.fromRGB(78, 88, 108),
-                Decay = Color3.fromRGB(26, 30, 42), Glare = 0, Haze = 4.5,
-            },
-            Clouds = {Cover = 1.0, Density = 1.0, Color = Color3.fromRGB(46, 52, 64)},
-            ColorCorrectionEffect = {Enabled = true, Brightness = -0.09, Contrast = 0.28, Saturation = -0.28, TintColor = Color3.fromRGB(186, 204, 240)},
-            BloomEffect = {Enabled = true, Intensity = 0.22, Size = 14, Threshold = 1.5},
-            BlurEffect = {Enabled = false, Size = 0},
-            DepthOfFieldEffect = {Enabled = true, FarIntensity = 0.18, FocusDistance = 38, InFocusRadius = 18, NearIntensity = 0.03},
-            SunRaysEffect = {Enabled = false, Intensity = 0, Spread = 0.50},
-            ColorGradingEffect = {Enabled = false, TonemapperPreset = Enum.TonemapperPreset.Default},
-            Terrain = {
+         Terrain = {
                 WaterColor = Color3.fromRGB(18, 36, 54), WaterReflectance = 0.80,
                 WaterTransparency = 0.18, WaterWaveSize = 0.38, WaterWaveSpeed = 18,
             },
@@ -906,4 +871,55 @@
         for _, part in ipairs(parts) do
             if part:IsA("BasePart") and not part:IsA("Terrain") and (part.Transparency < 0.9 or self.MirrorFloors[part]) then
                 local parent = part.Parent
-                local parentName = parent and parent.N
+                local parentName = parent and parent.Name or ""
+                if string.sub(parentName, 1, 14) ~= "YinYangShader_" then
+                    local relative = part.Position - planePos
+                    local height = relative:Dot(normal)
+                    local floorLike = math.abs(part.CFrame.UpVector:Dot(normal)) >= 0.97
+                        and part.Size.X >= 4 and part.Size.Z >= 4 and part.Size.Y <= 5
+                        and math.abs(height + part.Size.Y * 0.5) <= 0.35
+                    if part == hitPart or floorLike then
+                        if floorCount < 80 then
+                            floors[part] = true
+                            floorCount = floorCount + 1
+                        end
+                    elseif part.Size.Magnitude <= 360 and part.Size.Magnitude >= 0.5 and height > -0.2 then
+                        table.insert(candidates, {part = part, distance = distance[part] or relative.Magnitude})
+                    end
+                end
+            end
+        end
+        if hitPart and hitPart:IsA("BasePart") then floors[hitPart] = true end
+
+        for part in pairs(floors) do
+            if not self.MirrorFloors[part] then
+                self.MirrorFloors[part] = {transparency = part.Transparency, color = part.Color, castShadow = part.CastShadow}
+            end
+            local record = self.MirrorFloors[part]
+            pcall(function()
+                part.Transparency = math.max(record.transparency, floorTransparency)
+                part.Color = record.color:Lerp(Color3.new(0, 0, 0), 0.12)
+                -- sin la sombra del piso, las copias de abajo reciben la luz del sol como el original
+                part.CastShadow = false
+            end)
+        end
+        for part, record in pairs(self.MirrorFloors) do
+            if not floors[part] then
+                self:_restoreMirrorFloor(part, record)
+                self.MirrorFloors[part] = nil
+            end
+        end
+
+        local wanted = {}
+        for index = 1, math.min(#candidates, profile.mirrorLimit) do
+            wanted[candidates[index].part] = true
+        end
+        for source, proxy in pairs(self.MirrorProxies) do
+            if not wanted[source] or not source.Parent then
+                if proxy and proxy.Parent then proxy:Destroy() end
+                self.MirrorProxies[source] = nil
+                self.MirrorLast[source] = nil
+            end
+        end
+        -- primera vez: se arma todo de una (antes 24 por escaneo = 2-3 s sin reflejo al aplicar)
+ 

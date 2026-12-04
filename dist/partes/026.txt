@@ -1,42 +1,3 @@
-          if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-                                holdInput = input
-                                prevScroll = TabPage.ScrollingEnabled
-                                TabPage.ScrollingEnabled = false -- que la página no se mueva mientras lo arrastran
-                                ctl.Grab()
-                                local p = unproject(screenOf(input))
-                                if p then ctl.MoveTo(p) end
-                            end
-                        end)
-                        track(UserInputService.InputChanged:Connect(function(input)
-                            if not holdInput then return end
-                            local mouseDrag = holdInput.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseMovement
-                            if input == holdInput or mouseDrag then
-                                local p = unproject(screenOf(input))
-                                if p then ctl.MoveTo(p) end
-                            end
-                        end))
-                        track(UserInputService.InputEnded:Connect(function(input)
-                            if not holdInput then return end
-                            if input == holdInput or (holdInput.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseButton1) then
-                                holdInput = nil
-                                TabPage.ScrollingEnabled = prevScroll
-                                ctl.Release()
-                            end
-                        end))
-                    end
-
-                    -- Owner (mousoza) sentado en el piso, al fondo y a un costado, mirando de un lado a otro
-                    task.spawn(function()
-                        local okId, ownerId = pcall(function()
-                            return Players:GetUserIdFromNameAsync("mousoza")
-                        end)
-                        if not okId or type(ownerId) ~= "number" then return end
-                        local okM, owner = pcall(function()
-                            return Players:CreateHumanoidModelFromUserId(ownerId)
-                        end)
-                        if not okM or not owner or not World.Parent then return end
-                        owner.Name = "HomeOwnerModel"
-                        cleanModel(owner)
                         owner.Parent = World
                         local oRoot = owner:FindFirstChild("HumanoidRootPart") or owner:FindFirstChild("UpperTorso") or owner:FindFirstChild("Torso")
                         if oRoot and owner.PrimaryPart == nil then
@@ -890,4 +851,64 @@
         Chrome = Window._TEciclo({Color3.fromRGB(150, 155, 165), Color3.fromRGB(255, 255, 255), Color3.fromRGB(200, 205, 215), Color3.fromRGB(110, 115, 125)}, 0.7),
         Electric = function(t)
             local base = Color3.fromRGB(40, 130, 255):Lerp(Color3.fromRGB(120, 220, 255), (math.sin(t * 4) + 1) / 2)
-            if mat
+            if math.sin(t * 23) * math.sin(t * 7.3) > 0.82 then return Color3.new(1, 1, 1) end
+            return base
+        end,
+        Heartbeat = function(t)
+            local p = t % 1.1
+            local v = math.exp(-((p - 0.1) / 0.06) ^ 2) + 0.7 * math.exp(-((p - 0.32) / 0.07) ^ 2)
+            return Color3.fromRGB(110, 0, 20):Lerp(Color3.fromRGB(255, 70, 110), math.clamp(v, 0, 1))
+        end,
+    }
+
+    function Window:SetTextEffect(mode)
+        stopTextEffect()
+        Window.CurrentTextEffect = mode
+        SavedConfig.CurrentEffect = mode
+        SaveConfig()
+        -- Optimización: el efecto elegido queda guardado, pero no corre su loop
+        if PerfOpt.Flags.NoTextEffects then mode = "Off" end
+
+        if mode == "Off" then
+            for _, obj in ipairs(getAllTextObjects()) do
+                local role = obj:GetAttribute("ThemeTextRole")
+                if role and Theme[role] then
+                    obj.TextColor3 = Theme[role]
+                elseif not role then
+                    obj.TextColor3 = Theme.Text
+                end
+            end
+            return
+        end
+
+        local elapsed = 0
+        local RunService = game:GetService("RunService")
+
+        if mode == "WhiteCyan" then
+            local colorA = Color3.fromRGB(255, 255, 255)
+            local colorB = Color3.fromRGB(120, 225, 255)
+            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
+                elapsed = elapsed + dt
+                local alpha = (math.sin(elapsed * 1.6) + 1) / 2
+                applyTextColorToAll(colorA:Lerp(colorB, alpha))
+            end))
+
+        elseif mode == "WhitePink" then
+            local colorA = Color3.fromRGB(255, 255, 255)
+            local colorB = Color3.fromRGB(255, 130, 205)
+            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
+                elapsed = elapsed + dt
+                local alpha = (math.sin(elapsed * 0.6) + 1) / 2
+                applyTextColorToAll(colorA:Lerp(colorB, alpha))
+            end))
+
+        elseif mode == "Rainbow" then
+            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
+                elapsed = elapsed + dt
+                local hue = (elapsed * 0.12) % 1
+                applyTextColorToAll(Color3.fromHSV(hue, 0.85, 1))
+            end))
+
+        elseif mode == "CatRainbow" then
+            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
+                elapsed = elapsed + dt

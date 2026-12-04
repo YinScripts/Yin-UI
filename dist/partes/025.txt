@@ -1,58 +1,4 @@
-dex
-                    refreshSelection()
-                end,
-            }
-        end
-
-        function Tab:CreateWelcomeCard()
-            if self._homeBuilt then
-                return self._homeRoot
-            end
-
-            self._homeBuilt = true
-
-            local HomeRoot = mk("Frame", {
-                Parent = TabPage,
-                Size = UDim2.new(1, 0, 0, 296),
-                BackgroundTransparency = 1,
-                BorderSizePixel = 0,
-                ClipsDescendants = false,
-                ZIndex = 9,
-            })
-            self._homeRoot = HomeRoot
-
-            -- Marco central de la opción 4. Se dimensiona desde el ancho disponible
-            -- para mantener libre el espacio de las tarjetas también en teléfonos.
-            local diamond = mk("Frame", {
-                Name = "HomeDiamond", Parent = HomeRoot,
-                AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0, 144),
-                Size = UDim2.fromOffset(120, 120), Rotation = 45,
-                BackgroundColor3 = Theme.Secondary, BackgroundTransparency = 0.30,
-                BorderSizePixel = 0, ZIndex = 9,
-            })
-            diamond:SetAttribute("ThemeRole", "Secondary")
-            corner(diamond, 5)
-            local diamondBorder = stroke(diamond, Theme.Accent, 2, 0.04)
-            diamondBorder:SetAttribute("ThemeRole", "Accent")
-            local inner = mk("Frame", {
-                Name = "InnerDiamond", Parent = diamond, AnchorPoint = Vector2.new(0.5, 0.5),
-                Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -9, 1, -9),
-                BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 9,
-            })
-            corner(inner, 3)
-            local innerBorder = stroke(inner, Theme.Accent, 1, 0.48)
-            innerBorder:SetAttribute("ThemeRole", "Accent")
-            local crest = mk("ImageLabel", {
-                Name = "HomeCrest", Parent = HomeRoot, AnchorPoint = Vector2.new(0.5, 0.5),
-                BackgroundColor3 = Theme.Secondary, BackgroundTransparency = 0.08, BorderSizePixel = 0,
-                Size = UDim2.fromOffset(34, 34), ScaleType = Enum.ScaleType.Fit,
-                ImageColor3 = Color3.new(1, 1, 1), ZIndex = 14,
-            })
-            crest:SetAttribute("ThemeRole", "Secondary")
-            corner(crest, 999)
-            local crestBorder = stroke(crest, Theme.Accent, 1, 0.15)
-            crestBorder:SetAttribute("ThemeRole", "Accent")
-            -- Se usa el mismo cargador de recursos de Yin UI para todos los temas.
+- Se usa el mismo cargador de recursos de Yin UI para todos los temas.
             YinIcons.get("home-yinyang-crest-v1", function(asset)
                 if crest.Parent then
                     crest.Image = asset
@@ -815,4 +761,42 @@ dex
                         local function screenOf(input) return Vector2.new(input.Position.X, input.Position.Y) end
                         Grab.InputBegan:Connect(function(input)
                             if holdInput then return end
-                  
+                            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                                holdInput = input
+                                prevScroll = TabPage.ScrollingEnabled
+                                TabPage.ScrollingEnabled = false -- que la página no se mueva mientras lo arrastran
+                                ctl.Grab()
+                                local p = unproject(screenOf(input))
+                                if p then ctl.MoveTo(p) end
+                            end
+                        end)
+                        track(UserInputService.InputChanged:Connect(function(input)
+                            if not holdInput then return end
+                            local mouseDrag = holdInput.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseMovement
+                            if input == holdInput or mouseDrag then
+                                local p = unproject(screenOf(input))
+                                if p then ctl.MoveTo(p) end
+                            end
+                        end))
+                        track(UserInputService.InputEnded:Connect(function(input)
+                            if not holdInput then return end
+                            if input == holdInput or (holdInput.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseButton1) then
+                                holdInput = nil
+                                TabPage.ScrollingEnabled = prevScroll
+                                ctl.Release()
+                            end
+                        end))
+                    end
+
+                    -- Owner (mousoza) sentado en el piso, al fondo y a un costado, mirando de un lado a otro
+                    task.spawn(function()
+                        local okId, ownerId = pcall(function()
+                            return Players:GetUserIdFromNameAsync("mousoza")
+                        end)
+                        if not okId or type(ownerId) ~= "number" then return end
+                        local okM, owner = pcall(function()
+                            return Players:CreateHumanoidModelFromUserId(ownerId)
+                        end)
+                        if not okM or not owner or not World.Parent then return end
+                        owner.Name = "HomeOwnerModel"
+                        cleanModel(owner)

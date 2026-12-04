@@ -1,64 +1,3 @@
-h.sin(t * 23) * math.sin(t * 7.3) > 0.82 then return Color3.new(1, 1, 1) end
-            return base
-        end,
-        Heartbeat = function(t)
-            local p = t % 1.1
-            local v = math.exp(-((p - 0.1) / 0.06) ^ 2) + 0.7 * math.exp(-((p - 0.32) / 0.07) ^ 2)
-            return Color3.fromRGB(110, 0, 20):Lerp(Color3.fromRGB(255, 70, 110), math.clamp(v, 0, 1))
-        end,
-    }
-
-    function Window:SetTextEffect(mode)
-        stopTextEffect()
-        Window.CurrentTextEffect = mode
-        SavedConfig.CurrentEffect = mode
-        SaveConfig()
-        -- Optimización: el efecto elegido queda guardado, pero no corre su loop
-        if PerfOpt.Flags.NoTextEffects then mode = "Off" end
-
-        if mode == "Off" then
-            for _, obj in ipairs(getAllTextObjects()) do
-                local role = obj:GetAttribute("ThemeTextRole")
-                if role and Theme[role] then
-                    obj.TextColor3 = Theme[role]
-                elseif not role then
-                    obj.TextColor3 = Theme.Text
-                end
-            end
-            return
-        end
-
-        local elapsed = 0
-        local RunService = game:GetService("RunService")
-
-        if mode == "WhiteCyan" then
-            local colorA = Color3.fromRGB(255, 255, 255)
-            local colorB = Color3.fromRGB(120, 225, 255)
-            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
-                local alpha = (math.sin(elapsed * 1.6) + 1) / 2
-                applyTextColorToAll(colorA:Lerp(colorB, alpha))
-            end))
-
-        elseif mode == "WhitePink" then
-            local colorA = Color3.fromRGB(255, 255, 255)
-            local colorB = Color3.fromRGB(255, 130, 205)
-            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
-                local alpha = (math.sin(elapsed * 0.6) + 1) / 2
-                applyTextColorToAll(colorA:Lerp(colorB, alpha))
-            end))
-
-        elseif mode == "Rainbow" then
-            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
-                local hue = (elapsed * 0.12) % 1
-                applyTextColorToAll(Color3.fromHSV(hue, 0.85, 1))
-            end))
-
-        elseif mode == "CatRainbow" then
-            textEffectConnection = track(RunService.Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
                 local cycle = (elapsed * 5) % 1
                 
                 local color
@@ -1026,4 +965,61 @@ h.sin(t * 23) * math.sin(t * 7.3) > 0.82 then return Color3.new(1, 1, 1) end
                     TextSize = 10,
                     ZIndex = 504,
                 })
-                CountChip:SetAttribute("ThemeRol
+                CountChip:SetAttribute("ThemeRole", "Accent")
+                CountChip:SetAttribute("ThemeTextRole", "Accent")
+                CountChip:SetAttribute("IgnoreTextEffect", true)
+                corner(CountChip, 999)
+                mk("UIPadding", {Parent = CountChip, PaddingLeft = UDim.new(0, 9), PaddingRight = UDim.new(0, 9)})
+
+                local RowBtn = mk("TextButton", {
+                    Parent = Row,
+                    Size = UDim2.new(1, 0, 1, 0),
+                    BackgroundTransparency = 1,
+                    Text = "",
+                    AutoButtonColor = false,
+                    ZIndex = 506,
+                })
+                local r = {name = tabName, row = Row, box = Box, mark = Mark, stroke = rowStroke}
+                rowsUI[#rowsUI + 1] = r
+                RowBtn.MouseButton1Click:Connect(function()
+                    playSound(Sounds.Click, 0.4)
+                    checked[tabName] = not checked[tabName]
+                    paintRow(r, true)
+                    refreshSummary()
+                end)
+                paintRow(r, false)
+            end
+
+            local function setAll(value)
+                playSound(Sounds.Click, 0.4)
+                for _, name in ipairs(tabNames) do checked[name] = value end
+                for _, r in ipairs(rowsUI) do paintRow(r, true) end
+                refreshSummary()
+            end
+            AllBtn.MouseButton1Click:Connect(function() setAll(true) end)
+            NoneBtn.MouseButton1Click:Connect(function() setAll(false) end)
+            refreshSummary()
+
+            local CodeBox = nil
+            ExportBtn.MouseButton1Click:Connect(function()
+                local sliders, total = {}, 0
+                for _, item in ipairs(buildIdMap()) do
+                    if checked[item.tab] then
+                        local ok, val = pcall(item.entry.GetValue)
+                        if ok and type(val) == "number" then
+                            sliders[item.id] = val
+                            total = total + 1
+                        end
+                    end
+                end
+
+                if total == 0 then
+                    setStatus("warn", "No hay ajustes seleccionados", "No settings selected")
+                    return
+                end
+
+                local ok, encoded = pcall(function()
+                    return HttpService:JSONEncode({ version = 1, sliders = sliders })
+                end)
+                if not ok then
+                    setStatus("err", "Error al codificar",

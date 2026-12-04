@@ -1,69 +1,4 @@
-
-        refreshSpotifyPlaybackMenu(); refreshSpotifyFloatingPlayer()
-    end
-
-    PM.VolumeBox = PM.section(1, 52)
-    PM.label(PM.VolumeBox, "Volumen", 0)
-    PM.VolumeValue = PM.valueLabel(PM.VolumeBox, 0)
-    PM.VolumeTrack = mk("Frame", {
-        Parent = PM.VolumeBox,
-        Size = UDim2.new(1, -14, 0, 4),
-        Position = UDim2.new(0, 7, 0, 34),
-        BackgroundColor3 = Color3.fromRGB(77, 77, 77),
-        BorderSizePixel = 0,
-        ZIndex = 43,
-    })
-    corner(PM.VolumeTrack, 999)
-    PM.VolumeFill = mk("Frame", {
-        Parent = PM.VolumeTrack,
-        Size = UDim2.new(0.75, 0, 1, 0),
-        BackgroundColor3 = spotifyGreen,
-        BorderSizePixel = 0,
-        ZIndex = 44,
-    })
-    corner(PM.VolumeFill, 999)
-    PM.VolumeKnob = mk("Frame", {
-        Parent = PM.VolumeTrack,
-        Size = UDim2.fromOffset(14, 14),
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.new(0.75, 0, 0.5, 0),
-        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-        BorderSizePixel = 0,
-        ZIndex = 45,
-    })
-    corner(PM.VolumeKnob, 999)
-    PM.VolumeHit = mk("TextButton", {
-        Parent = PM.VolumeBox,
-        Size = UDim2.new(1, 0, 0, 30),
-        Position = UDim2.new(0, 0, 0, 21),
-        BackgroundTransparency = 1,
-        Text = "",
-        AutoButtonColor = false,
-        ZIndex = 46,
-    })
-    PM.volumeFromX = function(x)
-        local pos, size = PM.VolumeTrack.AbsolutePosition.X, PM.VolumeTrack.AbsoluteSize.X
-        if size <= 0 then return end
-        local pct = clamp((x - pos) / size, 0, 1)
-        applyPlaybackVolume(math.floor(pct * 100 + 0.5) / 100)
-    end
-    track(PM.VolumeHit.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            PM.dragInput = input
-            SpotifyState.BlockSwipe = true
-            PM.Body.ScrollingEnabled = false
-            PM.volumeFromX(input.Position.X)
-        end
-    end))
-    track(UserInputService.InputChanged:Connect(function(input)
-        if PM.dragInput and (input == PM.dragInput or input.UserInputType == Enum.UserInputType.MouseMovement) then
-            PM.volumeFromX(input.Position.X)
-        end
-    end))
-    track(UserInputService.InputEnded:Connect(function(input)
-        if PM.dragInput and (input == PM.dragInput or input.UserInputType == Enum.UserInputType.MouseButton1) then
-            PM.dragInput = nil
-            PM.Body.ScrollingEnabled = true
+nabled = true
             task.defer(function() SpotifyState.BlockSwipe = false end)
         end
     end))
@@ -913,4 +848,62 @@
         })
 
         local closeBtn = FP.iconButton(FP.Full, "", 24, 0, 0)
-     
+        closeBtn.Position = UDim2.new(1, -32, 0, 8)
+        closeBtn.BackgroundTransparency = 0.88
+        closeBtn.Text = "×"
+        closeBtn.TextColor3 = Color3.fromRGB(235, 235, 235)
+        closeBtn.Font = Enum.Font.GothamBold
+        closeBtn.TextSize = 15
+        local miniBtn = FP.iconButton(FP.Full, "", 24, 0, 0)
+        miniBtn.Position = UDim2.new(1, -60, 0, 8)
+        miniBtn.BackgroundTransparency = 0.88
+        miniBtn.Text = "–"
+        miniBtn.TextColor3 = Color3.fromRGB(235, 235, 235)
+        miniBtn.Font = Enum.Font.GothamBold
+        miniBtn.TextSize = 15
+
+        FP.Disc = mk("ImageLabel", {
+            Parent = FloatingPlayer,
+            Size = UDim2.new(1, -4, 1, -4),
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.new(0.5, 0, 0.5, 0),
+            BackgroundColor3 = Color3.fromRGB(30, 30, 30),
+            BorderSizePixel = 0,
+            Image = "",
+            ScaleType = Enum.ScaleType.Crop,
+            Visible = false,
+            ZIndex = 524,
+        })
+        corner(FP.Disc, 999)
+        FP.Ring.Parent = FP.Disc
+        local hole = mk("Frame", {
+            Parent = FP.Disc,
+            Size = UDim2.fromOffset(8, 8),
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.new(0.5, 0, 0.5, 0),
+            BackgroundColor3 = Color3.fromRGB(14, 14, 16),
+            BorderSizePixel = 0,
+            ZIndex = 525,
+        })
+        corner(hole, 999)
+
+        bindRowTap(closeBtn, function() setFloatingVisible(false) end)
+        bindRowTap(miniBtn, function()
+            FP.mini = true
+            FP.applyMode()
+        end)
+        bindRowTap(FP.LikeBtn, function()
+            if SpotifyState.Catalog[SpotifyState.SelectedIndex] then toggleTrackLike(SpotifyState.SelectedIndex) end
+        end)
+        bindRowTap(prevBtn, previousTrack)
+        bindRowTap(FP.PlayBtn, togglePlayback)
+        bindRowTap(nextBtn, nextTrack)
+        bindRowTap(seekHit, function()
+            local sound = SpotifyState.CurrentSound
+            local x = UserInputService:GetMouseLocation().X
+            if FP.lastPointer then x = FP.lastPointer.X end
+            if sound and sound.TimeLength and sound.TimeLength > 0 then
+                local pct = clamp((x - barBack.AbsolutePosition.X) / math.max(1, barBack.AbsoluteSize.X), 0, 1)
+                pcall(function()
+                    sound.TimePosition = pct * sound.TimeLength
+                    SpotifyState.CurrentPausedPosition = sound.TimePosi
