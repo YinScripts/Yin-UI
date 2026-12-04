@@ -1,4 +1,28 @@
-otifyCatalogMode()
+       AudioURL = audioUrl,
+            CacheName = "YinYang_UserSong_" .. slug .. "_" .. id .. ".mp3",
+            IsUserSong = true,
+        }
+
+        table.insert(SpotifyState.UserSongs, track)
+        local ok, err = saveUserSongs()
+        if not ok then
+            table.remove(SpotifyState.UserSongs, #SpotifyState.UserSongs)
+            UserSongStatus.Text = tostring(err or GetText("No se pudo guardar la canción.", "Could not save the song."))
+            return
+        end
+
+        local normalized = normalizeTrack(track, #SpotifyState.Catalog + 1)
+        if normalized then
+            normalized.IsUserSong = true
+            table.insert(SpotifyState.Catalog, normalized)
+        end
+        SpotifyState.MySongsView = true
+        SpotifyState.FavoritesView = false
+        SpotifyState.CatalogLoaded = true
+        closeUserSongForm()
+        SongSearchBox.Text = ""
+        SongList.CanvasPosition = Vector2.new(0, 0)
+        refreshSpotifyCatalogMode()
         UserSongStatus.Text = ""
     end
     UserSongSave.Activated:Connect(addUserSong)
@@ -1143,23 +1167,4 @@ otifyCatalogMode()
     PM.volumeFromX = function(x)
         local pos, size = PM.VolumeTrack.AbsolutePosition.X, PM.VolumeTrack.AbsoluteSize.X
         if size <= 0 then return end
-        local pct = clamp((x - pos) / size, 0, 1)
-        applyPlaybackVolume(math.floor(pct * 100 + 0.5) / 100)
-    end
-    track(PM.VolumeHit.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            PM.dragInput = input
-            SpotifyState.BlockSwipe = true
-            PM.Body.ScrollingEnabled = false
-            PM.volumeFromX(input.Position.X)
-        end
-    end))
-    track(UserInputService.InputChanged:Connect(function(input)
-        if PM.dragInput and (input == PM.dragInput or input.UserInputType == Enum.UserInputType.MouseMovement) then
-            PM.volumeFromX(input.Position.X)
-        end
-    end))
-    track(UserInputService.InputEnded:Connect(function(input)
-        if PM.dragInput and (input == PM.dragInput or input.UserInputType == Enum.UserInputType.MouseButton1) then
-            PM.dragInput = nil
-            PM.Body.ScrollingE
+        local pct
