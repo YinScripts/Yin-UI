@@ -232,6 +232,246 @@ local function BuildAjustesExtras(Window, AutoTabAjustes, getSlidersHidden, setS
     end)
     seccion("rendimiento")
 
+    -- ===== PERFILES DE CONFIGURACIÓN (pedido de un jugador: crear / guardar / cargar / auto cargar) =====
+    -- Guarda el valor de todos los toggles, sliders y dropdowns de las pestañas del script (no los de Ajustes, que ya se
+    -- guardan solos). Aplicar un valor es igual que tocar el control (corre su función). Todo en un archivo cifrado.
+    do
+        local PF = { File = "yyc/p.bin", Data = { list = {}, auto = nil }, Sel = nil, Rows = nil, Status = nil, Box = nil }
+        local fs = type(writefile) == "function" and type(readfile) == "function" and type(isfile) == "function"
+        local function leer()
+            if not fs then return end
+            pcall(function()
+                if isfile(PF.File) then
+                    local d = HttpService:JSONDecode(yyXor(readfile(PF.File)))
+                    if type(d) == "table" and type(d.list) == "table" then PF.Data = d end
+                end
+            end)
+        end
+        local function escribir()
+            if not fs then return false end
+            return pcall(function()
+                if type(makefolder) == "function" and type(isfolder) == "function" and not isfolder("yyc") then makefolder("yyc") end
+                writefile(PF.File, yyXor(HttpService:JSONEncode(PF.Data)))
+            end)
+        end
+        -- controles del script en orden de creación; la clave lleva el número de repetición (hay nombres repetidos)
+        local function controles()
+            local out, seen = {}, {}
+            for _, e in ipairs(Window._GlobalOptionRegistry or {}) do
+                if e.Tab ~= AutoTabAjustes and type(e.GetValue) == "function" and type(e.SetValue) == "function"
+                    and (e.Kind == "Toggle" or e.Kind == "Slider" or e.Kind == "Dropdown") and e.Holder and e.Holder.Parent then
+                    local base = e.Kind .. "|" .. tostring(e.Id)
+                    seen[base] = (seen[base] or 0) + 1
+                    out[#out + 1] = { key = base .. "#" .. seen[base], e = e }
+                end
+            end
+            return out
+        end
+        local function capturar()
+            local vals, n = {}, 0
+            for _, c in ipairs(controles()) do
+                local ok, v = pcall(c.e.GetValue)
+                local t = type(v)
+                if ok and (t == "boolean" or t == "number" or t == "string") then vals[c.key] = v n = n + 1 end
+            end
+            return vals, n
+        end
+        local function setStatus(es, en)
+            if PF.Status then
+                PF.Status:SetAttribute("TextSpanish", es)
+                PF.Status:SetAttribute("TextEnglish", en)
+                PF.Status.Text = GetText(es, en)
+            end
+        end
+        local aplicando = false
+        local function aplicar(nombre, silencioso)
+            local p = PF.Data.list[nombre]
+            if aplicando or type(p) ~= "table" or type(p.v) ~= "table" then return end
+            aplicando = true
+            task.spawn(function()
+                local mute = PerfOpt.Flags.NoUISounds
+                PerfOpt.Flags.NoUISounds = true
+                local cambiados = 0
+                for i, c in ipairs(controles()) do
+                    local v = p.v[c.key]
+                    if v ~= nil then
+                        local ok, actual = pcall(c.e.GetValue)
+                        local igual = ok and (actual == v or (type(v) == "number" and type(actual) == "number" and math.abs(actual - v) < 1e-3))
+                        if not igual then
+                            pcall(c.e.SetValue, v)
+                            cambiados = cambiados + 1
+                            if cambiados % 6 == 0 then task.wait() end -- de a poco, sin trabar el juego
+                        end
+                    end
+                end
+                PerfOpt.Flags.NoUISounds = mute
+                aplicando = false
+                if not silencioso or cambiados > 0 then
+                    setStatus("Perfil \"" .. nombre .. "\" cargado (" .. cambiados .. " cambios)", "Profile \"" .. nombre .. "\" loaded (" .. cambiados .. " changes)")
+                end
+            end)
+        end
+        local function nombreValido(t)
+            t = tostring(t or ""):gsub("^%s+", ""):gsub("%s+$", "")
+            return t:sub(1, 24)
+        end
+
+        RowKit.SettingsHeader(page, nil, "Perfiles", "Profiles",
+            "Guardá toda tu configuración del script y cargala cuando quieras",
+            "Save your whole script setup and load it whenever you want")
+        -- caja para el nombre (también sirve para pegar un perfil importado)
+        local boxHolder = mk("Frame", { Parent = page, Size = UDim2.new(1, 0, 0, 40), BackgroundColor3 = Theme.Secondary, ZIndex = 9 })
+        boxHolder:SetAttribute("ThemeRole", "Secondary")
+        corner(boxHolder, 10)
+        PF.Box = mk("TextBox", {
+            Parent = boxHolder, Size = UDim2.new(1, -24, 1, 0), Position = UDim2.fromOffset(12, 0), BackgroundTransparency = 1,
+            Text = "", PlaceholderText = GetText("Nombre del perfil (o pegá uno exportado)", "Profile name (or paste an exported one)"),
+            TextColor3 = Theme.Text, PlaceholderColor3 = Theme.TextDim, Font = Enum.Font.GothamMedium, TextSize = 13,
+            TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false, ZIndex = 10,
+        })
+        PF.Box:SetAttribute("ThemeTextRole", "Text")
+        PF.Rows = mk("Frame", { Parent = page, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, ZIndex = 9 })
+        mk("UIListLayout", { Parent = PF.Rows, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder })
+        local function pintar()
+            for _, ch in ipairs(PF.Rows:GetChildren()) do if ch:IsA("GuiObject") then ch:Destroy() end end
+            local nombres = {}
+            for n in pairs(PF.Data.list) do nombres[#nombres + 1] = n end
+            table.sort(nombres, function(a, b) return (PF.Data.list[a].t or 0) > (PF.Data.list[b].t or 0) end)
+            if #nombres == 0 then
+                local l = mk("TextLabel", { Parent = PF.Rows, Size = UDim2.new(1, 0, 0, 22), BackgroundTransparency = 1, ZIndex = 10,
+                    Text = GetText("Todavía no hay perfiles: escribí un nombre y tocá Guardar.", "No profiles yet: type a name and tap Save."),
+                    TextColor3 = Theme.TextDim, Font = Enum.Font.GothamMedium, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left })
+                l:SetAttribute("ThemeTextRole", "TextDim")
+            end
+            for i, n in ipairs(nombres) do
+                local p = PF.Data.list[n]
+                local sel = PF.Sel == n
+                local b = mk("TextButton", { Parent = PF.Rows, LayoutOrder = i, Size = UDim2.new(1, 0, 0, 40), Text = "", AutoButtonColor = false,
+                    BackgroundColor3 = sel and Theme.Accent or Theme.Secondary, BackgroundTransparency = sel and 0.75 or 0, ZIndex = 10 })
+                b:SetAttribute("ThemeRole", sel and "Accent" or "Secondary")
+                corner(b, 10)
+                stroke(b, sel and Theme.Accent or Theme.Stroke, sel and 1.4 or 1, sel and 0.2 or 0.6)
+                local t1 = mk("TextLabel", { Parent = b, Position = UDim2.fromOffset(12, 4), Size = UDim2.new(1, -24, 0, 18), BackgroundTransparency = 1, ZIndex = 11,
+                    Text = (PF.Data.auto == n and "⭐ " or "") .. n, TextColor3 = Theme.Text, Font = Enum.Font.GothamBold, TextSize = 13,
+                    TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd })
+                t1:SetAttribute("ThemeTextRole", "Text")
+                local fecha = p.t and os.date("%d/%m %H:%M", p.t) or ""
+                local t2 = mk("TextLabel", { Parent = b, Position = UDim2.fromOffset(12, 21), Size = UDim2.new(1, -24, 0, 14), BackgroundTransparency = 1, ZIndex = 11,
+                    Text = fecha .. " · " .. tostring(p.n or 0) .. GetText(" opciones", " options") .. (PF.Data.auto == n and GetText(" · se carga al iniciar", " · loads on start") or ""),
+                    TextColor3 = Theme.TextDim, Font = Enum.Font.GothamMedium, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Left })
+                t2:SetAttribute("ThemeTextRole", "TextDim")
+                b.MouseButton1Click:Connect(function()
+                    playSound(Sounds.Click, 0.4)
+                    PF.Sel = n
+                    PF.Box.Text = n
+                    pintar()
+                end)
+            end
+        end
+        PF.Status = AutoTabAjustes:CreateLabel("Elegí un perfil de la lista o creá uno nuevo.", "Pick a profile from the list or create a new one.", 11)
+        local function elegido()
+            local n = nombreValido(PF.Box.Text)
+            if n ~= "" and PF.Data.list[n] then return n end
+            return PF.Sel
+        end
+        AutoTabAjustes:CreateButton("💾 Guardar / crear perfil", "💾 Save / create profile", function()
+            local n = nombreValido(PF.Box.Text)
+            if n == "" or n:sub(1, 1) == "{" then n = PF.Sel end
+            if not n or n == "" then setStatus("Escribí un nombre primero.", "Type a name first.") return end
+            local vals, cnt = capturar()
+            PF.Data.list[n] = { t = os.time(), n = cnt, v = vals }
+            PF.Sel = n
+            if escribir() then
+                setStatus("Guardado \"" .. n .. "\" (" .. cnt .. " opciones)", "Saved \"" .. n .. "\" (" .. cnt .. " options)")
+            else
+                setStatus("Tu ejecutor no puede guardar archivos: dura hasta que cierres el juego.", "Your executor can't save files: it lasts until you close the game.")
+            end
+            pintar()
+        end)
+        AutoTabAjustes:CreateButton("📂 Cargar perfil", "📂 Load profile", function()
+            local n = elegido()
+            if not n then setStatus("Elegí un perfil de la lista.", "Pick a profile from the list.") return end
+            setStatus("Cargando \"" .. n .. "\"...", "Loading \"" .. n .. "\"...")
+            aplicar(n)
+        end)
+        AutoTabAjustes:CreateButton("⭐ Cargar este al iniciar (activar / quitar)", "⭐ Load this on start (on / off)", function()
+            local n = elegido()
+            if not n then setStatus("Elegí un perfil de la lista.", "Pick a profile from the list.") return end
+            if PF.Data.auto == n then
+                PF.Data.auto = nil
+                setStatus("Ya no se carga ningún perfil al iniciar.", "No profile loads on start now.")
+            else
+                PF.Data.auto = n
+                setStatus("\"" .. n .. "\" se va a cargar solo al ejecutar el script.", "\"" .. n .. "\" will load by itself when you run the script.")
+            end
+            escribir()
+            pintar()
+        end)
+        AutoTabAjustes:CreateButton("📋 Exportar (copiar)", "📋 Export (copy)", function()
+            local n = elegido()
+            if not n then setStatus("Elegí un perfil de la lista.", "Pick a profile from the list.") return end
+            local ok = pcall(function()
+                setclipboard(HttpService:JSONEncode({ yyp = 1, name = n, v = PF.Data.list[n].v }))
+            end)
+            if ok then setStatus("Copiado. Pasalo a quien quieras: lo pega en la caja y toca Importar.", "Copied. Share it: they paste it in the box and tap Import.")
+            else setStatus("Tu ejecutor no permite copiar.", "Your executor can't copy.") end
+        end)
+        AutoTabAjustes:CreateButton("📥 Importar (pegado en la caja)", "📥 Import (pasted in the box)", function()
+            local ok, d = pcall(function() return HttpService:JSONDecode(PF.Box.Text) end)
+            if not ok or type(d) ~= "table" or d.yyp ~= 1 or type(d.v) ~= "table" then
+                setStatus("Pegá en la caja un perfil exportado y tocá Importar.", "Paste an exported profile in the box and tap Import.")
+                return
+            end
+            local base = nombreValido(d.name)
+            if base == "" then base = "Importado" end
+            local n, k = base, 1
+            while PF.Data.list[n] do k = k + 1 n = base:sub(1, 20) .. " " .. k end
+            local cnt = 0
+            for _ in pairs(d.v) do cnt = cnt + 1 end
+            PF.Data.list[n] = { t = os.time(), n = cnt, v = d.v }
+            PF.Sel = n
+            PF.Box.Text = n
+            escribir()
+            setStatus("Importado como \"" .. n .. "\". Tocá Cargar para usarlo.", "Imported as \"" .. n .. "\". Tap Load to use it.")
+            pintar()
+        end)
+        local borrarPend = nil
+        AutoTabAjustes:CreateButton("🗑 Borrar perfil (tocá 2 veces)", "🗑 Delete profile (tap twice)", function()
+            local n = elegido()
+            if not n then setStatus("Elegí un perfil de la lista.", "Pick a profile from the list.") return end
+            if borrarPend ~= n then
+                borrarPend = n
+                setStatus("Tocá Borrar otra vez para borrar \"" .. n .. "\".", "Tap Delete again to delete \"" .. n .. "\".")
+                task.delay(4, function() if borrarPend == n then borrarPend = nil end end)
+                return
+            end
+            borrarPend = nil
+            PF.Data.list[n] = nil
+            if PF.Data.auto == n then PF.Data.auto = nil end
+            PF.Sel = nil
+            PF.Box.Text = ""
+            escribir()
+            setStatus("Borrado \"" .. n .. "\".", "Deleted \"" .. n .. "\".")
+            pintar()
+        end)
+        seccion("perfiles")
+        leer()
+        pintar()
+        -- auto cargar: el script crea sus opciones mientras carga; se espera a que dejen de aparecer (5 s quietas)
+        task.spawn(function()
+            if not PF.Data.auto or not PF.Data.list[PF.Data.auto] then return end
+            local last, quietSince, t0 = -1, os.clock(), os.clock()
+            while os.clock() - t0 < 90 do
+                local n = #(Window._GlobalOptionRegistry or {})
+                if n ~= last then last, quietSince = n, os.clock() end
+                if os.clock() - quietSince >= 5 and n > 0 then break end
+                task.wait(0.5)
+            end
+            PF.Sel = PF.Data.auto
+            aplicar(PF.Data.auto, true)
+        end)
+    end
+
     -- Barra de secciones arriba de Ajustes. Lo que se agregue después (avisos al tocar algo) va a la sección abierta.
     if type(AutoTabAjustes.CreateSegments) == "function" then
         local ok, seg = pcall(AutoTabAjustes.CreateSegments, AutoTabAjustes, {
@@ -239,6 +479,7 @@ local function BuildAjustesExtras(Window, AutoTabAjustes, getSlidersHidden, setS
             { Id = "interfaz",    Es = "Interfaz",    En = "Interface"   },
             { Id = "flotantes",   Es = "Flotantes",   En = "Floating"    },
             { Id = "rendimiento", Es = "Rendimiento", En = "Performance" },
+            { Id = "perfiles",    Es = "Perfiles",    En = "Profiles"    },
         }, function(ch) return ch:GetAttribute("YYAjSec") end)
         if ok and type(seg) == "table" then
             page.ChildAdded:Connect(function(ch)

@@ -1,4 +1,255 @@
-tOrder = 1, ZIndex = 5})
+
+        local key = sourceKey(name, uid, text, ts, id)
+        if renderedKeys[key] then return messageRows[key] end
+        renderedKeys[key] = true
+        local isMe = tostring(uid) == tostring(LocalPlayer.UserId)
+        local wasDeleted = localDeletedKeys[key] == true
+        local stickerFrames, stickerInterval = stickerParse(text)
+        if wasDeleted then stickerFrames = nil end
+        local isInvite = info.t == "invite" and not wasDeleted
+        if isInvite then stickerFrames = nil end
+        local tsNum = tonumber(ts) or os.time()
+        local wasNearBottom = Chat.isNearBottom()
+        local timeText = os.date("%H:%M", tsNum)
+        if info.edited then timeText = "editado · " .. timeText end
+        local senderColor = isMe and Color3.fromRGB(245, 245, 245) or playerNameColor(name, uid)
+        local replyWho = reply and tostring(reply.dn or reply.name or reply.user or "Unknown") or nil
+        local stampLabel = nil
+        local statusHolder = nil
+        local trBody, trSrc = nil, nil
+        local inGroupChat = Chat.kind ~= "private"
+        local prev = Chat.lastGroup
+        local reRender = info.order ~= nil
+        if not reRender then
+            local dayNow = os.date("%Y%j", tsNum)
+            if not prev or prev.day ~= dayNow or tsNum - (prev.ts or 0) > 3600 then
+                local sep = mk("Frame", {
+                    Size = UDim2.new(1, 0, 0, 34), BackgroundTransparency = 1, LayoutOrder = Chat.nextOrder(),
+                }, MessageScroll)
+                mk("TextLabel", {
+                    Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = UI.sepText(tsNum),
+                    TextColor3 = THEME.DIM, Font = Enum.Font.GothamBold, TextSize = 12,
+                }, sep)
+                prev = nil
+            end
+        end
+        local firstInGroup = reRender or not (prev and tostring(prev.uid) == tostring(uid) and tsNum - (prev.ts or 0) < 300)
+        if reRender and info.firstInGroup == false then firstInGroup = false end
+        if not reRender then
+            Chat.lastGroup = {uid = uid, ts = tsNum, day = os.date("%Y%j", tsNum)}
+        end
+        local row = mk("Frame", {
+            Size = UDim2.new(1, 0, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundTransparency = 1,
+            BorderSizePixel = 0,
+            LayoutOrder = tonumber(info.order) or Chat.nextOrder(),
+        }, MessageScroll)
+        if firstInGroup then
+            mk("UIPadding", {PaddingTop = UDim.new(0, 8)}, row)
+        end
+        local avatarSize = 42
+        if not isMe and firstInGroup then
+            local avatar = mk("ImageLabel", {
+                Name = "SenderAvatar",
+                Size = UDim2.fromOffset(avatarSize, avatarSize),
+                Position = UDim2.new(0, 0, 0, inGroupChat and 23 or 0),
+                BackgroundColor3 = THEME.PANEL2,
+                BackgroundTransparency = 0,
+                BorderSizePixel = 0,
+                Image = Chat.avatarFor(uid, name),
+                ScaleType = Enum.ScaleType.Crop,
+            }, row)
+            corner(avatar, 21)
+            if Chat.isOwner(uid, name) then
+                Chat.addCrown(avatar, avatarSize)
+            end
+            local avatarBtn = mk("TextButton", {
+                Size = UDim2.fromScale(1, 1),
+                BackgroundTransparency = 1,
+                Text = "",
+            }, avatar)
+            avatarBtn.MouseButton1Click:Connect(function()
+                Chat.showProfile({uid = uid, name = name, dn = info.dn, script = info.script, scriptImg = info.scriptImg})
+            end)
+        end
+        local content = mk("Frame", {
+            Size = isMe and UDim2.new(1, 0, 0, 0) or UDim2.new(0.8, -8, 0, 0),
+            Position = isMe and UDim2.new(0, 0, 0, 0) or UDim2.new(0, avatarSize + 8, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundTransparency = 1,
+        }, row)
+        local contentLayout = mk("UIListLayout", {
+            Padding = UDim.new(0, 3),
+            SortOrder = Enum.SortOrder.LayoutOrder,
+            HorizontalAlignment = isMe and Enum.HorizontalAlignment.Right or Enum.HorizontalAlignment.Left,
+        }, content)
+        local owner = Chat.isOwner(uid, name)
+        local nameLabel = nil
+        if not isMe and inGroupChat and firstInGroup then
+            local head = mk("Frame", {
+                Size = UDim2.new(1, 0, 0, 22),
+                BackgroundTransparency = 1,
+                LayoutOrder = 1,
+            }, content)
+            mk("UIListLayout", {
+                FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center,
+                Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder,
+            }, head)
+            nameLabel = mk("TextLabel", {
+                Size = UDim2.fromOffset(0, 22), AutomaticSize = Enum.AutomaticSize.X,
+                BackgroundTransparency = 1,
+                Text = tostring(name or "Unknown"),
+                TextColor3 = owner and Color3.new(1, 1, 1) or senderColor,
+                Font = owner and Enum.Font.GothamBlack or Enum.Font.GothamBold,
+                TextSize = owner and 17 or 16,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                LayoutOrder = 1,
+            }, head)
+            UI.noTr(nameLabel)
+            if owner then
+                Chat.ownerNameFx(nameLabel)
+            end
+            local tag = Chat.scriptTag(info.script)
+            if tag then
+                local chip = mk("TextLabel", {
+                    Size = UDim2.fromOffset(0, 16), AutomaticSize = Enum.AutomaticSize.X,
+                    BackgroundTransparency = 1, BorderSizePixel = 0, Text = tag,
+                    TextColor3 = THEME.DIM, Font = Enum.Font.GothamBold, TextSize = 13, LayoutOrder = 3,
+                }, head)
+                UI.noTr(chip)
+            end
+        end
+        local function makeStamp(parent, onDark)
+            local holder = mk("Frame", {
+                Size = UDim2.fromOffset(0, 14), AutomaticSize = Enum.AutomaticSize.X,
+                AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -10, 1, -6),
+                BackgroundTransparency = 1, ZIndex = 3,
+            }, parent)
+            mk("UIListLayout", {
+                FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center,
+                Padding = UDim.new(0, 3), SortOrder = Enum.SortOrder.LayoutOrder,
+            }, holder)
+            local lbl = mk("TextLabel", {
+                Size = UDim2.fromOffset(0, 14), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1,
+                Text = timeText, TextColor3 = onDark and THEME.DIM or Color3.fromRGB(225, 225, 255),
+                Font = Enum.Font.GothamMedium, TextSize = 12, LayoutOrder = 1, ZIndex = 3,
+            }, holder)
+            if isMe then
+                local ticks = mk("Frame", {
+                    Name = "Ticks", Size = UDim2.fromOffset(19, 14), BackgroundTransparency = 1, LayoutOrder = 2, Visible = false, ZIndex = 3,
+                }, holder)
+                UI.icon(ticks, UI.ICON.tick, 14, Color3.fromRGB(255, 255, 255), {ZIndex = 3})
+                UI.icon(ticks, UI.ICON.tick, 14, Color3.fromRGB(255, 255, 255), {Position = UDim2.fromOffset(5, 0), ZIndex = 3})
+                UI.icon(holder, UI.ICON.alert, 14, THEME.DANGER, {Name = "Alert", LayoutOrder = 3, Visible = false, ZIndex = 3})
+            end
+            return lbl, holder
+        end
+        if stickerFrames then
+            local stickerWrap = mk("Frame", {
+                Size = UDim2.fromOffset(150, reply and 196 or 150),
+                BackgroundTransparency = 1,
+                BorderSizePixel = 0,
+                LayoutOrder = 2,
+            }, content)
+            if reply then
+                local replyBox = mk("Frame", {
+                    Size = UDim2.new(1, 0, 0, 40),
+                    BackgroundColor3 = THEME.PANEL2,
+                    BackgroundTransparency = 0.1,
+                    BorderSizePixel = 0,
+                }, stickerWrap)
+                corner(replyBox, 12)
+                mk("Frame", {Size = UDim2.fromOffset(3, 26), Position = UDim2.fromOffset(8, 7), BackgroundColor3 = UI.C.blue, BorderSizePixel = 0}, replyBox)
+                UI.noTr(mk("TextLabel", {
+                    Size = UDim2.new(1, -24, 0, 16), Position = UDim2.fromOffset(17, 4), BackgroundTransparency = 1,
+                    Text = replyWho, TextColor3 = THEME.TXT, Font = Enum.Font.GothamBold, TextSize = 12,
+                    TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+                }, replyBox))
+                UI.noTr(mk("TextLabel", {
+                    Size = UDim2.new(1, -24, 0, 15), Position = UDim2.fromOffset(17, 21), BackgroundTransparency = 1,
+                    Text = tostring(reply.text or ""):match("^%[%[STICKER:") and "Sticker" or tostring(reply.text or ""),
+                    TextColor3 = THEME.DIM, Font = Enum.Font.GothamMedium, TextSize = 11,
+                    TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+                }, replyBox))
+            end
+            local image = mk("ImageLabel", {
+                Size = UDim2.fromOffset(140, 140),
+                Position = UDim2.fromOffset(5, reply and 46 or 0),
+                BackgroundTransparency = 1,
+                Image = stickerFrames[1],
+                ScaleType = Enum.ScaleType.Fit,
+            }, stickerWrap)
+            animateSticker(image, stickerFrames, stickerInterval)
+            local chip = mk("Frame", {
+                Size = UDim2.fromOffset(0, 20), AutomaticSize = Enum.AutomaticSize.X,
+                AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, 0, 1, 0),
+                BackgroundColor3 = Color3.fromRGB(0, 0, 0), BackgroundTransparency = 0.35, BorderSizePixel = 0, ZIndex = 2,
+            }, stickerWrap)
+            corner(chip, 10)
+            mk("UIPadding", {PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8)}, chip)
+            stampLabel, statusHolder = makeStamp(chip, true)
+            statusHolder.AnchorPoint = Vector2.new(0, 0.5)
+            statusHolder.Position = UDim2.new(0, 0, 0.5, 0)
+        elseif isInvite then
+            local here = tostring(info.job) == tostring(game.JobId)
+            local EXPIRE = 900
+            local placeId = tonumber(info.place)
+            local cardW = 320
+            local inviteCard = mk("Frame", {
+                Size = UDim2.fromOffset(cardW, 300),
+                BackgroundColor3 = Color3.fromRGB(24, 24, 28),
+                BorderSizePixel = 0,
+                ClipsDescendants = true,
+                LayoutOrder = 2,
+            }, content)
+            corner(inviteCard, 22)
+            local cardStroke = mk("UIStroke", {Color = Color3.new(1, 1, 1), Thickness = 1.4, Transparency = 0.2}, inviteCard)
+            mk("UIGradient", {Rotation = 35, Color = ColorSequence.new(UI.C.ownA, UI.C.ownB)}, cardStroke)
+            local banner = mk("Frame", {
+                Size = UDim2.new(1, 0, 0, 150), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0,
+            }, inviteCard)
+            mk("UIGradient", {Rotation = 30, Color = ColorSequence.new(Color3.fromRGB(88, 46, 200), Color3.fromRGB(0, 110, 230))}, banner)
+            UI.icon(banner, UI.ICON.server, 56, Color3.new(1, 1, 1), {
+                AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), ImageTransparency = 0.35,
+            })
+            if placeId then
+                mk("ImageLabel", {
+                    Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Crop,
+                    Image = ("rbxthumb://type=GameThumbnail&id=%d&w=768&h=432"):format(placeId), ZIndex = 2,
+                }, banner)
+            end
+            local shade = mk("Frame", {
+                Size = UDim2.new(1, 0, 0.6, 0), Position = UDim2.fromScale(0, 0.4), BackgroundColor3 = Color3.new(0, 0, 0),
+                BorderSizePixel = 0, ZIndex = 3,
+            }, banner)
+            mk("UIGradient", {
+                Rotation = 90,
+                Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 0.15)}),
+            }, shade)
+            local chip = mk("Frame", {
+                Position = UDim2.fromOffset(12, 12), Size = UDim2.fromOffset(0, 26), AutomaticSize = Enum.AutomaticSize.X,
+                BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.35, BorderSizePixel = 0, ZIndex = 4,
+            }, banner)
+            corner(chip, 13)
+            mk("UIPadding", {PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 10)}, chip)
+            mk("UIListLayout", {FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder}, chip)
+            UI.icon(chip, UI.ICON.server, 14, Color3.new(1, 1, 1), {LayoutOrder = 1, ZIndex = 5})
+            mk("TextLabel", {
+                Size = UDim2.fromOffset(0, 26), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1,
+                Text = "INVITACIÓN", TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBlack, TextSize = 11,
+                LayoutOrder = 2, ZIndex = 5,
+            }, chip)
+            if tonumber(info.pc) then
+                local pchip = mk("Frame", {
+                    AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 12), Size = UDim2.fromOffset(0, 26),
+                    AutomaticSize = Enum.AutomaticSize.X, BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.35,
+                    BorderSizePixel = 0, ZIndex = 4,
+                }, banner)
+                corner(pchip, 13)
+                mk("UIPadding", {PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 10)}, pchip)
+                mk("UIListLayout", {FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder}, pchip)
+                UI.icon(pchip, UI.ICON.people, 14, Color3.new(1, 1, 1), {LayoutOrder = 1, ZIndex = 5})
                 mk("TextLabel", {
                     Size = UDim2.fromOffset(0, 26), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1,
                     Text = tostring(info.pc) .. "/" .. tostring(info.mx or "?"), TextColor3 = Color3.new(1, 1, 1),
@@ -597,250 +848,4 @@ tOrder = 1, ZIndex = 5})
         }, UI.HeaderAvatar)
         corner(UI.HeaderDot, 6)
         stroke(UI.HeaderDot, THEME.BG, 2, 0)
-        UI.SearchBtn = UI.iconButton(Header, UI.ICON.search, 34, 20, {Position = UDim2.new(1, -118, 0, 12), Visible = false, ZIndex = 3})
-        local muteImg
-        UI.MuteBtn, muteImg = UI.iconButton(Header, UI.ICON.bell, 34, 20, {Position = UDim2.new(1, -82, 0, 12), Visible = false, ZIndex = 3})
-        UI.MuteIcon = muteImg
-        UI.MoreBtn = UI.iconButton(Header, UI.ICON.more, 34, 20, {Position = UDim2.new(1, -46, 0, 12), Visible = false, ZIndex = 3})
-        UI.PencilBtn = UI.iconButton(Header, UI.ICON.pencil, 34, 20, {Position = UDim2.new(1, -46, 0, 12), Visible = false, ZIndex = 3})
-        UI.OnlineButton = mk("TextButton", {
-            Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", ZIndex = 6,
-        }, OnlinePill)
-        UI.MoreMenu = mk("Frame", {
-            Size = UDim2.fromOffset(240, 0), AutomaticSize = Enum.AutomaticSize.Y,
-            AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 52),
-            BackgroundColor3 = THEME.PANEL2, BorderSizePixel = 0, Visible = false, ZIndex = 130,
-        }, Root)
-        corner(UI.MoreMenu, 14)
-        mk("UIListLayout", {SortOrder = Enum.SortOrder.LayoutOrder}, UI.MoreMenu)
-        mk("UIPadding", {PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6)}, UI.MoreMenu)
-        UI.MoreOnline = makeActionButton(UI.MoreMenu, "Ver conectados", 240, UI.ICON.people)
-        UI.MoreMute = makeActionButton(UI.MoreMenu, "Silenciar", 240, UI.ICON.bellOff)
-        UI.MoreHome = makeActionButton(UI.MoreMenu, "Volver a chats", 240, UI.ICON.back)
-        UI.MoreDelete = makeActionButton(UI.MoreMenu, "Eliminar chat", 240, UI.ICON.trash)
-        UI.MoreDelete.TextColor3 = THEME.DANGER
-        UI.MoreDelete.Icon.ImageColor3 = THEME.DANGER
-        for i, b in ipairs({UI.MoreOnline, UI.MoreMute, UI.MoreHome, UI.MoreDelete}) do
-            b.LayoutOrder = i
-            b.ZIndex = 131 + ZB
-        end
-        UI.PinBar = mk("Frame", {
-            Size = UDim2.new(1, -28, 0, 40), Position = UDim2.fromOffset(14, 70),
-            BackgroundColor3 = THEME.PANEL, BackgroundTransparency = 0.05, BorderSizePixel = 0, Visible = false, ZIndex = 60,
-        }, Root)
-        corner(UI.PinBar, 14)
-        stroke(UI.PinBar, UI.C.line, 1, 0)
-        UI.icon(UI.PinBar, UI.ICON.pin, 18, UI.C.gold, {Position = UDim2.fromOffset(12, 11), ZIndex = 61})
-        UI.PinText = UI.noTr(mk("TextLabel", {
-            Size = UDim2.new(1, -80, 1, 0), Position = UDim2.fromOffset(40, 0),
-            BackgroundTransparency = 1, Text = "", TextColor3 = THEME.TXT,
-            Font = Enum.Font.GothamMedium, TextSize = 14, RichText = true,
-            TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 61,
-        }, UI.PinBar))
-        UI.PinClose = mk("TextButton", {
-            Size = UDim2.fromOffset(28, 28), Position = UDim2.new(1, -34, 0, 6),
-            BackgroundTransparency = 1, Text = "×", TextColor3 = THEME.DIM,
-            Font = Enum.Font.GothamBold, TextSize = 22, Visible = Chat.meIsOwner, ZIndex = 61,
-        }, UI.PinBar)
-        UI.SearchBar = mk("Frame", {
-            Size = UDim2.new(1, -28, 0, 36), Position = UDim2.fromOffset(14, 70),
-            BackgroundColor3 = THEME.PANEL2, BorderSizePixel = 0, Visible = false, ZIndex = 60,
-        }, Root)
-        corner(UI.SearchBar, 18)
-        UI.icon(UI.SearchBar, UI.ICON.search, 16, THEME.DIM, {Position = UDim2.fromOffset(14, 10), ZIndex = 61})
-        UI.SearchBox = mk("TextBox", {
-            Size = UDim2.new(1, -54, 1, 0), Position = UDim2.fromOffset(40, 0),
-            BackgroundTransparency = 1, Text = "", PlaceholderText = "Buscar en el chat",
-            PlaceholderColor3 = THEME.DIM, TextColor3 = THEME.TXT, Font = Enum.Font.GothamMedium,
-            TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false, ZIndex = 61,
-        }, UI.SearchBar)
-        UI.NewChatBar = mk("Frame", {
-            Size = UDim2.new(1, -28, 0, 38), Position = UDim2.fromOffset(14, 68),
-            BackgroundColor3 = THEME.PANEL2, BorderSizePixel = 0, Visible = false,
-        }, Root)
-        corner(UI.NewChatBar, 19)
-        UI.NewChatBar.BackgroundTransparency = 0.24
-        if ctx.Glass then ctx.Glass(UI.NewChatBar) end
-        UI.icon(UI.NewChatBar, UI.ICON.search, 16, THEME.DIM, {Position = UDim2.fromOffset(14, 11)})
-        UI.NewChatBox = mk("TextBox", {
-            Size = UDim2.new(1, -120, 1, 0), Position = UDim2.fromOffset(40, 0),
-            BackgroundTransparency = 1, BorderSizePixel = 0, Text = "",
-            PlaceholderText = "Buscar o escribir un usuario", PlaceholderColor3 = THEME.DIM,
-            TextColor3 = THEME.TXT, Font = Enum.Font.GothamMedium, TextSize = 14,
-            TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false,
-        }, UI.NewChatBar)
-        UI.NewChatGo = mk("TextButton", {
-            Size = UDim2.fromOffset(70, 28), Position = UDim2.new(1, -76, 0, 5),
-            BackgroundColor3 = UI.C.blue, BorderSizePixel = 0, Text = "Abrir",
-            TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 13, Visible = false,
-        }, UI.NewChatBar)
-        corner(UI.NewChatGo, 14)
-        UI.HomeList = mk("ScrollingFrame", {
-            Size = UDim2.new(1, -16, 1, -120), Position = UDim2.fromOffset(8, 114),
-            BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 3,
-            ScrollBarImageColor3 = THEME.DIM, AutomaticCanvasSize = Enum.AutomaticSize.Y,
-            CanvasSize = UDim2.new(), ScrollingDirection = Enum.ScrollingDirection.Y, Visible = false,
-        }, Root)
-        mk("UIListLayout", {Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder}, UI.HomeList)
-        mk("UIPadding", {PaddingRight = UDim.new(0, 6), PaddingBottom = UDim.new(0, 10)}, UI.HomeList)
-        UI.InviteButton = UI.iconButton(Composer, UI.ICON.server, 34, 22, {Position = UDim2.new(1, -94, 0, 9), ZIndex = 6})
-        UI.Profile = mk("Frame", {
-            AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-            Size = UDim2.fromOffset(310, 0), AutomaticSize = Enum.AutomaticSize.Y,
-            BackgroundColor3 = THEME.PANEL, BorderSizePixel = 0, Visible = false, ZIndex = 140,
-        }, Root)
-        corner(UI.Profile, 22)
-        stroke(UI.Profile, UI.C.line, 1, 0)
-        mk("UIListLayout", {
-            Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder,
-            HorizontalAlignment = Enum.HorizontalAlignment.Center,
-        }, UI.Profile)
-        mk("UIPadding", {
-            PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14),
-            PaddingTop = UDim.new(0, 14), PaddingBottom = UDim.new(0, 14),
-        }, UI.Profile)
-        UI.OnlinePanel = mk("Frame", {
-            AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-            Size = UDim2.fromOffset(320, 380), BackgroundColor3 = THEME.PANEL,
-            BorderSizePixel = 0, Visible = false, ZIndex = 140,
-        }, Root)
-        corner(UI.OnlinePanel, 22)
-        stroke(UI.OnlinePanel, UI.C.line, 1, 0)
-        UI.OnlineTitle = mk("TextLabel", {
-            Size = UDim2.new(1, -60, 0, 40), Position = UDim2.fromOffset(16, 4),
-            BackgroundTransparency = 1, Text = "En línea", TextColor3 = THEME.TXT,
-            Font = Enum.Font.GothamBold, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 141,
-        }, UI.OnlinePanel)
-        local onlineClose = mk("TextButton", {
-            Size = UDim2.fromOffset(30, 30), Position = UDim2.new(1, -38, 0, 8),
-            BackgroundColor3 = THEME.PANEL2, BorderSizePixel = 0, Text = "×",
-            TextColor3 = THEME.TXT, Font = Enum.Font.GothamBold, TextSize = 20, ZIndex = 141,
-        }, UI.OnlinePanel)
-        corner(onlineClose, 8)
-        onlineClose.MouseButton1Click:Connect(function() UI.OnlinePanel.Visible = false end)
-        UI.OnlineList = mk("ScrollingFrame", {
-            Size = UDim2.new(1, -24, 1, -56), Position = UDim2.fromOffset(12, 46),
-            BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 3,
-            AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(), ZIndex = 141,
-        }, UI.OnlinePanel)
-        mk("UIListLayout", {Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder}, UI.OnlineList)
-        UI.Flash = mk("TextLabel", {
-            AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -96),
-            Size = UDim2.fromOffset(0, 32), AutomaticSize = Enum.AutomaticSize.X,
-            BackgroundColor3 = THEME.PANEL, BorderSizePixel = 0, Text = "", TextColor3 = THEME.TXT,
-            Font = Enum.Font.GothamBold, TextSize = 14, Visible = false, ZIndex = 150,
-        }, Root)
-        corner(UI.Flash, 10)
-        mk("UIPadding", {PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14)}, UI.Flash)
-        UI.SideHolder = mk("Frame", {
-            AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 60),
-            Size = UDim2.fromOffset(270, 0), AutomaticSize = Enum.AutomaticSize.Y,
-            BackgroundTransparency = 1, ZIndex = 200,
-        }, ScreenGui)
-        mk("UIListLayout", {
-            Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder,
-            HorizontalAlignment = Enum.HorizontalAlignment.Right,
-        }, UI.SideHolder)
-    end
-    Chat.flashToken = 0
-    Chat.flash = function(text)
-        Chat.flashToken += 1
-        local tok = Chat.flashToken
-        UI.Flash.Text = tostring(text)
-        UI.Flash.Visible = true
-        task.delay(2.4, function()
-            if Chat.flashToken == tok then UI.Flash.Visible = false end
-        end)
-    end
-    Chat.hideOverlays = function()
-        UI.Profile.Visible = false
-        UI.OnlinePanel.Visible = false
-        if UI.Confirm then UI.Confirm.Visible = false end
-    end
-    Chat.showProfile = function(p)
-        if type(p) ~= "table" then return end
-        Chat.hideOverlays()
-        hideMessageActions()
-        for _, c in ipairs(UI.Profile:GetChildren()) do
-            if c:IsA("GuiObject") then c:Destroy() end
-        end
-        local uid = tonumber(p.uid) or 0
-        local function line(order, props)
-            props.LayoutOrder = order
-            props.BackgroundTransparency = 1
-            props.ZIndex = 141
-            props.Size = props.Size or UDim2.new(1, 0, 0, 20)
-            props.TextXAlignment = Enum.TextXAlignment.Center
-            props.TextTruncate = Enum.TextTruncate.AtEnd
-            return mk("TextLabel", props, UI.Profile)
-        end
-        local pic = mk("ImageLabel", {
-            Size = UDim2.fromOffset(86, 86), BackgroundColor3 = THEME.PANEL2,
-            BorderSizePixel = 0, Image = Chat.avatarFor(uid, p.name), ScaleType = Enum.ScaleType.Crop,
-            LayoutOrder = 1, ZIndex = 141,
-        }, UI.Profile)
-        corner(pic, 43)
-        UI.storyRing(pic, 3)
-        if Chat.onlineMap[tostring(uid)] then
-            local dot = mk("Frame", {
-                Size = UDim2.fromOffset(18, 18), Position = UDim2.fromOffset(64, 64),
-                BackgroundColor3 = UI.C.online, BorderSizePixel = 0, ZIndex = 142,
-            }, pic)
-            corner(dot, 9)
-            stroke(dot, THEME.PANEL, 3, 0)
-        end
-        local nameRow = mk("Frame", {
-            Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1, LayoutOrder = 2, ZIndex = 141,
-        }, UI.Profile)
-        mk("UIListLayout", {
-            FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center,
-            VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder,
-        }, nameRow)
-        UI.noTr(mk("TextLabel", {
-            Size = UDim2.fromOffset(0, 26), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1,
-            Text = tostring(p.dn or p.name or "?"), TextColor3 = THEME.TXT, Font = Enum.Font.GothamBold,
-            TextSize = 19, LayoutOrder = 1, ZIndex = 141,
-        }, nameRow))
-        if Chat.isOwner(uid, p.name) then
-            UI.icon(nameRow, UI.ICON.crown, 18, UI.C.gold, {LayoutOrder = 2, ZIndex = 141})
-        end
-        UI.noTr(line(3, {Text = "@" .. tostring(p.name or "?"), TextColor3 = THEME.DIM, Font = Enum.Font.GothamMedium, TextSize = 14}))
-        local tag = Chat.scriptTag(p.script)
-        local extra = {}
-        if tag then extra[#extra + 1] = "Usa " .. tag end
-        if Chat.onlineMap[tostring(uid)] then extra[#extra + 1] = "En línea" end
-        if #extra > 0 then
-            line(4, {Text = table.concat(extra, "  ·  "), TextColor3 = THEME.DIM, Font = Enum.Font.GothamMedium, TextSize = 13})
-        end
-        mk("Frame", {Size = UDim2.new(1, 0, 0, 6), BackgroundTransparency = 1, LayoutOrder = 5}, UI.Profile)
-        if uid ~= 0 and uid ~= LocalPlayer.UserId then
-            local dm = mk("TextButton", {
-                Size = UDim2.new(1, 0, 0, 40), BackgroundColor3 = UI.C.blue, BorderSizePixel = 0,
-                Text = "Enviar mensaje", TextColor3 = Color3.new(1, 1, 1),
-                Font = Enum.Font.GothamBold, TextSize = 15, LayoutOrder = 7, ZIndex = 141,
-            }, UI.Profile)
-            corner(dm, 12)
-            dm.MouseButton1Click:Connect(function()
-                Chat.hideOverlays()
-                Chat.openChat("private", uid, p.dn or p.name, p.name)
-            end)
-        end
-        local close = mk("TextButton", {
-            Size = UDim2.new(1, 0, 0, 38), BackgroundColor3 = THEME.PANEL2, BorderSizePixel = 0,
-            Text = "Cerrar", TextColor3 = THEME.TXT, Font = Enum.Font.GothamBold, TextSize = 14,
-            LayoutOrder = 8, ZIndex = 141,
-        }, UI.Profile)
-        corner(close, 12)
-        close.MouseButton1Click:Connect(Chat.hideOverlays)
-        UI.Profile.Visible = true
-    end
-    Chat.showOnline = function()
-        Chat.hideOverlays()
-        hideMessageActions()
-        for _, c in ipairs(UI.OnlineList:GetChildren()) do
-            if c:IsA("GuiObject") then c:Destroy() end
-        end
-        local names = {}
-        for _, n in pairs(Chat.onlineMap) do names[#names + 1] = Chat.maskName(n) end
-        table.sort(names)
-        UI.OnlineTitle.Text = "En línea con el script (
+        UI.SearchBtn = UI.iconButton

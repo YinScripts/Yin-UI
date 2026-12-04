@@ -1,4 +1,331 @@
-      corner(x, 999)
+t(22, 118),
+        BackgroundTransparency = 1,
+        Text = "",
+        TextColor3 = Theme.TextDim,
+        Font = Enum.Font.GothamBold,
+        TextSize = 10,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 1002,
+    }, GlobalSearch.Panel)
+    GlobalSearch.Count:SetAttribute("ThemeTextRole", "TextDim")
+
+    GlobalSearch.Results = mk("ScrollingFrame", {
+        Size = UDim2.new(1, -28, 1, -146),
+        Position = UDim2.fromOffset(18, 138),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ScrollBarThickness = 3,
+        ScrollBarImageColor3 = Theme.Accent,
+        CanvasSize = UDim2.new(0, 0, 0, 0),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        ZIndex = 1002,
+    }, GlobalSearch.Panel)
+    mk("UIListLayout", {
+        Padding = UDim.new(0, 8),
+        SortOrder = Enum.SortOrder.LayoutOrder,
+    }, GlobalSearch.Results)
+    mk("UIPadding", { PaddingBottom = UDim.new(0, 8), PaddingRight = UDim.new(0, 6) }, GlobalSearch.Results)
+
+    -- estado vacío: ícono grande + texto + atajos por pestaña
+    GlobalSearch.Empty = mk("Frame", {
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundTransparency = 1,
+        LayoutOrder = 0,
+        ZIndex = 1003,
+    }, GlobalSearch.Results)
+    mk("UIListLayout", {
+        Padding = UDim.new(0, 10),
+        HorizontalAlignment = Enum.HorizontalAlignment.Center,
+        SortOrder = Enum.SortOrder.LayoutOrder,
+    }, GlobalSearch.Empty)
+    mk("UIPadding", { PaddingTop = UDim.new(0, 14) }, GlobalSearch.Empty)
+    GlobalSearch.EmptyIcon = mk("ImageLabel", {
+        Size = UDim2.fromOffset(46, 46),
+        BackgroundTransparency = 1,
+        Image = "rbxassetid://83456197177232",
+        ImageColor3 = Theme.Accent,
+        ImageTransparency = 0.55,
+        ScaleType = Enum.ScaleType.Fit,
+        LayoutOrder = 1,
+        ZIndex = 1003,
+    }, GlobalSearch.Empty)
+    GlobalSearch.EmptyIcon:SetAttribute("ThemeImageRole", "Accent")
+    GlobalSearch.EmptyText = mk("TextLabel", {
+        Size = UDim2.new(1, -20, 0, 18),
+        BackgroundTransparency = 1,
+        Text = "",
+        TextColor3 = Theme.TextDim,
+        Font = Enum.Font.GothamMedium,
+        TextSize = 12,
+        LayoutOrder = 2,
+        ZIndex = 1003,
+    }, GlobalSearch.Empty)
+    GlobalSearch.EmptyText:SetAttribute("ThemeTextRole", "TextDim")
+    GlobalSearch.Chips = mk("Frame", {
+        Size = UDim2.new(1, -10, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundTransparency = 1,
+        LayoutOrder = 3,
+        ZIndex = 1003,
+    }, GlobalSearch.Empty)
+    mk("UIGridLayout", {
+        CellSize = UDim2.fromOffset(96, 30),
+        CellPadding = UDim2.fromOffset(8, 8),
+        HorizontalAlignment = Enum.HorizontalAlignment.Center,
+        SortOrder = Enum.SortOrder.LayoutOrder,
+    }, GlobalSearch.Chips)
+
+    GlobalSearch.Open = false
+
+    -- RECIENTES: las últimas 5 opciones que abriste desde el buscador (se guardan en Yin_Yang_Recientes.txt).
+    -- Cada una tiene su X para quitarla y arriba "Borrar todo".
+    GlobalSearch.RecentIds = {}
+    pcall(function()
+        if isfile and isfile("Yin_Yang_Recientes.txt") then
+            for line in tostring(readfile("Yin_Yang_Recientes.txt")):gmatch("[^\n]+") do
+                if #GlobalSearch.RecentIds < 5 then table.insert(GlobalSearch.RecentIds, line) end
+            end
+        end
+    end)
+    function GlobalSearch.SaveRecents()
+        pcall(function()
+            if writefile then writefile("Yin_Yang_Recientes.txt", table.concat(GlobalSearch.RecentIds, "\n")) end
+        end)
+    end
+    function GlobalSearch.AddRecent(id)
+        if type(id) ~= "string" or id == "" then return end
+        for i = #GlobalSearch.RecentIds, 1, -1 do
+            if GlobalSearch.RecentIds[i] == id then table.remove(GlobalSearch.RecentIds, i) end
+        end
+        table.insert(GlobalSearch.RecentIds, 1, id)
+        while #GlobalSearch.RecentIds > 5 do table.remove(GlobalSearch.RecentIds) end
+        GlobalSearch.SaveRecents()
+    end
+    function GlobalSearch.RemoveRecent(id)
+        for i = #GlobalSearch.RecentIds, 1, -1 do
+            if GlobalSearch.RecentIds[i] == id then table.remove(GlobalSearch.RecentIds, i) end
+        end
+        GlobalSearch.SaveRecents()
+    end
+    local function gsEntryById(id)
+        for _, entry in ipairs(Window._GlobalOptionRegistry or {}) do
+            if entry.Id == id and entry.Holder and entry.Holder.Parent then return entry end
+        end
+        return nil
+    end
+
+    GlobalSearch.Recents = mk("Frame", {
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundTransparency = 1,
+        LayoutOrder = 0,
+        Visible = false,
+        ZIndex = 1003,
+    }, GlobalSearch.Empty)
+    mk("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, GlobalSearch.Recents)
+    GlobalSearch.RecentsHead = mk("Frame", { Size = UDim2.new(1, 0, 0, 18), BackgroundTransparency = 1, LayoutOrder = 0, ZIndex = 1003 }, GlobalSearch.Recents)
+    mk("TextLabel", {
+        Size = UDim2.new(1, -90, 1, 0),
+        Position = UDim2.fromOffset(4, 0),
+        BackgroundTransparency = 1,
+        Text = GetText("RECIENTES", "RECENT"),
+        TextColor3 = Theme.TextDim,
+        Font = Enum.Font.GothamBold,
+        TextSize = 10,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 1003,
+    }, GlobalSearch.RecentsHead):SetAttribute("ThemeTextRole", "TextDim")
+    GlobalSearch.RecentsClear = mk("TextButton", {
+        AnchorPoint = Vector2.new(1, 0),
+        Position = UDim2.new(1, -4, 0, 0),
+        Size = UDim2.new(0, 86, 1, 0),
+        BackgroundTransparency = 1,
+        Text = GetText("Borrar todo", "Clear all"),
+        TextColor3 = Theme.Accent,
+        Font = Enum.Font.GothamBold,
+        TextSize = 10,
+        TextXAlignment = Enum.TextXAlignment.Right,
+        ZIndex = 1004,
+    }, GlobalSearch.RecentsHead)
+
+    function GlobalSearch.UpdateSize()
+        local viewport = ScreenGui.AbsoluteSize
+        if viewport.X <= 0 or viewport.Y <= 0 then return end
+        local width = math.min(460, math.max(280, viewport.X - 24))
+        local height = math.min(420, math.max(280, viewport.Y - 24))
+        GlobalSearch.Panel.Size = UDim2.fromOffset(width, height)
+    end
+    track(ScreenGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(GlobalSearch.UpdateSize))
+    GlobalSearch.UpdateSize()
+
+    local function gsEscape(s)
+        return (tostring(s):gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"))
+    end
+    -- resalta la parte que coincide con lo escrito (sin distinguir mayúsculas)
+    local function gsHighlight(text, query)
+        text = tostring(text or "")
+        if query == "" then return gsEscape(text) end
+        local a, b = string.find(string.lower(text), query, 1, true)
+        if not a then return gsEscape(text) end
+        local c = Theme.Accent
+        local hex = string.format("#%02X%02X%02X", math.floor(c.R * 255), math.floor(c.G * 255), math.floor(c.B * 255))
+        return gsEscape(text:sub(1, a - 1)) .. '<font color="' .. hex .. '"><b>' .. gsEscape(text:sub(a, b)) .. "</b></font>" .. gsEscape(text:sub(b + 1))
+    end
+    local GS_KIND = {
+        Toggle = { "Interruptor", "Toggle" }, Slider = { "Deslizador", "Slider" }, Button = { "Botón", "Button" },
+        Dropdown = { "Lista", "Dropdown" }, Floating = { "Flotante", "Floating" }, Script = { "Script", "Script" },
+    }
+    local function gsKind(kind)
+        local k = GS_KIND[tostring(kind or "")]
+        return k and GetText(k[1], k[2]) or tostring(kind or GetText("Función", "Feature"))
+    end
+
+    function GlobalSearch.ClearResults()
+        for _, child in ipairs(GlobalSearch.Results:GetChildren()) do
+            if child:IsA("GuiButton") then
+                child:Destroy()
+            end
+        end
+    end
+
+    -- atajos: una píldora por pestaña que tenga opciones (tocarla busca esa pestaña)
+    function GlobalSearch.BuildChips()
+        for _, c in ipairs(GlobalSearch.Chips:GetChildren()) do
+            if c:IsA("GuiButton") then c:Destroy() end
+        end
+        local seen, order = {}, 0
+        for _, entry in ipairs(Window._GlobalOptionRegistry or {}) do
+            local tab = entry.Tab
+            if tab and not seen[tab] and tab.NameSpanish then
+                seen[tab] = true
+                order = order + 1
+                if order > 9 then break end
+                local chip = mk("TextButton", {
+                    BackgroundColor3 = Theme.Secondary,
+                    BackgroundTransparency = 0.1,
+                    Text = GetText(tab.NameSpanish, tab.NameEnglish or tab.NameSpanish),
+                    TextColor3 = Theme.Text,
+                    Font = Enum.Font.GothamBold,
+                    TextSize = 11,
+                    TextTruncate = Enum.TextTruncate.AtEnd,
+                    AutoButtonColor = false,
+                    LayoutOrder = order,
+                    ZIndex = 1004,
+                }, GlobalSearch.Chips)
+                chip:SetAttribute("ThemeRole", "Secondary")
+                chip:SetAttribute("ThemeTextRole", "Text")
+                corner(chip, 999)
+                mk("UIStroke", { Color = Theme.Accent, Thickness = 1, Transparency = 0.6, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, chip)
+                chip.MouseButton1Click:Connect(function()
+                    playSound(Sounds.Click, 0.5)
+                    GlobalSearch.Box.Text = GetText(tab.NameSpanish, tab.NameEnglish or tab.NameSpanish)
+                end)
+            end
+        end
+        GlobalSearch.Chips.Visible = order > 0
+    end
+
+    -- destello sobre la opción elegida (para encontrarla en la pestaña)
+    local function gsFlash(holder)
+        if not (holder and holder.Parent) then return end
+        local f = mk("Frame", {
+            Size = UDim2.fromScale(1, 1),
+            BackgroundColor3 = Theme.Accent,
+            BackgroundTransparency = 0.55,
+            BorderSizePixel = 0,
+            ZIndex = (holder.ZIndex or 1) + 5,
+        }, holder)
+        corner(f, 10)
+        local tw = TweenService:Create(f, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 })
+        tw:Play()
+        task.delay(1, function() pcall(function() f:Destroy() end) end)
+    end
+
+    function GlobalSearch.Go(entry)
+        GlobalSearch.AddRecent(entry.Id)
+        if entry.Tab and entry.Tab.Select then
+            GlobalSearch.SetOpen(false)
+            entry.Tab.Select()
+            task.defer(function()
+                if entry.Holder and entry.Holder.Parent and entry.Tab.Page then
+                    local y = entry.Holder.AbsolutePosition.Y - entry.Tab.Page.AbsolutePosition.Y + entry.Tab.Page.CanvasPosition.Y - 8
+                    entry.Tab.Page.CanvasPosition = Vector2.new(0, math.max(0, y))
+                    task.delay(0.15, gsFlash, entry.Holder)
+                end
+            end)
+        end
+    end
+
+    function GlobalSearch.BuildRecents()
+        for _, c in ipairs(GlobalSearch.Recents:GetChildren()) do
+            if c:IsA("GuiButton") then c:Destroy() end
+        end
+        local count = 0
+        for i, id in ipairs(GlobalSearch.RecentIds) do
+            local entry = gsEntryById(id)
+            if entry then
+                count = count + 1
+                local card = mk("TextButton", {
+                    Size = UDim2.new(1, 0, 0, 40),
+                    BackgroundColor3 = Theme.Secondary,
+                    BackgroundTransparency = 0.12,
+                    Text = "",
+                    AutoButtonColor = false,
+                    LayoutOrder = i,
+                    ZIndex = 1004,
+                }, GlobalSearch.Recents)
+                card:SetAttribute("ThemeRole", "Secondary")
+                corner(card, 10)
+                mk("ImageLabel", {
+                    Size = UDim2.fromOffset(16, 16),
+                    Position = UDim2.fromOffset(12, 12),
+                    BackgroundTransparency = 1,
+                    Image = "rbxassetid://83456197177232",
+                    ImageColor3 = Theme.Accent,
+                    ImageTransparency = 0.3,
+                    ScaleType = Enum.ScaleType.Fit,
+                    ZIndex = 1005,
+                }, card)
+                mk("TextLabel", {
+                    Size = UDim2.new(1, -120, 1, 0),
+                    Position = UDim2.fromOffset(36, 0),
+                    BackgroundTransparency = 1,
+                    Text = GetText(entry.NameSpanish, entry.NameEnglish),
+                    TextColor3 = Theme.Text,
+                    Font = Enum.Font.GothamBold,
+                    TextSize = 12,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    TextTruncate = Enum.TextTruncate.AtEnd,
+                    ZIndex = 1005,
+                }, card):SetAttribute("ThemeTextRole", "Text")
+                mk("TextLabel", {
+                    AnchorPoint = Vector2.new(1, 0.5),
+                    Position = UDim2.new(1, -40, 0.5, 0),
+                    Size = UDim2.fromOffset(70, 14),
+                    BackgroundTransparency = 1,
+                    Text = string.upper(entry.Tab and GetText(entry.Tab.NameSpanish, entry.Tab.NameEnglish) or ""),
+                    TextColor3 = Theme.TextDim,
+                    Font = Enum.Font.GothamBold,
+                    TextSize = 9,
+                    TextXAlignment = Enum.TextXAlignment.Right,
+                    TextTruncate = Enum.TextTruncate.AtEnd,
+                    ZIndex = 1005,
+                }, card):SetAttribute("ThemeTextRole", "TextDim")
+                local x = mk("TextButton", {
+                    AnchorPoint = Vector2.new(1, 0.5),
+                    Position = UDim2.new(1, -8, 0.5, 0),
+                    Size = UDim2.fromOffset(24, 24),
+                    BackgroundColor3 = Theme.Background,
+                    BackgroundTransparency = 0.25,
+                    Text = "X",
+                    TextColor3 = Theme.TextDim,
+                    Font = Enum.Font.GothamBlack,
+                    TextSize = 10,
+                    AutoButtonColor = false,
+                    ZIndex = 1006,
+                }, card)
+                corner(x, 999)
                 x.MouseButton1Click:Connect(function()
                     playSound(Sounds.Click, 0.4)
                     GlobalSearch.RemoveRecent(id)
@@ -669,264 +996,4 @@
         nav.Rail = mk("Frame", {
             Name = "CompactTabRail", Parent = Body, Size = UDim2.new(0, 58, 1, 0),
             Position = UDim2.new(0, 0, 0, 0), BackgroundColor3 = Theme.Background,
-            BackgroundTransparency = 1, BorderSizePixel = 0, Visible = false, ZIndex = 16,
-        })
-        nav.Rail:SetAttribute("ThemeRole", "Background")
-
-        nav.List = mk("ScrollingFrame", {
-            Name = "CompactTabIcons", Parent = nav.Rail, Size = UDim2.new(1, 0, 1, -48),
-            Position = UDim2.new(0, 0, 0, 4), BackgroundTransparency = 1, BorderSizePixel = 0,
-            ScrollBarThickness = 0, ElasticBehavior = Enum.ElasticBehavior.Never,
-            CanvasPosition = Vector2.new(0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y, ZIndex = 17,
-        })
-        mk("UIListLayout", {Parent = nav.List, Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Center}, nav.List)
-        mk("UIPadding", {Parent = nav.List, PaddingTop = UDim.new(0, 3), PaddingBottom = UDim.new(0, 3)}, nav.List)
-
-        local function makeControl(name, symbol, visible)
-            -- Botón circular hundido, con doble flecha según el estado de navegación.
-            local button = mk("TextButton", {
-                Name = name, Parent = Body, Size = UDim2.fromOffset(34, 34),
-                Position = UDim2.new(0, 12, 1, -40), BackgroundColor3 = Theme.Background,
-                BackgroundTransparency = 0.45, BorderSizePixel = 0, Text = "",
-                AutoButtonColor = false, Visible = visible, ZIndex = 22,
-            })
-            button:SetAttribute("ThemeRole", "Background")
-            corner(button, 999)
-            local border = stroke(button, Theme.Stroke, 1, 0.55)
-            border:SetAttribute("ThemeRole", "Stroke")
-            local scale = mk("UIScale", {Parent = button, Scale = 1})
-            for i = 1, 2 do
-                local arrow = mk("TextLabel", {
-                    Parent = button, Name = "Chevron" .. i,
-                    Size = UDim2.fromOffset(14, 30), Position = UDim2.fromOffset(7 + (i - 1) * 6, 1),
-                    BackgroundTransparency = 1, Text = symbol, TextColor3 = Theme.Text,
-                    Font = Enum.Font.GothamBold, TextSize = 22, ZIndex = 23,
-                })
-                arrow:SetAttribute("ThemeTextRole", "Text")
-            end
-            button.MouseEnter:Connect(function()
-                TweenService:Create(scale, TweenInfo.new(0.14), {Scale = 1.06}):Play()
-            end)
-            button.MouseLeave:Connect(function()
-                TweenService:Create(scale, TweenInfo.new(0.14), {Scale = 1}):Play()
-            end)
-            button.InputBegan:Connect(function(input)
-                if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-                    TweenService:Create(scale, TweenInfo.new(0.08), {Scale = 0.92}):Play()
-                end
-            end)
-            button.InputEnded:Connect(function(input)
-                if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-                    TweenService:Create(scale, TweenInfo.new(0.16), {Scale = 1}):Play()
-                end
-            end)
-            return button
-        end
-
-        nav.Open = makeControl("CompactNavigationOpen", "‹", true)
-        nav.Close = makeControl("CompactNavigationClose", "›", false)
-
-        function Window._RefreshCompactNavigation()
-            for _, tab in ipairs(Window.Tabs) do
-                local entry = tab.CompactButton
-                if entry and entry.Parent then
-                    local active = tab.Page and tab.Page.Visible
-                    entry.BackgroundColor3 = active and Theme.TabActive or Theme.Background
-                    entry.BackgroundTransparency = active and 0.12 or 1
-                    local icon = entry:FindFirstChild("Icon")
-                    if icon then icon.ImageColor3 = active and Color3.fromRGB(255, 255, 255) or Theme.Text end
-                    local fallback = entry:FindFirstChild("Fallback")
-                    if fallback then fallback.TextColor3 = active and Color3.fromRGB(255, 255, 255) or Theme.Text end
-                    local indicator = entry:FindFirstChild("ActiveIndicator")
-                    if indicator then indicator.Visible = active end
-                end
-            end
-        end
-
-        function Window._RegisterCompactTab(tab)
-            if not tab or tab.CompactButton then return end
-            local entry = mk("TextButton", {
-                Name = "CompactTab_" .. tostring(tab.NameSpanish or "Tab"), Parent = nav.List,
-                Size = UDim2.fromOffset(46, 46), BackgroundColor3 = Theme.Background,
-                BackgroundTransparency = 1, BorderSizePixel = 0, Text = "", AutoButtonColor = false,
-                LayoutOrder = #Window.Tabs, ZIndex = 18,
-            })
-            entry:SetAttribute("ThemeRole", "Background")
-            corner(entry, 11)
-            local icon = tab.IconAsset
-            if type(icon) == "string" and icon ~= "" then
-                local compactIcon = mk("ImageLabel", {
-                    Name = "Icon", Parent = entry, Size = UDim2.fromOffset(25, 25),
-                    Position = UDim2.new(0.5, -12, 0.5, -12), BackgroundTransparency = 1,
-                    Image = icon, ImageColor3 = Theme.TabIcon or Theme.Text, ScaleType = Enum.ScaleType.Fit, ZIndex = 19,
-                })
-                YinIcons.applyTab(compactIcon, tab.NameEnglish, tab.NameSpanish)
-            else
-                local fallback = mk("TextLabel", {
-                    Name = "Fallback", Parent = entry, Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1,
-                    Text = string.sub(tostring(tab.NameSpanish or "?"), 1, 1), TextColor3 = Theme.Text,
-                    Font = Enum.Font.GothamBold, TextSize = 16, ZIndex = 19,
-                })
-                fallback:SetAttribute("ThemeTextRole", "Text")
-            end
-            local indicator = mk("Frame", {
-                Name = "ActiveIndicator", Parent = entry, Size = UDim2.fromOffset(4, 16),
-                Position = UDim2.new(0, -5, 0.5, -8), BackgroundColor3 = Theme.Accent,
-                BackgroundTransparency = 0, BorderSizePixel = 0, Visible = false, ZIndex = 20,
-            })
-            indicator:SetAttribute("ThemeRole", "Accent")
-            corner(indicator, 999)
-            entry.MouseButton1Click:Connect(function()
-                if tab.Select then tab.Select() end
-            end)
-            tab.CompactButton = entry
-            Window._RefreshCompactNavigation()
-        end
-
-        function Window:SetCompactNavigation(enabled)
-            nav.Compact = enabled == true
-            self.CompactNavigation = nav.Compact
-            TabList.Visible = not nav.Compact
-            TabListArt.Visible = not nav.Compact
-            TabListDivider.Visible = false -- v15: sin línea divisoria
-            CatImage.Visible = (not nav.Compact) and Theme.ThemeName == "Dark"
-            nav.Rail.Visible = nav.Compact
-            nav.Open.Visible = not nav.Compact
-            nav.Close.Visible = nav.Compact
-            ContentArea.Position = nav.Compact and UDim2.new(0, 58, 0, 0) or UDim2.new(0, 110, 0, 0)
-            ContentArea.Size = nav.Compact and UDim2.new(1, -58, 1, 0) or UDim2.new(1, -110, 1, 0)
-            Window._RefreshCompactNavigation()
-            -- No reiniciar el fondo durante las vistas inmersivas de música o chat.
-            if self._ApplyFullBackground and not (self._SpotifyAmbient and self._SpotifyAmbient.Active)
-                and not (self._ChatAmbient and self._ChatAmbient.Active) then
-                self._ApplyFullBackground()
-            end
-            if self._SpotifyAmbient and self._SpotifyAmbient.Active then self._SpotifyAmbient.Layout() end
-            if self._ChatAmbient and self._ChatAmbient.Active then self._ChatAmbient.Layout() end
-        end
-
-        nav.Open.MouseButton1Click:Connect(function() Window:SetCompactNavigation(true) end)
-        nav.Close.MouseButton1Click:Connect(function() Window:SetCompactNavigation(false) end)
-    end)()
-
-    BackgroundArt = mk("ImageLabel", {
-        Name = "BackgroundArt",
-        Parent = ContentArea,
-        AnchorPoint = Vector2.new(0, 0.5),
-        Position = UDim2.new(0, 0, 0.5, 0),
-        Size = UDim2.new(1, 15, 1, 30),
-        BackgroundTransparency = 1,
-        Image = ThemeBackgroundImages[startTheme] or "",
-        ImageTransparency = 0.1,
-        ScaleType = Enum.ScaleType.Crop,
-        ZIndex = 5
-    })
-    corner(BackgroundArt, 8)
-    Window.BackgroundArt = BackgroundArt
-
-    -- Fondo completo, EXCLUSIVO del tema Navidad (ver setActiveTheme): la imagen cubre toda la ventana, también
-    -- la barra superior y las pestañas. Con cualquier otro tema queda como siempre (fondo solo en el área de contenido).
-    -- Iconos EXCLUSIVOS del tema Navidad: icono original -> icono navideño. Con cualquier otro tema vuelve el original.
-    Window._NavidadIconMap = {
-        ["rbxassetid://99086270459218"]  = "rbxassetid://71325091134162",  -- disco de la boombox
-        ["rbxassetid://90955646581059"]  = "rbxassetid://85040129377925",  -- Players
-        ["rbxassetid://80031485123484"]  = "rbxassetid://131034550856605", -- Ping
-        ["rbxassetid://126144525731859"] = "rbxassetid://138261713959809", -- Server ID
-        ["rbxassetid://128054256171328"] = "rbxassetid://116894523843499", -- Time
-        ["rbxassetid://84609306530754"]  = "rbxassetid://134133702100421", -- Region
-        ["rbxassetid://88363727246005"]  = "rbxassetid://111652786637018", -- Status
-    }
-    -- Íconos navideños nuevos (02/12, pedido de Nick): están en GitHub (assets/iconos-yin/nav_*.png) y se cargan
-    -- con YinIcons (se descargan una vez y quedan guardados). Solo con el tema Navidad.
-    Window._NavidadCustomMap = {
-        ["rbxassetid://88002112319084"]  = "nav_stats",   -- Inicio: título de Estadísticas
-        ["rbxassetid://116421707362805"] = "nav_export",  -- Inicio: Export Stats
-    }
-    Window._NavidadIcons = {}
-    function Window._ApplyNavidadIcon(img)
-        local base = img:GetAttribute("NavidadIconBase")
-        if base == nil then
-            base = img.Image
-            img:SetAttribute("NavidadIconBase", base)
-        end
-        local nav = Theme.ThemeName == "Navidad" and Window._NavidadIconMap[base] or nil
-        img.Image = nav or base
-        if Theme.ThemeName ~= "Navidad" then YinIcons.apply(img, YinIcons.stats[base]) end
-        local custom = Theme.ThemeName == "Navidad" and Window._NavidadCustomMap[base] or nil
-        if custom then
-            YinIcons.get(custom, function(asset)
-                if img.Parent and Theme.ThemeName == "Navidad" and img:GetAttribute("NavidadIconBase") == base then
-                    img.Image = asset
-                end
-            end)
-        end
-        return nav ~= nil
-    end
-
-    -- Íconos navideños de las secciones (barra de secciones de Move / Map / Extra): un ícono al lado del nombre de
-    -- cada sección, solo con el tema Navidad. La clave es el Id de la sección que manda el script.
-    Window._SegNavIconNames = {
-        vel = "nav_seg_vel", salto = "nav_seg_salto", trimp = "nav_seg_trimp", aire = "nav_seg_aire",
-        vis = "nav_seg_vis", esp = "nav_seg_esp", farm = "nav_seg_farm",
-        mov = "nav_seg_mov", partida = "nav_seg_partida", visual = "nav_seg_visual", mapas = "nav_seg_mapas",
-        avanzado = "nav_seg_avanzado",
-    }
-    Window._SegNavIcons = {}
-    function Window._RefreshSegIcon(item)
-        if not (item.img and item.img.Parent) then return end
-        local on = Theme.ThemeName == "Navidad"
-        item.img.Visible = false
-        item.pad.PaddingLeft = UDim.new(0, 8)
-        if not on then return end
-        YinIcons.get(item.name, function(asset)
-            if item.img.Parent and Theme.ThemeName == "Navidad" then
-                item.img.Image = asset
-                item.img.Visible = true
-                item.pad.PaddingLeft = UDim.new(0, 30)
-            end
-        end)
-    end
-
-    -- Nieve (solo con el tema Navidad): pocos copos cayendo dentro de la ventana. No reciben toques.
-    local Snow = { Layer = nil, Conn = nil, Flakes = {}, Enabled = true }
-    -- preferencia del usuario (Ajustes > Nieve), en su propio archivo para no tocar el formato de la config
-    pcall(function()
-        if isfile and isfile("Yin_Yang_Snow.txt") and readfile("Yin_Yang_Snow.txt") == "off" then Snow.Enabled = false end
-    end)
-    function Window.GetSnowEnabled() return Snow.Enabled end
-    function Window.SetSnowEnabled(on)
-        Snow.Enabled = on == true
-        pcall(function() if writefile then writefile("Yin_Yang_Snow.txt", Snow.Enabled and "on" or "off") end end)
-        Window._SetSnow(Theme.FullBackground == true)
-    end
-    function Window._SetSnow(on)
-        on = on and Snow.Enabled
-        if on and not Snow.Layer then
-            local layer = mk("Frame", {
-                Name = "YYSnow", Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, ZIndex = 60,
-            }, Main)
-            pcall(function() layer.Interactable = false end)
-            for i = 1, 16 do
-                local size = math.random(3, 6)
-                local x, y = math.random(), math.random()
-                local f = mk("Frame", {
-                    Size = UDim2.new(0, size, 0, size), Position = UDim2.new(x, 0, y, 0),
-                    BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.2 + math.random() * 0.4,
-                    BorderSizePixel = 0, ZIndex = 60,
-                }, layer)
-                pcall(function() f.Interactable = false end)
-                corner(f, 6)
-                Snow.Flakes[i] = { f = f, x = x, y = y, v = 0.035 + math.random() * 0.045,
-                    t = math.random() * 6.28, amp = 0.008 + math.random() * 0.012 }
-            end
-            Snow.Layer = layer
-            Snow.Conn = RunService.Heartbeat:Connect(function(dt)
-                if not layer.Parent or not Main.Visible then return end
-                for _, k in ipairs(Snow.Flakes) do
-                    k.y = k.y + k.v * dt
-                    k.t = k.t + dt * 1.2
-                    if k.y > 1.04 then k.y = -0.04; k.x = math.random() end
-                    k.f.Position = UDim2.new(k.x + math.sin(k.t) * k.amp, 0, k.y, 0)
-                end
-            end)
-        elseif not
+            BackgroundTransparency = 1, BorderSizePixel = 0, Visible = f

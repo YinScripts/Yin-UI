@@ -1,4 +1,397 @@
-  BackgroundTransparency = 1,
+ize.X
+                        local percentage = math.clamp(relativeX / barWidth, 0, 1)
+
+                        UpdateSlider(percentage, false, false)
+                    end
+                end
+            end))
+
+            track(UserInputService.InputEnded:Connect(OnSliderRelease))
+
+            track(SliderBackground:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+                local currentPercentage = math.clamp((value - min) / (max - min), 0, 1)
+                local barWidth = SliderBackground.AbsoluteSize.X
+                local thumbTargetX = 18 + barWidth * currentPercentage - 9
+                SliderThumb.Position = UDim2.new(0, thumbTargetX, 0, 57)
+            end))
+
+            local initialPercentage = (value - min) / (max - min)
+            task.defer(function()
+                if Holder.Parent then
+                    UpdateSlider(initialPercentage)
+                end
+            end)
+
+            local resetRotation = 0
+            local ResetBtn = nil
+            local function doReset()
+                value = default or min
+                UpdateSlider((value - min) / (max - min))
+                if ResetBtn then
+                    playSound(Sounds.Click, 0.5)
+                    resetRotation = resetRotation + 360
+                    TweenService:Create(
+                        ResetBtn,
+                        TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+                        {Rotation = resetRotation}
+                    ):Play()
+                end
+            end
+
+            if not isMirror then
+                ResetBtn = mk("ImageButton", {
+                    Parent = Holder,
+                    Size = UDim2.new(0, 18, 0, 18),
+                    Position = UDim2.new(1, -82, 0, 12),
+                    BackgroundTransparency = 1,
+                    Image = "rbxassetid://98954218682855",
+                    ScaleType = Enum.ScaleType.Fit,
+                    ZIndex = 20
+                })
+                ResetBtn.MouseButton1Click:Connect(doReset)
+
+                local favId = nameSpanish .. "::" .. text
+                local isFavorite = SavedFavoriteIds[favId] or false
+                local FavBtn = mk("ImageButton", {
+                    Parent = Holder,
+                    Size = UDim2.new(0, 22, 0, 22),
+                    Position = UDim2.new(1, -52, 0, 10),
+                    BackgroundTransparency = 1,
+                    Image = isFavorite and "rbxassetid://113655648685815" or "rbxassetid://90877976276431",
+                    ScaleType = Enum.ScaleType.Fit,
+                    ZIndex = 20
+                })
+
+                local favRow = nil
+                local function syncFavoriteRow()
+                    if favRow then
+                        pcall(function() favRow.Holder:Destroy() end)
+                        favRow = nil
+                    end
+                    if isFavorite and AutoTabFavoritosRef then
+                        favRow = AutoTabFavoritosRef:CreateSlider(text, min, max, value, function(newVal)
+                            value = newVal
+                            UpdateSlider((value - min) / (max - min))
+                            pcall(callback, newVal)
+                        end, true)
+                        pcall(function() favRow.Holder:SetAttribute("YYFavTab", nameSpanish) end)
+                    end
+                end
+                syncFavoriteRow()
+
+                FavBtn.MouseButton1Click:Connect(function()
+                    playSound(Sounds.Click, 0.5)
+                    isFavorite = not isFavorite
+                    FavBtn.Image = isFavorite and "rbxassetid://113655648685815" or "rbxassetid://90877976276431"
+                    SavedFavoriteIds[favId] = isFavorite or nil
+                    syncFavoriteRow()
+                    SyncFavoritesToConfig()
+                end)
+            end
+
+            Carousel.Reflow()
+
+            if not isMirror then
+                Window._RegisterGlobalOption(self, {
+                    Id = nameSpanish .. "::" .. text,
+                    NameSpanish = text,
+                    NameEnglish = text,
+                    Holder = Holder,
+                    Kind = "Slider",
+                    GetValue = function() return value end,
+                    SetValue = function(v)
+                        local pct = math.clamp((v - min) / math.max(max - min, 0.0001), 0, 1)
+                        UpdateSlider(pct, true, false)
+                    end,
+                    Min = min,
+                    Max = max,
+                })
+            end
+
+            resetScrollTop(TabPage)
+
+            return {
+                Holder = Holder,
+                Set = function(newValue)
+                    value = math.clamp(newValue, min, max)
+                    UpdateSlider((value - min) / (max - min))
+                end,
+                Get = function()
+                    return value
+                end,
+                Reset = function()
+                    doReset()
+                end,
+                SetMin = function(newMin)
+                    min = newMin
+                    MinLabel.Text = tostring(min)
+                end,
+                SetMax = function(newMax)
+                    max = newMax
+                    MaxLabel.Text = tostring(max)
+                end,
+                _labelES = text,
+                _labelEN = text,
+                _min = min,
+                _max = max,
+                _value = value,
+                _callback = callback,
+            }
+        end
+
+        function Tab:CreateButton(textSpanish, textEnglishOrCallback, callbackOrIcon, iconAsset)
+            local contentParent = self._ContentParent or TabPage
+            local textEnglish = textSpanish
+            local callback, icon
+
+            if type(textEnglishOrCallback) == "string" then
+                textEnglish = textEnglishOrCallback
+                callback = callbackOrIcon
+                icon = iconAsset
+            else
+                callback = textEnglishOrCallback
+                icon = callbackOrIcon
+            end
+
+            local displayText = GetText(textSpanish, textEnglish)
+            local iconAsset = icon
+
+            local BtnWrapper = mk("Frame", {
+                Size = UDim2.new(1, 0, 0, 40),
+                BackgroundTransparency = 1,
+                BorderSizePixel = 0,
+                ClipsDescendants = true,
+                ZIndex = 9
+            }, contentParent)
+            corner(BtnWrapper, 12)
+
+            local Btn = mk("TextButton", {
+                Size = UDim2.new(1, 0, 1, 0),
+                BackgroundColor3 = Theme.Secondary,
+                Text = iconAsset and "" or displayText,
+                TextColor3 = Theme.Text,
+                Font = Enum.Font.GothamBold,
+                TextSize = 14,
+                TextTruncate = Enum.TextTruncate.AtEnd,
+                ZIndex = 9
+            }, BtnWrapper)
+            Btn:SetAttribute("ThemeRole", "Secondary")
+            corner(Btn, 12)
+            stroke(BtnWrapper, Theme.Stroke, 1, 0.6)
+            mk("UIGradient", {
+                Rotation = 90,
+                Transparency = NumberSequence.new({
+                    NumberSequenceKeypoint.new(0, 0),
+                    NumberSequenceKeypoint.new(1, 0.2),
+                }),
+            }, Btn)
+            local BtnChevron = mk("TextLabel", {
+                Parent = Btn,
+                Size = UDim2.new(0, 20, 1, 0),
+                AnchorPoint = Vector2.new(1, 0),
+                Position = UDim2.new(1, -10, 0, 0),
+                BackgroundTransparency = 1,
+                Text = "›",
+                TextColor3 = Theme.Accent,
+                Font = Enum.Font.GothamBlack,
+                TextSize = 22,
+                ZIndex = 10,
+            })
+            BtnChevron:SetAttribute("ThemeTextRole", "Accent")
+            BtnChevron:SetAttribute("IgnoreTextEffect", true)
+            if contentParent == TabPage then resetScrollTop(TabPage) end
+
+            if iconAsset then
+                mk("ImageLabel", {
+                    Parent = Btn,
+                    Size = UDim2.new(0, 20, 0, 20),
+                    Position = UDim2.new(0, 8, 0.5, -10),
+                    BackgroundTransparency = 1,
+                    Image = iconAsset,
+                    ZIndex = 10
+                })
+                local BtnLabel = mk("TextLabel", {
+                    Parent = Btn,
+                    Size = UDim2.new(1, -40, 1, 0),
+                    Position = UDim2.new(0, 32, 0, 0),
+                    BackgroundTransparency = 1,
+                    Text = displayText,
+                    TextColor3 = Theme.Text,
+                    Font = Enum.Font.GothamBold,
+                    TextSize = 14,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    TextTruncate = Enum.TextTruncate.AtEnd,
+                    ZIndex = 10
+                })
+                BtnLabel:SetAttribute("ThemeTextRole", "Text")
+                BtnLabel:SetAttribute("TextSpanish", textSpanish)
+                BtnLabel:SetAttribute("TextEnglish", textEnglish)
+            else
+                Btn:SetAttribute("TextSpanish", textSpanish)
+                Btn:SetAttribute("TextEnglish", textEnglish)
+            end
+
+            local function spawnRipple(inputPosition)
+                local btnPos = Btn.AbsolutePosition
+                local btnSize = Btn.AbsoluteSize
+                local relX = inputPosition.X - btnPos.X
+                local relY = inputPosition.Y - btnPos.Y
+
+                local dX = math.max(relX, btnSize.X - relX)
+                local dY = math.max(relY, btnSize.Y - relY)
+                local maxRadius = math.sqrt(dX * dX + dY * dY) * 2.1
+
+                local Ripple = Instance.new("Frame")
+                Ripple.Name = "LiquidRipple"
+                Ripple.AnchorPoint = Vector2.new(0.5, 0.5)
+                Ripple.BackgroundColor3 = Theme.Accent
+                Ripple.BackgroundTransparency = 0.55
+                Ripple.BorderSizePixel = 0
+                Ripple.Size = UDim2.fromOffset(1, 1)
+                Ripple.Position = UDim2.fromOffset(relX, relY)
+                Ripple.ZIndex = 11
+                Ripple.Parent = BtnWrapper
+
+                local rippleCorner = Instance.new("UICorner")
+                rippleCorner.CornerRadius = UDim.new(1, 0)
+                rippleCorner.Parent = Ripple
+
+                local expandTween = TweenService:Create(
+                    Ripple,
+                    TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+                    {
+                        Size = UDim2.fromOffset(maxRadius, maxRadius),
+                        BackgroundTransparency = 0.72,
+                    }
+                )
+                expandTween:Play()
+
+                expandTween.Completed:Connect(function()
+                    local fadeTween = TweenService:Create(
+                        Ripple,
+                        TweenInfo.new(0.25, Enum.EasingStyle.Sine, Enum.EasingDirection.Out),
+                        { BackgroundTransparency = 1 }
+                    )
+                    fadeTween:Play()
+                    fadeTween.Completed:Connect(function()
+                        pcall(function() Ripple:Destroy() end)
+                    end)
+                end)
+            end
+
+            track(Btn.MouseEnter:Connect(function()
+                TweenService:Create(
+                    Btn,
+                    TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+                    { BackgroundTransparency = 0.28 }
+                ):Play()
+            end))
+
+            track(Btn.MouseLeave:Connect(function()
+                TweenService:Create(
+                    Btn,
+                    TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+                    { BackgroundTransparency = 0 }
+                ):Play()
+            end))
+
+            track(Btn.InputBegan:Connect(function(input2)
+                if input2.UserInputType == Enum.UserInputType.Touch then
+                    TweenService:Create(Btn, TweenInfo.new(0.10, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+                        { BackgroundTransparency = 0.38 }):Play()
+                end
+            end))
+
+            track(Btn.InputEnded:Connect(function(input2)
+                if input2.UserInputType == Enum.UserInputType.Touch then
+                    TweenService:Create(Btn, TweenInfo.new(0.20, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+                        { BackgroundTransparency = 0 }):Play()
+                end
+            end))
+
+            track(Btn.InputBegan:Connect(function(input)
+                if input.UserInputType == Enum.UserInputType.MouseButton1
+                or input.UserInputType == Enum.UserInputType.Touch then
+                    spawnRipple(input.Position)
+                end
+            end))
+
+            Btn.MouseButton1Click:Connect(function()
+                playSound(Sounds.Click, 0.6)
+                pcall(callback)
+            end)
+
+            if Window._RegisterGlobalOption then
+                Window._RegisterGlobalOption(self, {
+                    Id = textSpanish,
+                    NameSpanish = textSpanish,
+                    NameEnglish = textEnglish,
+                    Holder = BtnWrapper,
+                    Kind = "Button",
+                })
+            end
+
+            return BtnWrapper
+        end
+
+        function Tab:CreateScriptToggle(textSpanish, textEnglish, url, scriptKey)
+            local displayText = GetText(textSpanish, textEnglish)
+            local active       = false
+            local loading      = false
+
+            local Holder = mk("Frame", {
+                Parent = TabPage,
+                Size = UDim2.new(1, 0, 0, 68),
+                BackgroundColor3 = Theme.Secondary,
+                BackgroundTransparency = 0.78,
+                ClipsDescendants = true,
+                ZIndex = 9
+            }, TabPage)
+            Holder:SetAttribute("ThemeRole", "Secondary")
+            corner(Holder, 12)
+            local HolderStroke = stroke(Holder, Theme.Stroke, 1, 0.55)
+            resetScrollTop(TabPage)
+
+            local AccentBar = mk("Frame", {
+                Parent = Holder,
+                Size = UDim2.new(0, 3, 0, 40),
+                Position = UDim2.new(0, 10, 0.5, -20),
+                BackgroundColor3 = Theme.AccentOff,
+                ZIndex = 10
+            })
+            AccentBar:SetAttribute("ThemeRole", "AccentOff")
+            corner(AccentBar, 999)
+
+            local IconRing = mk("Frame", {
+                Parent = Holder,
+                Size = UDim2.fromOffset(38, 38),
+                Position = UDim2.new(0, 24, 0.5, -19),
+                BackgroundColor3 = Theme.Background,
+                BackgroundTransparency = 0.2,
+                ZIndex = 10
+            })
+            corner(IconRing, 999)
+            local IconRingStroke = stroke(IconRing, Theme.AccentOff, 1.5, 0.3)
+
+            local IconGlyph = mk("TextLabel", {
+                Parent = IconRing,
+                Size = UDim2.new(1, 0, 1, 0),
+                BackgroundTransparency = 1,
+                Text = string.upper(string.sub((tostring(textSpanish or ""):gsub("^%s+", "")), 1, 1)),
+                Font = Enum.Font.GothamBlack,
+                TextSize = 16,
+                TextColor3 = Theme.TextDim,
+                ZIndex = 11
+            })
+            IconGlyph:SetAttribute("ThemeTextRole", "TextDim")
+            IconGlyph:SetAttribute("IgnoreTextEffect", true)
+            if IconGlyph.Text == "" then IconGlyph.Text = "</>" end
+
+            local LabelTxt = mk("TextLabel", {
+                Parent = Holder,
+                Size = UDim2.new(1, -160, 0, 20),
+                Position = UDim2.new(0, 74, 0, 14),
+                BackgroundTransparency = 1,
                 Text = displayText,
                 TextColor3 = Theme.Text,
                 Font = Enum.Font.GothamBlack,
@@ -615,312 +1008,4 @@
                     Text = valueText or "...",
                     Font = Enum.Font.GothamBlack,
                     TextSize = 14,
-                    TextWrapped = false,
-                    TextColor3 = Theme.Text,
-                    TextXAlignment = Enum.TextXAlignment.Left,
-                    TextTruncate = Enum.TextTruncate.AtEnd,
-                    ZIndex = 10,
-                })
-                Value:SetAttribute("ThemeTextRole", "Text")
-
-                local Dot = mk("Frame", {
-                    Parent = Card,
-                    Size = UDim2.fromOffset(6, 6),
-                    AnchorPoint = Vector2.new(0, 0.5),
-                    Position = UDim2.new(0, 38, 1, -8),
-                    BackgroundColor3 = Color3.fromRGB(46, 213, 115),
-                    BorderSizePixel = 0,
-                    Visible = false,
-                    ZIndex = 11,
-                })
-                corner(Dot, 999)
-
-                local Subtitle = mk("TextLabel", {
-                    Parent = Card,
-                    Size = UDim2.new(1, -20, 0, 24),
-                    Position = UDim2.new(0, 10, 1, -26),
-                    BackgroundTransparency = 1,
-                    Text = GetText(subES, subEN),
-                    Font = Enum.Font.GothamMedium,
-                    TextSize = 10,
-                    TextWrapped = true,
-                    TextColor3 = Theme.TextDim,
-                    TextXAlignment = Enum.TextXAlignment.Left,
-                    TextYAlignment = Enum.TextYAlignment.Bottom,
-                    Visible = false,
-                    ZIndex = 10,
-                })
-                Subtitle:SetAttribute("ThemeTextRole", "TextDim")
-                Subtitle:SetAttribute("TextSpanish", subES)
-                Subtitle:SetAttribute("TextEnglish", subEN)
-
-                return Card, Value, Subtitle, Dot
-            end
-
-            local function createViewport(parent)
-                local ViewportWrap = mk("Frame", {
-                    Parent = parent,
-                    Size = UDim2.new(0.44, 0, 0, 190),
-                    Position = UDim2.new(0.5, 0, 0, 23),
-                    AnchorPoint = Vector2.new(0.5, 0),
-                    BackgroundTransparency = 1,
-                    BorderSizePixel = 0,
-                    ClipsDescendants = false,
-                    ZIndex = 10,
-                })
-
-
-                local Halo = mk("Frame", {
-                    Parent = ViewportWrap,
-                    Size = UDim2.new(0, 170, 0, 170),
-                    AnchorPoint = Vector2.new(0.5, 0.5),
-                    Position = UDim2.new(0.5, 0, 0.55, 0),
-                    BackgroundColor3 = Theme.Accent,
-                    BackgroundTransparency = 1,
-                    BorderSizePixel = 0,
-                    ZIndex = 10,
-                })
-                Halo:SetAttribute("ThemeRole", "Accent")
-                corner(Halo, 999)
-                mk("UIGradient", {
-                    Parent = Halo,
-                    Rotation = 90,
-                    Transparency = NumberSequence.new({
-                        NumberSequenceKeypoint.new(0, 0.35),
-                        NumberSequenceKeypoint.new(1, 1),
-                    }),
-                })
-
-                local Viewport = Instance.new("ViewportFrame")
-                Viewport.Name = "HomeAvatarViewport"
-                Viewport.Parent = ViewportWrap
-                Viewport.Size = UDim2.new(1, 0, 1, 0)
-                Viewport.Position = UDim2.new(0, 0, 0, 0)
-                Viewport.BackgroundTransparency = 1
-                Viewport.BorderSizePixel = 0
-                Viewport.ZIndex = 11
-                Viewport.Ambient = Color3.fromRGB(255, 255, 255)
-                pcall(function() Viewport.LightColor = Color3.fromRGB(255, 255, 255) end)
-                pcall(function() Viewport.LightDirection = Vector3.new(-0.3, -1, -0.2) end)
-
-                local World = Instance.new("WorldModel")
-                World.Parent = Viewport
-
-                local Camera = Instance.new("Camera")
-                Camera.Parent = Viewport
-                Viewport.CurrentCamera = Camera
-
-                local function cleanModel(model)
-                    for _, obj in ipairs(model:GetDescendants()) do
-                        if obj:IsA("Script") or obj:IsA("LocalScript") or obj:IsA("ModuleScript") then
-                            pcall(function() obj:Destroy() end)
-                        end
-                    end
-                end
-
-                local function getSourceModel()
-                    local source = LocalPlayer.Character
-                    if source and source.Parent then
-                        local ok, clone = pcall(function()
-                            return source:Clone()
-                        end)
-                        if ok and clone then
-                            return clone
-                        end
-                    end
-
-                    local ok, model = pcall(function()
-                        return Players:CreateHumanoidModelFromUserId(LocalPlayer.UserId)
-                    end)
-                    if ok and model then
-                        return model
-                    end
-                    return nil
-                end
-
-                -- ==================== ANIMACIÓN PROPIA (R6 y R15, por código) ====================
-                -- Se mueven los Motor6D girando su C0 alrededor de la propia articulación, en el espacio del
-                -- torso (X = derecha, Y = arriba, -Z = adelante): así la misma pose sirve para R6 y R15.
-                local HomeAnim = {}
-                -- articulación abstracta -> nombres reales (R15 primero, R6 después)
-                HomeAnim.JOINTS = {
-                    Root = { "Root", "RootJoint" },
-                    Waist = { "Waist" },
-                    Neck = { "Neck" },
-                    RShoulder = { "RightShoulder", "Right Shoulder" },
-                    LShoulder = { "LeftShoulder", "Left Shoulder" },
-                    RElbow = { "RightElbow" },
-                    LElbow = { "LeftElbow" },
-                    RHip = { "RightHip", "Right Hip" },
-                    LHip = { "LeftHip", "Left Hip" },
-                    RKnee = { "RightKnee" },
-                    LKnee = { "LeftKnee" },
-                }
-                function HomeAnim.Rig(model)
-                    local rig = { joints = {}, count = 0, r15 = model:FindFirstChild("UpperTorso") ~= nil }
-                    for key, names in pairs(HomeAnim.JOINTS) do
-                        for _, n in ipairs(names) do
-                            local m = model:FindFirstChild(n, true)
-                            if m and m:IsA("Motor6D") then
-                                rig.joints[key] = { motor = m, base = m.C0 }
-                                rig.count += 1
-                                break
-                            end
-                        end
-                    end
-                    -- R6 no tiene cintura: lo de la cintura va al RootJoint
-                    if not rig.joints.Waist and rig.joints.Root then
-                        rig.waistIsRoot = true
-                    end
-                    -- largo y grosor de la pierna (para sentarse justo en el piso)
-                    local function sizeY(n) local p = model:FindFirstChild(n) return p and p:IsA("BasePart") and p.Size.Y or 0 end
-                    local function sizeX(n) local p = model:FindFirstChild(n) return p and p:IsA("BasePart") and p.Size.X or 0 end
-                    if rig.r15 then
-                        rig.legLen = sizeY("RightUpperLeg") + sizeY("RightLowerLeg") + sizeY("RightFoot")
-                        rig.legThick = math.max(sizeX("RightUpperLeg"), 0.6)
-                    else
-                        rig.legLen = sizeY("Right Leg")
-                        rig.legThick = math.max(sizeX("Right Leg"), 0.6)
-                    end
-                    if rig.legLen <= 0 then rig.legLen = 2 end
-                    return rig
-                end
-                -- pose = { Key = { rx, ry, rz [, dy] } en grados (dy: subir/bajar en studs, solo Root)
-                local function rotC0(j, a)
-                    local base = j.base
-                    local p = base.Position
-                    local rot = CFrame.Angles(math.rad(a[1] or 0), math.rad(a[2] or 0), math.rad(a[3] or 0))
-                    local lift = Vector3.new(0, a[4] or 0, 0)
-                    return CFrame.new(p + lift) * rot * CFrame.new(-p) * base
-                end
-                function HomeAnim.Apply(rig, pose)
-                    local waist = pose.Waist
-                    for key, j in pairs(rig.joints) do
-                        local a = pose[key]
-                        if key == "Root" and rig.waistIsRoot and waist then
-                            a = { (a and a[1] or 0) + waist[1], (a and a[2] or 0) + waist[2], (a and a[3] or 0) + waist[3], a and a[4] or 0 }
-                        end
-                        if a then
-                            j.motor.C0 = rotC0(j, a)
-                        else
-                            j.motor.C0 = j.base
-                        end
-                    end
-                end
-                function HomeAnim.Reset(rig)
-                    for _, j in pairs(rig.joints) do
-                        pcall(function() j.motor.C0 = j.base end)
-                    end
-                end
-                -- suma pose b * peso sobre a
-                local function addPose(a, b, w)
-                    for key, v in pairs(b) do
-                        local cur = a[key]
-                        if not cur then
-                            cur = { 0, 0, 0, 0 }
-                            a[key] = cur
-                        end
-                        cur[1] = (cur[1] or 0) + (v[1] or 0) * w
-                        cur[2] = (cur[2] or 0) + (v[2] or 0) * w
-                        cur[3] = (cur[3] or 0) + (v[3] or 0) * w
-                        cur[4] = (cur[4] or 0) + (v[4] or 0) * w
-                    end
-                end
-                local function ease(x) return x * x * (3 - 2 * x) end
-                local sin = math.sin
-
-                -- ---------- acciones del avatar del jugador (u = 0..1 dentro de la acción) ----------
-                HomeAnim.Actions = {
-                    -- saludar: brazo derecho arriba y la mano va y viene
-                    wave = { dur = 2.6, pose = function(u, t)
-                        local w = sin(t * 9) * 22
-                        return { RShoulder = { 0, 0, 150 + w * 0.3 }, RElbow = { 0, 0, 25 + w }, Neck = { 0, -8, 4 }, Waist = { 0, -6, 2 }, LShoulder = { 0, 0, -6 } }
-                    end },
-                    -- mirar a los lados: cabeza y torso siguen una curva izquierda-derecha
-                    look = { dur = 3.4, pose = function(u)
-                        local side = sin(u * math.pi * 2) * 1
-                        return { Neck = { -4, side * 48, 0 }, Waist = { 0, side * 14, 0 }, RShoulder = { 0, 0, 4 }, LShoulder = { 0, 0, -4 } }
-                    end },
-                    -- estirarse: brazos arriba, se inclina para atrás y vuelve
-                    stretch = { dur = 2.8, pose = function(u)
-                        local k = sin(u * math.pi)
-                        return { RShoulder = { 0, 0, 165 * k }, LShoulder = { 0, 0, -165 * k }, RElbow = { 0, 0, -10 * k }, LElbow = { 0, 0, 10 * k }, Waist = { 10 * k, 0, 0 }, Neck = { 12 * k, 0, 0 }, Root = { 0, 0, 0, 0.12 * k } }
-                    end },
-                    -- pasito: rebote con la cadera de lado a lado y brazos al ritmo
-                    dance = { dur = 3.4, pose = function(u, t)
-                        local b = sin(t * 8)
-                        local bounce = math.abs(sin(t * 8)) * 0.18
-                        return {
-                            Root = { 0, b * 10, b * 6, bounce - 0.1 },
-                            Waist = { 0, -b * 8, -b * 5 },
-                            Neck = { 0, b * 10, -b * 6 },
-                            RShoulder = { 60 + b * 30, 0, 20 }, LShoulder = { 60 - b * 30, 0, -20 },
-                            RElbow = { 70, 0, 0 }, LElbow = { 70, 0, 0 },
-                            RHip = { b * 12, 0, 4 }, LHip = { -b * 12, 0, -4 },
-                            RKnee = { -math.max(0, b) * 25, 0, 0 }, LKnee = { -math.max(0, -b) * 25, 0, 0 },
-                        }
-                    end },
-                    -- manos en la cintura con un leve balanceo
-                    hips = { dur = 2.8, pose = function(u, t)
-                        local s = sin(t * 2.4) * 4
-                        return { RShoulder = { -10, 0, 38 }, LShoulder = { -10, 0, -38 }, RElbow = { 0, 0, -95 }, LElbow = { 0, 0, 95 }, Waist = { 0, s, s * 0.5 }, Neck = { -4, -s * 2, 0 } }
-                    end },
-                }
-                HomeAnim.Order = { "look", "wave", "stretch", "hips", "dance" }
-
-                -- respiración y peso (siempre)
-                function HomeAnim.Idle(t)
-                    local br = sin(t * 2.1)
-                    local sway = sin(t * 0.9)
-                    return {
-                        Root = { 0, 0, sway * 2.2, br * 0.035 },
-                        Waist = { br * 1.6, 0, -sway * 1.4 },
-                        Neck = { -br * 1.5, sin(t * 0.55) * 7, sway * 1.2 },
-                        RShoulder = { br * 2, 0, 4 + br * 2 },
-                        LShoulder = { br * 2, 0, -4 - br * 2 },
-                        RElbow = { 0, 0, 6 }, LElbow = { 0, 0, -6 },
-                        RHip = { 0, 0, sway * 1.5 }, LHip = { 0, 0, sway * 1.5 },
-                    }
-                end
-
-                -- controlador del avatar del jugador
-                function HomeAnim.Player(rig)
-                    local ctl = { t = 0, action = nil, actionT = 0, nextAt = 3, idx = 0 }
-                    function ctl.Trigger(name)
-                        if HomeAnim.Actions[name] then
-                            ctl.action, ctl.actionT = name, 0
-                        end
-                    end
-                    function ctl.Step(dt)
-                        ctl.t += dt
-                        local pose = HomeAnim.Idle(ctl.t)
-                        if not ctl.action and ctl.t >= ctl.nextAt then
-                            ctl.idx = ctl.idx % #HomeAnim.Order + 1
-                            ctl.Trigger(HomeAnim.Order[ctl.idx])
-                        end
-                        if ctl.action then
-                            local a = HomeAnim.Actions[ctl.action]
-                            ctl.actionT += dt
-                            local u = math.clamp(ctl.actionT / a.dur, 0, 1)
-                            -- entra y sale suave (0.35 s de cada lado)
-                            local w = math.min(1, ctl.actionT / 0.35, (a.dur - ctl.actionT) / 0.35)
-                            addPose(pose, a.pose(u, ctl.t), ease(math.clamp(w, 0, 1)))
-                            if ctl.actionT >= a.dur then
-                                ctl.action = nil
-                                ctl.nextAt = ctl.t + 3.5 + math.random() * 2.5
-                            end
-                        end
-                        HomeAnim.Apply(rig, pose)
-                    end
-                    return ctl
-                end
-
-                -- controlador del Owner: sentado en el piso mirando de un lado a otro. Se puede agarrar con el dedo:
-                -- cuelga como muñeco de trapo, al soltarlo cae, aterriza, camina a su lugar y se vuelve a sentar.
-                -- Todo es matemática (resortes + gravedad), sin el motor de física: no agrega lag.
-                -- env (opcional): { model, shadow, home = CFrame, floorY, H, standY }
-                local function lerpPose(a, b, u)
-                    local out = {}
-                    for key, va in pairs(a) do
-                        local vb = b[key] or { 0, 0, 0, 0 }
-                        out[key] = { (va[1] or 0) + ((vb[1] or 0) - (va[1] or 0)) * u, (va[2] or 0) + ((vb[2] or 0) -
+                    Text

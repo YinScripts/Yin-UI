@@ -1,4 +1,367 @@
-ts.None end)
+                 end
+                end
+            end
+            for i, s in ipairs(list) do
+                res[s] = (Tr.one(s))
+                if i < #list then task.wait(0.1) end
+            end
+            return res
+        end
+        Tr.want = function(key, cb)
+            local c = Tr.cache[key]
+            if c then cb(c) return end
+            local w = Tr.waiters[key]
+            if w then table.insert(w, cb) return end
+            Tr.waiters[key] = {cb}
+            table.insert(Tr.queue, key)
+            Tr.kick()
+        end
+        Tr.kick = function()
+            if Tr.running then return end
+            Tr.running = true
+            task.spawn(function()
+                task.wait(0.3)
+                while #Tr.queue > 0 and ScreenGui.Parent do
+                    local list, size = {}, 0
+                    while #Tr.queue > 0 and #list < 25 and (#list == 0 or size + #Tr.queue[1] < 1200) do
+                        local k = table.remove(Tr.queue, 1)
+                        list[#list + 1] = k
+                        size += #k + 1
+                    end
+                    local res = Tr.batch(list)
+                    local anyOk = false
+                    for _, k in ipairs(list) do
+                        local v = res[k]
+                        if type(v) == "string" and v ~= "" then
+                            Tr.cache[k] = v
+                            anyOk = true
+                        end
+                        Tr.tries[k] = (Tr.tries[k] or 0) + 1
+                        if Tr.cache[k] or Tr.tries[k] >= 3 then
+                            local w = Tr.waiters[k]
+                            Tr.waiters[k] = nil
+                            for _, cb in ipairs(w or {}) do pcall(cb, Tr.cache[k]) end
+                        else
+                            table.insert(Tr.queue, k)
+                        end
+                    end
+                    if anyOk then Tr.save() else task.wait(8) end
+                    task.wait(0.2)
+                end
+                Tr.running = false
+            end)
+        end
+        Tr.convert = function(src, cb)
+            local pieces, pos = {}, 1
+            while pos <= #src do
+                local a, b = src:find("<[^<>]->", pos)
+                if not a then
+                    pieces[#pieces + 1] = {t = src:sub(pos)}
+                    break
+                end
+                if a > pos then pieces[#pieces + 1] = {t = src:sub(pos, a - 1)} end
+                pieces[#pieces + 1] = {tag = src:sub(a, b)}
+                pos = b + 1
+            end
+            local pending = 1
+            local function done()
+                pending -= 1
+                if pending > 0 then return end
+                local out = {}
+                for _, p in ipairs(pieces) do out[#out + 1] = p.tag or p.out or p.t end
+                cb(table.concat(out))
+            end
+            for _, p in ipairs(pieces) do
+                if p.t then
+                    local lead, core, trail = p.t:match("^(%s*)(.-)(%s*)$")
+                    if core:find("%a") then
+                        local nums = {}
+                        local key = core:gsub("%d+", function(n)
+                            nums[#nums + 1] = n
+                            return "0"
+                        end)
+                        pending += 1
+                        Tr.want(key, function(v)
+                            if type(v) == "string" then
+                                local i = 0
+                                local filled = v:gsub("%d+", function()
+                                    i += 1
+                                    return nums[i]
+                                end)
+                                if i == #nums then p.out = lead .. filled .. trail end
+                            end
+                            done()
+                        end)
+                    end
+                end
+            end
+            done()
+        end
+        Tr.apply = function(obj, prop)
+            if not obj.Parent or obj:GetAttribute("NoTr") then return end
+            local cur = obj[prop]
+            if type(cur) ~= "string" or cur == "" or not cur:find("%a") then return end
+            local mine = Tr.setByMe[obj]
+            if mine and mine[prop] == cur then return end
+            Tr.convert(cur, function(out)
+                if out ~= cur and obj[prop] == cur and obj.Parent and not obj:GetAttribute("NoTr") then
+                    Tr.setByMe[obj] = Tr.setByMe[obj] or {}
+                    Tr.setByMe[obj][prop] = out
+                    obj[prop] = out
+                end
+            end)
+        end
+        Tr.hook = function(obj)
+            local props = Tr.props[obj.ClassName]
+            if not props or Tr.hooked[obj] then return end
+            Tr.hooked[obj] = true
+            for _, prop in ipairs(props) do
+                obj:GetPropertyChangedSignal(prop):Connect(function() Tr.apply(obj, prop) end)
+                Tr.apply(obj, prop)
+            end
+        end
+        Tr.watch = function(root)
+            for _, d in ipairs(root:GetDescendants()) do Tr.hook(d) end
+            root.DescendantAdded:Connect(function(d)
+                task.defer(function()
+                    if d.Parent then Tr.hook(d) end
+                end)
+            end)
+        end
+        Tr.msgFor = function(src, cb)
+            local c = Tr.msgCache[src]
+            if c ~= nil then cb(c or nil) return end
+            local w = Tr.msgWait[src]
+            if w then table.insert(w, cb) return end
+            Tr.msgWait[src] = {cb}
+            table.insert(Tr.msgQueue, src)
+            if Tr.msgRunning then return end
+            Tr.msgRunning = true
+            task.spawn(function()
+                while #Tr.msgQueue > 0 and ScreenGui.Parent do
+                    local s = table.remove(Tr.msgQueue, 1)
+                    local out, from = Tr.one(s)
+                    local res = nil
+                    if out ~= nil then
+                        res = false
+                        local same = string.lower((Tr.trim(out):gsub("%s+", " "))) == string.lower((Tr.trim(s):gsub("%s+", " ")))
+                        if out ~= "" and not same and (from == nil or Tr.base(from) ~= Tr.base(Tr.lang)) then res = out end
+                        Tr.msgCache[s] = res
+                    end
+                    local list = Tr.msgWait[s]
+                    Tr.msgWait[s] = nil
+                    for _, f in ipairs(list or {}) do pcall(f, res or nil) end
+                    task.wait(out == nil and 3 or 0.15)
+                end
+                Tr.msgRunning = false
+            end)
+        end
+        Tr.message = function(meta)
+            if type(meta) ~= "table" or meta.isMe or meta.trReq or not meta.trBody or type(meta.trSrc) ~= "string" then return end
+            if not meta.trSrc:find("%a") then return end
+            meta.trReq = true
+            Tr.msgFor(meta.trSrc, function(out)
+                if not out or not meta.row or not meta.row.Parent or messageRows[meta.key] ~= meta then return end
+                local nearBottom = Chat.isNearBottom()
+                meta.trOut = out
+                meta.trShown = true
+                meta.trBody(out)
+                local btn = mk("TextButton", {
+                    Size = UDim2.fromOffset(0, 18), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1,
+                    Text = "Traducido · Ver original", TextColor3 = THEME.DIM, Font = Enum.Font.GothamBold, TextSize = 12,
+                    AutoButtonColor = false, LayoutOrder = 5,
+                }, meta.content)
+                mk("UIPadding", {PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6)}, btn)
+                meta.trBtn = btn
+                btn.MouseButton1Click:Connect(function()
+                    meta.trShown = not meta.trShown
+                    meta.trBody(meta.trShown and meta.trOut or meta.trSrc)
+                    btn.Text = meta.trShown and "Traducido · Ver original" or "Ver traducción"
+                end)
+                if nearBottom then task.defer(scrollBottom) end
+            end)
+        end
+        if Tr.uiOn then
+            Tr.watch(ScreenGui)
+            Tr.watch(Surface)
+        end
+        for _, meta in pairs(messageRows) do Tr.message(meta) end
+    end
+    Chat.applyView()
+    Chat.refreshHome(true)
+    task.spawn(function() pcall(Chat.refreshPresence) end)
+    Chat.layoutHost()
+    return {
+        Chat = Chat,
+        SetHeaderInset = function(inset)
+            inset = math.max(0, tonumber(inset) or 0)
+            Header.Position = UDim2.fromOffset(inset, 0)
+            Header.Size = UDim2.new(1, -inset, 0, 58)
+        end,
+        GetSideNotifs = function() return Chat.settings.SideNotifs ~= false end,
+        SetSideNotifs = function(v)
+            Chat.settings.SideNotifs = v and true or false
+            Chat.saveSettings()
+            if not v and UI.SideHolder then
+                for _, c in ipairs(UI.SideHolder:GetChildren()) do
+                    if c:IsA("GuiObject") then c:Destroy() end
+                end
+            end
+        end,
+        Destroy = function()
+            generation += 1
+            pcall(function() ScreenGui:Destroy() end)
+            pcall(function() Surface:Destroy() end)
+        end,
+    }
+end
+
+
+function YinYang:GetLanguage()
+    return LibraryLanguage
+end
+
+function YinYang:GetLanguageMode()
+    return YLang.Mode
+end
+
+function YinYang:SetLanguageMode(mode)
+    return YLang.SetMode(mode)
+end
+
+function YinYang:OnLanguageChanged(callback)
+    if type(callback) == "function" then
+        table.insert(YLang.Listeners, callback)
+    end
+end
+
+function YinYang:CreateWindow(title_text, startTheme, options)
+    options = type(options) == "table" and options or {}
+    -- Tema por defecto: Navidad (si no se pudo descargar, Senju)
+    local defaultTheme = ThemePalettes["Navidad"] and "Navidad" or "Senju"
+    startTheme = startTheme or defaultTheme
+    -- Halloween terminado: Dark queda bloqueado; si la config guardada lo trae (o no hay config) se usa el tema por defecto
+    if startTheme == "Dark" then startTheme = defaultTheme end
+
+    if IsPlayerBanned(LocalPlayer) then
+        pcall(function()
+            if LocalPlayer.PlayerGui:FindFirstChild("ZeroMobile") then
+                LocalPlayer.PlayerGui.ZeroMobile:Destroy()
+            end
+        end)
+        warn("[ZeroLib] Acceso denegado: " .. tostring(LocalPlayer.Name))
+        local dummy = {}
+        setmetatable(dummy, {
+            __index = function(_, _)
+                return function() return dummy end
+            end
+        })
+        return dummy
+    end
+
+    local ConfigCargada = LoadConfig()
+    if ConfigCargada then
+        if ConfigCargada.libMode then
+            SavedConfig.LibrarySizeMode = ConfigCargada.libMode
+        end
+        if ConfigCargada.libHeight then
+            SavedConfig.LibraryHeight = ConfigCargada.libHeight
+        end
+        if ConfigCargada.effect then
+            SavedConfig.CurrentEffect = ConfigCargada.effect
+        end
+        if ConfigCargada.volume then
+            SavedConfig.Volume = ConfigCargada.volume
+        end
+        if ConfigCargada.hideSliders ~= nil then
+            SavedConfig.HideSliders = ConfigCargada.hideSliders
+        end
+        if ConfigCargada.favorites then
+            SavedConfig.Favorites = ConfigCargada.favorites
+        end
+        if type(ConfigCargada.spotifyFavorites) == "table" then
+            SavedConfig.SpotifyFavorites = ConfigCargada.spotifyFavorites
+        end
+        if ConfigCargada.logoIcon then
+            SavedConfig.SelectedLogoIcon = ConfigCargada.logoIcon
+        end
+        if ConfigCargada.platformMode then
+            SavedConfig.PlatformMode = ConfigCargada.platformMode
+        end
+        if ConfigCargada.floatStyle then
+            SavedConfig.FloatingToggleStyle = ConfigCargada.floatStyle
+        end
+        if ConfigCargada.tabIconLayout == "Carousel" or ConfigCargada.tabIconLayout == "Original" then
+            SavedConfig.TabIconLayout = ConfigCargada.tabIconLayout
+        end
+        if ConfigCargada.chatCorner ~= nil then
+            SavedConfig.ChatCornerMessages = ConfigCargada.chatCorner
+        end
+        if type(ConfigCargada.floatScale) == "number" then
+            SavedConfig.FloatingToggleScale = math.clamp(ConfigCargada.floatScale, 0.6, 1.6)
+        end
+        if ConfigCargada.cornerFrames ~= nil then
+            SavedConfig.CornerFrames = ConfigCargada.cornerFrames
+        end
+        if ConfigCargada.keybinds then
+            SavedConfig.Keybinds = ConfigCargada.keybinds
+        end
+    end
+
+    local SlidersHidden = SavedConfig.HideSliders or false
+
+    local SavedFavoriteIds = {}
+    for id in (SavedConfig.Favorites or ""):gmatch("([^,]+)") do
+        SavedFavoriteIds[id] = true
+    end
+    local AutoTabFavoritosRef = nil
+
+    local function SyncFavoritesToConfig()
+        local ids = {}
+        for id, isFav in pairs(SavedFavoriteIds) do
+            if isFav then table.insert(ids, id) end
+        end
+        SavedConfig.Favorites = table.concat(ids, ",")
+        SaveConfig()
+    end
+
+    setActiveTheme(startTheme)
+
+    local globalConnections = {}
+    local function track(conn)
+        for i = #globalConnections, 1, -1 do
+            local existing = globalConnections[i]
+            if not existing.Connected then
+                table.remove(globalConnections, i)
+            end
+        end
+        table.insert(globalConnections, conn)
+        return conn
+    end
+
+    local guiParent = LocalPlayer:WaitForChild("PlayerGui")
+    pcall(function()
+        if typeof(gethui) == "function" then
+            local hiddenUi = gethui()
+            if hiddenUi then guiParent = hiddenUi end
+        end
+    end)
+
+    pcall(function()
+        local previous = guiParent:FindFirstChild("ZeroMobile")
+        if previous then previous:Destroy() end
+    end)
+
+    local ScreenGui = mk("ScreenGui", {
+        Name = "ZeroMobile",
+        ResetOnSpawn = false,
+        IgnoreGuiInset = true,
+        DisplayOrder = 2147483647,
+        ZIndexBehavior = Enum.ZIndexBehavior.Global,
+    }, guiParent)
+
+    pcall(function() ScreenGui.AutoLocalize = false end)
+    pcall(function() ScreenGui.ScreenInsets = Enum.ScreenInsets.None end)
     pcall(function() ScreenGui.ClipToDeviceSafeArea = false end)
     pcall(function() ScreenGui.SafeAreaCompatibility = Enum.SafeAreaCompatibility.FullscreenExtension end)
     pcall(function()
@@ -747,334 +1110,4 @@ ts.None end)
                 activeWindowTween = nil
             end
             setMainGlowEnabled(false)
-            task.defer(function()
-                Main.Visible = false
-            end)
-            MainScale.Scale = 1
-            Main.BackgroundTransparency = 0
-            windowTweenBusy = false
-        end)
-    end
-
-    local QuickMenu -- menú rápido del ícono (se arma más abajo)
-    ToggleButton.MouseButton1Click:Connect(function()
-        if ToggleButton:GetAttribute("IsCapsule") and capsuleLastRelX < 42 then
-            return
-        end
-        -- menú rápido: si este toque abrió el menú (mantener presionado), no abre/cierra la ventana
-        if QuickMenu and QuickMenu.Fired then
-            QuickMenu.Fired = false
-            return
-        end
-
-        if toggleEyesOnClick then
-            toggleEyesOnClick()
-        end
-
-        for _, entry in ipairs(logoLayers) do
-            if entry.onClick then pcall(entry.onClick) end
-        end
-
-        if uiVisible then
-            hideMainWindow()
-        else
-            local _iconD  = IconCatalog.Icons[SavedConfig.SelectedLogoIcon or "ClassicYinYang"]
-            local _clickS = _iconD and _iconD.ClickSound
-            local _urlAsset = _clickS and resolveLogoClickSound(SavedConfig.SelectedLogoIcon or "ClassicYinYang", _clickS, false)
-            if _urlAsset then
-                playSound(_urlAsset, _clickS.Volume or 0.6)
-            elseif _clickS and type(_clickS.Id) == "string" and _clickS.Id ~= "" then
-                playSound(_clickS.Id, _clickS.Volume or 0.6)
-            else
-                playSound(Sounds.Click, 0.6)
-            end
-            showMainWindow()
-        end
-    end)
-
-    do
-        local drag = false
-        local dragStart, startPos
-        ToggleButton.InputBegan:Connect(function(input)
-            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-                if ToggleButton:GetAttribute("IsCapsule") then
-                    local _relX = input.Position.X - ToggleButton.AbsolutePosition.X
-                    if _relX >= 42 then return end
-                end
-                if not IconoCongelado then
-                    drag = true
-                    dragStart = input.Position
-                    startPos = ToggleButton.Position
-                end
-            end
-        end)
-        track(UserInputService.InputChanged:Connect(function(input)
-            if drag and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-                local delta = input.Position - dragStart
-                ToggleButton.Position = UDim2.new(0, startPos.X.Offset + delta.X, 0, startPos.Y.Offset + delta.Y)
-            end
-        end))
-        track(UserInputService.InputEnded:Connect(function(input)
-            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-                drag = false
-            end
-        end))
-    end
-
-
-    -- MENÚ RÁPIDO (pedido de Nick): mantener presionado el ícono de Yin Yang 0,6 s abre un círculo con tus
-    -- FAVORITOS (los interruptores de la pestaña Favo) para prenderlos/apagarlos sin abrir la ventana. Tocar fuera
-    -- o la X del centro lo cierra. Si no tenés favoritos, avisa cómo agregarlos.
-    QuickMenu = { Open = false, Fired = false, Token = 0 }
-    function QuickMenu.Entries()
-        local list, seen = {}, {}
-        local fav = AutoTabFavoritosRef
-        if not fav then return list end
-        local pools = { fav.Page }
-        if fav._Segments and fav._Segments.Parked then table.insert(pools, fav._Segments.Parked) end
-        local fns = Window._ToggleFns or {}
-        for _, pool in ipairs(pools) do
-            for _, d in ipairs(pool:GetDescendants()) do
-                local f = fns[d]
-                if f and not seen[d] then
-                    seen[d] = true
-                    table.insert(list, f)
-                    if #list >= 10 then return list end
-                end
-            end
-        end
-        return list
-    end
-    function QuickMenu.Close()
-        if not QuickMenu.Open then return end
-        QuickMenu.Open = false
-        local layer = QuickMenu.Layer
-        QuickMenu.Layer = nil
-        if layer then
-            for _, item in ipairs(layer:GetChildren()) do
-                local sc = item:FindFirstChildOfClass("UIScale")
-                if sc then TweenService:Create(sc, TweenInfo.new(0.12), { Scale = 0 }):Play() end
-            end
-            task.delay(0.14, function() pcall(function() layer:Destroy() end) end)
-        end
-    end
-    function QuickMenu.Show()
-        if QuickMenu.Open then return end
-        QuickMenu.Open = true
-        local entries = QuickMenu.Entries()
-        local layer = mk("TextButton", {
-            Name = "YYQuickMenu",
-            Size = UDim2.fromScale(1, 1),
-            BackgroundColor3 = Color3.new(0, 0, 0),
-            BackgroundTransparency = 1,
-            Text = "",
-            AutoButtonColor = false,
-            ZIndex = 1200,
-        }, ScreenGui)
-        QuickMenu.Layer = layer
-        TweenService:Create(layer, TweenInfo.new(0.2), { BackgroundTransparency = 0.55 }):Play()
-        layer.MouseButton1Click:Connect(QuickMenu.Close)
-        -- centro del círculo: el ícono (corrido hacia adentro de la pantalla para que el círculo entre)
-        local scr = ScreenGui.AbsoluteSize
-        local radius = (#entries > 6) and 112 or 92
-        local c = ToggleButton.AbsolutePosition + ToggleButton.AbsoluteSize / 2 - layer.AbsolutePosition
-        local margin = radius + 44
-        c = Vector2.new(math.clamp(c.X, margin, math.max(margin, scr.X - margin)), math.clamp(c.Y, margin, math.max(margin, scr.Y - margin)))
-        local function pop(obj, delay)
-            local sc = mk("UIScale", { Scale = 0 }, obj)
-            task.delay(delay or 0, function()
-                if obj.Parent then TweenService:Create(sc, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play() end
-            end)
-        end
-        -- centro: X para cerrar
-        local mid = mk("TextButton", {
-            AnchorPoint = Vector2.new(0.5, 0.5),
-            Position = UDim2.fromOffset(c.X, c.Y),
-            Size = UDim2.fromOffset(46, 46),
-            BackgroundColor3 = Theme.Background,
-            Text = "X",
-            TextColor3 = Theme.Text,
-            Font = Enum.Font.GothamBlack,
-            TextSize = 14,
-            AutoButtonColor = false,
-            ZIndex = 1202,
-        }, layer)
-        corner(mid, 999)
-        mk("UIStroke", { Color = Theme.Accent, Thickness = 2, Transparency = 0.2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, mid)
-        mid.MouseButton1Click:Connect(QuickMenu.Close)
-        pop(mid, 0)
-        if #entries == 0 then
-            local hint = mk("TextLabel", {
-                AnchorPoint = Vector2.new(0.5, 0),
-                Position = UDim2.fromOffset(c.X, c.Y + 34),
-                Size = UDim2.fromOffset(240, 36),
-                BackgroundColor3 = Theme.Background,
-                BackgroundTransparency = 0.1,
-                Text = GetText("Todavía no tenés favoritos: tocá la estrella de una opción.", "No favorites yet: tap the star on an option."),
-                TextColor3 = Theme.Text,
-                TextWrapped = true,
-                Font = Enum.Font.GothamMedium,
-                TextSize = 11,
-                ZIndex = 1202,
-            }, layer)
-            corner(hint, 10)
-            pop(hint, 0.05)
-            return
-        end
-        for i, f in ipairs(entries) do
-            local ang = math.rad(-90 + (i - 1) * 360 / #entries)
-            local pos = c + Vector2.new(math.cos(ang), math.sin(ang)) * radius
-            local on = false
-            pcall(function() on = f.Get() == true end)
-            local chip = mk("TextButton", {
-                AnchorPoint = Vector2.new(0.5, 0.5),
-                Position = UDim2.fromOffset(pos.X, pos.Y),
-                Size = UDim2.fromOffset(84, 38),
-                BackgroundColor3 = Theme.Background,
-                BackgroundTransparency = 0.05,
-                Text = "",
-                AutoButtonColor = false,
-                ZIndex = 1202,
-            }, layer)
-            corner(chip, 999)
-            local st = mk("UIStroke", { Color = Theme.Accent, Thickness = 1.5, Transparency = 0.6, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, chip)
-            local dot = mk("Frame", {
-                AnchorPoint = Vector2.new(0, 0.5),
-                Position = UDim2.new(0, 9, 0.5, 0),
-                Size = UDim2.fromOffset(8, 8),
-                BackgroundColor3 = Theme.Accent,
-                ZIndex = 1203,
-            }, chip)
-            corner(dot, 999)
-            local lbl = mk("TextLabel", {
-                Size = UDim2.new(1, -26, 1, -4),
-                Position = UDim2.fromOffset(21, 2),
-                BackgroundTransparency = 1,
-                Text = "",
-                TextColor3 = Theme.Text,
-                TextWrapped = true,
-                Font = Enum.Font.GothamBold,
-                TextSize = 10,
-                TextXAlignment = Enum.TextXAlignment.Left,
-                ZIndex = 1203,
-            }, chip)
-            pcall(function() lbl.Text = tostring(f.Name()) end)
-            local function paint()
-                chip.BackgroundColor3 = on and Theme.Accent or Theme.Background
-                lbl.TextColor3 = on and Color3.new(0, 0, 0) or Theme.Text
-                dot.BackgroundColor3 = on and Color3.new(0, 0, 0) or Theme.Accent
-                dot.BackgroundTransparency = on and 0.2 or 0.5
-                st.Transparency = on and 0.1 or 0.6
-            end
-            paint()
-            chip.MouseButton1Click:Connect(function()
-                pcall(f.Flip)
-                pcall(function() on = f.Get() == true end)
-                paint()
-            end)
-            pop(chip, 0.03 * i)
-        end
-    end
-    -- mantener 0,6 s sin arrastrar = menú rápido (el clic de ese toque no abre/cierra la ventana)
-    ToggleButton.InputBegan:Connect(function(input)
-        if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
-        -- revisión: en el ícono tipo cápsula, la parte derecha es otro botón (no abre el menú rápido)
-        if ToggleButton:GetAttribute("IsCapsule") and input.Position.X - ToggleButton.AbsolutePosition.X >= 42 then return end
-        QuickMenu.Token = QuickMenu.Token + 1
-        QuickMenu.Fired = false
-        local token, from = QuickMenu.Token, input.Position
-        local moved = false
-        local conn
-        conn = UserInputService.InputChanged:Connect(function(i2)
-            if (i2.UserInputType == Enum.UserInputType.MouseMovement or i2.UserInputType == Enum.UserInputType.Touch)
-                and (Vector2.new(i2.Position.X, i2.Position.Y) - Vector2.new(from.X, from.Y)).Magnitude > 8 then
-                moved = true
-            end
-        end)
-        task.delay(0.6, function()
-            if conn then conn:Disconnect() end
-            if QuickMenu.Token == token and not moved then
-                QuickMenu.Fired = true
-                playSound(Sounds.Click, 0.5)
-                pcall(QuickMenu.Show)
-            end
-        end)
-    end)
-    ToggleButton.InputEnded:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            QuickMenu.Token = QuickMenu.Token + 1 -- soltaste antes de 0,6 s: no abre
-        end
-    end)
-
-    local TopBar = mk("Frame", {
-        Size = UDim2.new(1, 0, 0, 56),
-        BackgroundColor3 = Theme.Background,
-        ZIndex = 6,
-    }, Main)
-    TopBar:SetAttribute("ThemeRole", "Background")
-    corner(TopBar, 10)
-    TopBarArt = mk("ImageLabel", {
-        Name = "TopBarArt",
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.new(0.5, 0, 0.5, 0),
-        Size = UDim2.new(1, 0, 1, 0),
-        BackgroundTransparency = 1,
-        Image = ThemeTitleBarImages[startTheme] or "",
-        ImageTransparency = 0.12,
-        ScaleType = Enum.ScaleType.Crop,
-        ZIndex = 6,
-        ClipsDescendants = true,
-    }, TopBar)
-    corner(TopBarArt, 10)
-    local TitleDivider = mk("Frame", {Size = UDim2.new(1, 0, 0, 1), Position = UDim2.new(0, 0, 1, -1), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 7}, TopBar)
-    TitleDivider.Visible = true
-    TitleDivider:SetAttribute("ThemeRole", "Stroke")
-
-    local divStroke = Instance.new("UIStroke")
-    divStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-    divStroke.Thickness = 1
-    divStroke.Transparency = 0.4
-    divStroke.Color = Theme.Accent
-    divStroke.LineJoinMode = Enum.LineJoinMode.Round
-    divStroke.Parent = TitleDivider
-
-    local divGrad = Instance.new("UIGradient")
-    divGrad.Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromHSV(Color3.toHSV(Theme.Accent))),
-        ColorSequenceKeypoint.new(0.5, Color3.new(1,1,1)),
-        ColorSequenceKeypoint.new(1, Color3.fromHSV(Color3.toHSV(Theme.Accent))),
-    })
-    divGrad.Transparency = NumberSequence.new({
-        NumberSequenceKeypoint.new(0, 0.7),
-        NumberSequenceKeypoint.new(0.5, 0),
-        NumberSequenceKeypoint.new(1, 0.7),
-    })
-    divGrad.Offset = Vector2.new(-1.5, 0)
-    divGrad.Parent = divStroke
-
-    TweenService:Create(
-        divGrad,
-        TweenInfo.new(2.0, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1, false),
-        { Offset = Vector2.new(1.5, 0) }
-    ):Play()
-
-    local TitleLabel = mk("TextLabel", {
-        Size = UDim2.new(0.5, -150, 0, 26),
-        Position = UDim2.new(0, 16, 0, 5),
-        BackgroundTransparency = 1,
-        Text = title_text or "ZERO UI",
-        TextColor3 = Theme.Text,
-        Font = Enum.Font.GothamBlack,
-        TextSize = 20,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        TextTruncate = Enum.TextTruncate.AtEnd,
-        ZIndex = 7
-    }, TopBar)
-    TitleLabel:SetAttribute("ThemeTextRole", "Text")
-    TitleLabel:SetAttribute("NavidadTextStroke", true)
-
-    local DaraHubLabel = mk("TextLabel", {
-        Name = "DaraHubLabel",
-        AnchorPoint = Vector2.new(0, 0),
-        Size = UDim2.new(0, 0, 1, 0),
-        AutomaticSize = Enum.Au
+            tas

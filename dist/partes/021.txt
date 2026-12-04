@@ -1,4 +1,271 @@
- 3)
+cy = 1,
+                Image = isFavorite and "rbxassetid://113655648685815" or "rbxassetid://90877976276431",
+                ScaleType = Enum.ScaleType.Fit,
+                ZIndex = 15
+            })
+
+            local isInCombo = false
+            local ComboBtn = mk("ImageButton", {
+                Parent = Holder,
+                Size = UDim2.new(0, 24, 0, 24),
+                Position = UDim2.new(1, -194, 0, 20),
+                BackgroundColor3 = Theme.Secondary,
+                Image = "rbxassetid://114334068728895",
+                ImageColor3 = Theme.TextDim,
+                ScaleType = Enum.ScaleType.Fit,
+                ZIndex = 15
+            })
+            corner(ComboBtn, 6)
+            stroke(ComboBtn, Theme.Stroke, 1, 0.5)
+            ComboBtn:SetAttribute("ThemeImageRole", "TextDim")
+            RowKit.Control(ComboBtn)
+
+            local KeybindBtn = mk("TextButton", {
+                Parent = Holder,
+                Size = UDim2.new(0, 150, 0, 20),
+                Position = UDim2.new(1, -164, 1, -27),
+                BackgroundColor3 = Theme.Secondary,
+                BackgroundTransparency = 0.12,
+                Text = GetText("Tecla: Sin tecla", "Key: No key"),
+                TextColor3 = Theme.TextDim,
+                Font = Enum.Font.GothamBold,
+                TextSize = 10,
+                TextXAlignment = Enum.TextXAlignment.Center,
+                TextTruncate = Enum.TextTruncate.AtEnd,
+                AutoButtonColor = false,
+                Active = true,
+                Selectable = false,
+                ZIndex = 15,
+            })
+            KeybindBtn:SetAttribute("ThemeRole", "Secondary")
+            KeybindBtn:SetAttribute("ThemeTextRole", "TextDim")
+            corner(KeybindBtn, 6)
+            stroke(KeybindBtn, Theme.Stroke, 1, 0.45)
+            RowKit.Control(KeybindBtn)
+            KeybindBtn.BackgroundTransparency = 0.35
+
+            if hasCredit then
+                ComboBtn.Position   = UDim2.new(0, 22,   0, credRowY + 2)
+                FavBtn.Position     = UDim2.new(0, 50,   0, credRowY - 3)
+                DetachBtn.Position  = UDim2.new(0, 88,   0, credRowY)
+                PinBtn.Position     = UDim2.new(0, 120,  0, credRowY)
+                KeybindBtn.Position = UDim2.new(1, -132, 0, credRowY + 3)
+                for _, child in ipairs(Holder:GetChildren()) do
+                    if child:IsA("Frame") and child.Size.X.Offset == 3 and child.Size.Y.Offset == 36 then
+                        child.Position = UDim2.new(0, 10, 0, math.floor(credZoneH / 2) - 18)
+                        break
+                    end
+                end
+            end
+
+            local _linkedSliderRef    = nil
+            local _linkedSliderFavRow = nil
+            local _dialList = nil -- sliders del tambor (LinkDial)
+            local _dialFavRows = {} -- copias de esos sliders en Favo
+            local favRow = nil
+            local toggleFloating
+            local toggleLock
+            local favoriteControlRefreshers = {}
+
+            local function syncFavoriteRow()
+                favoriteControlRefreshers = {}
+                if favRow then
+                    pcall(function() favRow.Holder:Destroy() end)
+                    favRow = nil
+                end
+                for _, row in ipairs(_dialFavRows) do pcall(function() row.Holder:Destroy() end) end
+                _dialFavRows = {}
+                if _linkedSliderFavRow then
+                    pcall(function() _linkedSliderFavRow.Holder:Destroy() end)
+                    _linkedSliderFavRow = nil
+                end
+
+                if isFavorite and AutoTabFavoritosRef then
+                    favRow = AutoTabFavoritosRef:CreateToggle(textSpanish, textEnglish, state, function(newState)
+                        state = newState
+                        tog.SetValue(newState)
+                        pcall(cb, newState)
+                    end, true)
+                    favRow.Holder:SetAttribute("YYFavTab", nameSpanish) -- sección de Favo = pestaña de origen
+                    Window._AddFavoriteFloatControls(
+                        favRow.Holder, toggleFloating, toggleLock,
+                        function() return isFloating end,
+                        function() return isLocked end,
+                        function(refresh) table.insert(favoriteControlRefreshers, refresh) end
+                    )
+
+                    if _linkedSliderRef then
+                        local liveValue = _linkedSliderRef._value or 50
+                        if type(_linkedSliderRef.Get) == "function" then
+                            local okGet, gotValue = pcall(_linkedSliderRef.Get)
+                            if okGet and type(gotValue) == "number" then liveValue = gotValue end
+                        end
+                        _linkedSliderFavRow = AutoTabFavoritosRef:CreateSlider(
+                            _linkedSliderRef._labelES or "Slider",
+                            _linkedSliderRef._min     or 0,
+                            _linkedSliderRef._max     or 100,
+                            liveValue,
+                            function(newVal)
+                                _linkedSliderRef._value = newVal
+                                if _linkedSliderRef._callback then
+                                    pcall(_linkedSliderRef._callback, newVal)
+                                end
+                            end,
+                            true
+                        )
+                        pcall(function() _linkedSliderFavRow.Holder:SetAttribute("YYFavTab", nameSpanish) end)
+                    end
+                    -- Arreglo (Nick: "al poner una opción en favoritos no trae sus sliders"): también se copian los
+                    -- sliders del tambor (LinkDial), que es como el script une cada toggle con sus sliders.
+                    for _, entry in ipairs(_dialList or {}) do
+                        local src = type(entry) == "table" and entry.Slider
+                        if type(src) == "table" and src ~= _linkedSliderRef then
+                            local liveValue = src._value or src._min or 0
+                            if type(src.Get) == "function" then
+                                local okGet, gotValue = pcall(src.Get)
+                                if okGet and type(gotValue) == "number" then liveValue = gotValue end
+                            end
+                            local okRow, row = pcall(function()
+                                return AutoTabFavoritosRef:CreateSlider(src._labelES or "Slider", src._min or 0, src._max or 100,
+                                    liveValue, function(newVal)
+                                        if type(src.Set) == "function" then pcall(src.Set, newVal) end
+                                        src._value = newVal
+                                        if src._callback then pcall(src._callback, newVal) end
+                                    end, true)
+                            end)
+                            if okRow and type(row) == "table" and row.Holder then
+                                row.Holder:SetAttribute("YYFavTab", nameSpanish)
+                                table.insert(_dialFavRows, row)
+                            end
+                        end
+                    end
+                end
+            end
+
+            FavBtn.MouseButton1Click:Connect(function()
+                playSound(Sounds.Click, 0.5)
+                isFavorite = not isFavorite
+                FavBtn.Image = isFavorite and "rbxassetid://113655648685815" or "rbxassetid://90877976276431"
+                SavedFavoriteIds[favId] = isFavorite or nil
+                syncFavoriteRow()
+                SyncFavoritesToConfig()
+            end)
+
+            local comboMember = {
+                Initial = displayText:sub(1, 1):upper(),
+                DisplayName = displayText,
+                GetState = function() return state end,
+                SetState = function(newState)
+                    state = newState
+                    tog.SetValue(newState)
+                    pcall(cb, newState)
+                end,
+            }
+
+            ComboBtn.MouseButton1Click:Connect(function()
+                playSound(Sounds.Click, 0.5)
+                isInCombo = not isInCombo
+                ComboBtn.ImageColor3 = isInCombo and Theme.Accent or Theme.TextDim
+                ComboBtn:SetAttribute("ThemeImageRole", isInCombo and "Accent" or "TextDim")
+                if isInCombo then
+                    Window.AddComboMember(comboMember)
+                else
+                    Window.RemoveComboMember(comboMember)
+                end
+            end)
+
+            Window.RegisterKeybind(favId, KeybindBtn, function()
+                state = not state
+                tog.SetValue(state)
+                if favRow and favRow.SetValue then
+                    favRow.SetValue(state)
+                end
+                pcall(cb, state)
+            end)
+            KeybindBtn.MouseButton1Click:Connect(function()
+                Window.BeginKeybindCapture(Window.Keybinds[favId])
+            end)
+
+            tog.LinkSlider = function(self, sliderObj)
+                _linkedSliderRef = sliderObj
+                if isFavorite then
+                    syncFavoriteRow()
+                end
+            end
+
+            HolderClick.Size = hasCredit and UDim2.new(1, 0, 0, credZoneH) or UDim2.new(1, -206, 1, 0)
+
+            -- Tarjeta de dos zonas: nombre a la izquierda y controles a la derecha.
+            if not hasCredit then
+                Holder.ClipsDescendants = true
+                Holder:SetAttribute("OptionCardV5", true)
+                Holder.BackgroundTransparency = 0.08
+                local label, status
+                for _, child in ipairs(Holder:GetChildren()) do
+                    if child:IsA("TextLabel") and child:GetAttribute("TextSpanish") == textSpanish then
+                        label = child
+                    elseif child:IsA("TextLabel") and child.Text:sub(1, 3) == "●" then
+                        status = child
+                    elseif child:IsA("Frame") and child.Size.X.Offset == 3 and child.Size.Y.Offset == 36 then
+                        child.Visible = false
+                    end
+                end
+                -- El borde del panel y la línea comparten el mismo eje geométrico.
+                local panel = mk("Frame", {
+                    Name = "OptionControlsPanel", Parent = Holder, AnchorPoint = Vector2.new(0.5, 0.5),
+                    BackgroundColor3 = Theme.Background, BackgroundTransparency = 0.34,
+                    BorderSizePixel = 0, ZIndex = 9,
+                })
+                panel:SetAttribute("ThemeRole", "Background")
+                local separator = mk("Frame", {
+                    Name = "OptionDivider", Parent = Holder, AnchorPoint = Vector2.new(0.5, 0.5),
+                    Position = UDim2.new(0.40, 0, 0.5, 0), Size = UDim2.fromOffset(2, 96),
+                    Rotation = 16, BackgroundColor3 = Color3.new(1, 1, 1),
+                    BackgroundTransparency = 0.08, BorderSizePixel = 0, ZIndex = 10,
+                })
+                corner(separator, 2)
+                local dividerGradient = mk("UIGradient", {Parent = separator, Rotation = 90})
+                FavBtn.BackgroundColor3 = Theme.Secondary
+                FavBtn.BackgroundTransparency = 0.2
+                FavBtn:SetAttribute("ThemeRole", "Secondary")
+                corner(FavBtn, 9)
+                local favoriteBorder = stroke(FavBtn, Theme.Stroke, 1, 0.5)
+                favoriteBorder:SetAttribute("ThemeRole", "Stroke")
+                -- Borde suave de la tarjeta y cápsula inferior de tecla, como en la referencia.
+                local rim = mk("Frame", {
+                    Name = "OptionRim", Parent = Holder, Position = UDim2.new(0.40, 0, 0, 1),
+                    Size = UDim2.new(0.60, -1, 1, -2), BackgroundTransparency = 1,
+                    BorderSizePixel = 0, Active = false, ZIndex = 12,
+                })
+                corner(rim, 14)
+                local rimStroke = stroke(rim, Color3.new(1, 1, 1), 1.5, 0.12)
+                local rimGradient = mk("UIGradient", {Parent = rimStroke, Rotation = 0,
+                    Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 1),
+                        NumberSequenceKeypoint.new(0.025, 1), NumberSequenceKeypoint.new(0.06, 0),
+                        NumberSequenceKeypoint.new(1, 0)})})
+                KeybindBtn.BackgroundTransparency = 1
+                KeybindBtn:SetAttribute("ThemeRole", nil)
+                local keyPlate = mk("Frame", {Parent = KeybindBtn, Name = "KeyPlate",
+                    Size = UDim2.fromScale(1, 1), BackgroundColor3 = Theme.Secondary,
+                    BackgroundTransparency = 0.15, BorderSizePixel = 0, ZIndex = 14, Active = false})
+                keyPlate:SetAttribute("ThemeRole", "Secondary")
+                corner(keyPlate, 999)
+                mk("UIGradient", {Parent = keyPlate, Rotation = 25,
+                    Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 1),
+                        NumberSequenceKeypoint.new(0.025, 1), NumberSequenceKeypoint.new(0.06, 0),
+                        NumberSequenceKeypoint.new(1, 0)})})
+                local keySlash = mk("Frame", {Parent = KeybindBtn, Name = "KeySlash",
+                    AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 5, 0.5, 0),
+                    Size = UDim2.fromOffset(2, 20), Rotation = 27, BackgroundColor3 = Theme.ToggleOn,
+                    BackgroundTransparency = 0.05, BorderSizePixel = 0, Active = false, ZIndex = 16})
+                keySlash:SetAttribute("ThemeRole", "ToggleOn")
+                corner(keySlash, 2)
+                local keyGlow = mk("Frame", {Parent = KeybindBtn, Name = "KeySlashGlow",
+                    AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 5, 0.5, 0),
+                    Size = UDim2.fromOffset(5, 21), Rotation = 27, BackgroundColor3 = Theme.ToggleOn,
+                    BackgroundTransparency = 0.75, BorderSizePixel = 0, Active = false, ZIndex = 15})
+                keyGlow:SetAttribute("ThemeRole", "ToggleOn")
+                corner(keyGlow, 3)
                 local keyCorner = KeybindBtn:FindFirstChildOfClass("UICorner")
                 if keyCorner then keyCorner.CornerRadius = UDim.new(1, 0) end
                 local keyBorder = KeybindBtn:FindFirstChildOfClass("UIStroke")
@@ -497,7 +764,8 @@
 
             resetScrollTop(TabPage)
 
-            return {
+            local cfgApi
+            cfgApi = {
                 SetValue = function(value)
                     state = value
                     tog.SetValue(value)
@@ -542,6 +810,22 @@
                 Switch = HolderSwitch,
                 Click = HolderClick,
             }
+            -- perfiles de configuración: el toggle interno ya se registró; se cambia para que actualice todo
+            for i = #Window._GlobalOptionRegistry, 1, -1 do
+                local e = Window._GlobalOptionRegistry[i]
+                if e.Holder == Holder then
+                    e.GetValue = function() return state end
+                    e.SetValue = function(v)
+                        v = v == true
+                        if v ~= state then
+                            cfgApi.SetValue(v)
+                            pcall(cb, v)
+                        end
+                    end
+                    break
+                end
+            end
+            return cfgApi
         end
 
 
@@ -599,326 +883,4 @@
                 TextSize = 13,
                 TextXAlignment = Enum.TextXAlignment.Left,
                 TextTruncate = Enum.TextTruncate.AtEnd,
-                ZIndex = 10
-            })
-            LabelTxt:SetAttribute("ThemeTextRole", "Text")
-
-            local ComboLabel = mk("TextLabel", {
-                Parent = Holder,
-                Size = UDim2.new(1, -90, 0, 22),
-                Position = UDim2.new(0, 24, 0, 30),
-                BackgroundTransparency = 1,
-                Text = GetText("Vacío", "Empty"),
-                TextColor3 = Theme.Accent,
-                Font = Enum.Font.GothamBold,
-                TextSize = 16,
-                TextXAlignment = Enum.TextXAlignment.Left,
-                TextTruncate = Enum.TextTruncate.AtEnd,
-                ZIndex = 10
-            })
-            ComboLabel:SetAttribute("ThemeTextRole", "Accent")
-
-            local DetachBtn = mk("TextButton", {
-                Parent = Holder,
-                Size = UDim2.new(0, 28, 0, 28),
-                Position = UDim2.new(1, -130, 0, 18),
-                BackgroundColor3 = Theme.Accent,
-                Text = "↗",
-                TextColor3 = Color3.fromRGB(0, 0, 0),
-                Font = Enum.Font.GothamBold,
-                TextSize = 13,
-                ZIndex = 15
-            })
-            corner(DetachBtn, 6)
-            RowKit.Control(DetachBtn, true)
-
-            local PinBtn = mk("ImageButton", {
-                Parent = Holder,
-                Size = UDim2.new(0, 28, 0, 28),
-                Position = UDim2.new(1, -98, 0, 18),
-                BackgroundColor3 = Theme.Secondary,
-                Image = "rbxassetid://83537941312438",
-                ImageColor3 = Theme.Text,
-                ScaleType = Enum.ScaleType.Stretch,
-                ZIndex = 15
-            })
-            corner(PinBtn, 6)
-            stroke(PinBtn, Theme.Stroke, 1, 0.5)
-            RowKit.Control(PinBtn)
-
-            local Switch = mk("Frame", {
-                Parent = Holder,
-                Size = UDim2.new(0, 52, 0, 28),
-                Position = UDim2.new(1, -66, 0, 18),
-                BackgroundColor3 = Theme.AccentOff,
-                ZIndex = 10
-            })
-            Switch:SetAttribute("ThemeRole", "AccentOff")
-            corner(Switch, 999)
-
-            local Knob = mk("Frame", {
-                Parent = Switch,
-                Size = UDim2.new(0, 24, 0, 24),
-                Position = UDim2.new(0, 2, 0.5, -12),
-                BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-                ZIndex = 12
-            })
-            corner(Knob, 999)
-
-            local Click = mk("TextButton", {
-                Parent = Holder,
-                Size = UDim2.new(1, 0, 1, 0),
-                BackgroundTransparency = 1,
-                Text = "",
-                ZIndex = 13
-            })
-
-            local function applyVisual(newState, animate)
-                local knobPos = newState and UDim2.new(1, -26, 0.5, -12) or UDim2.new(0, 2, 0.5, -12)
-                local trackColor = newState and Theme.Accent or Theme.AccentOff
-                if animate then
-                    TweenService:Create(Knob, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Position = knobPos}):Play()
-                    TweenService:Create(Switch, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {BackgroundColor3 = trackColor}):Play()
-                else
-                    Knob.Position = knobPos
-                    Switch.BackgroundColor3 = trackColor
-                end
-                Switch:SetAttribute("ThemeRole", newState and "Accent" or "AccentOff")
-            end
-
-            local function fireComboMembers(newState)
-                for _, member in ipairs(Window.ComboMembers) do
-                    pcall(member.SetState, newState)
-                end
-            end
-
-            Click.MouseButton1Click:Connect(function()
-                state = not state
-                playSound(Sounds.Click, 0.5)
-                applyVisual(state, true)
-                fireComboMembers(state)
-            end)
-
-            local FloatingWindow = nil
-            local FloatingGlow = nil
-
-            local function createFloatingWindow()
-                local floatStyle    = SavedConfig.FloatingToggleStyle or "Pill"
-                local isCircleStyle = (floatStyle == "Circle")
-                local floatW = isCircleStyle and 64 or 200
-                local floatH = isCircleStyle and 64 or 36
-
-                FloatingGlow = mk("Frame", {
-                    Parent = Window.ScreenGui,
-                    Size = UDim2.fromOffset(216, 48),
-                    Position = UDim2.new(0.5, -108, 0.5, -24),
-                    BackgroundColor3 = Theme.Accent,
-                    BackgroundTransparency = 1,
-                    BorderSizePixel = 0,
-                    ZIndex = 3
-                })
-                corner(FloatingGlow, 999)
-                FloatingGlow:SetAttribute("YYFloatScale", true)
-                mk("UIScale", {Scale = FloatingPillV5.ScaleBase()}, FloatingGlow)
-
-                FloatingWindow = mk("Frame", {
-                    Parent = Window.ScreenGui,
-                    Size = UDim2.fromOffset(floatW, floatH),
-                    Position = UDim2.new(0.5, -floatW/2, 0.5, -floatH/2),
-                    BackgroundColor3 = isCircleStyle and Color3.fromRGB(20, 20, 26) or Theme.Secondary,
-                    BackgroundTransparency = isCircleStyle and 0.55 or 0.30,
-                    BorderSizePixel = 0,
-                    Active = true,
-                    Selectable = false,
-                    ZIndex = 4
-                })
-                FloatPos.Apply("combo::" .. nameSpanish .. "::" .. textSpanish, FloatingWindow)
-                if FloatPos.IsLocked("combo::" .. nameSpanish .. "::" .. textSpanish) then
-                    isLocked = true
-                    PinBtn.Image = "rbxassetid://91959170037380"
-                end
-                FloatingWindow:SetAttribute("ThemeRole", "Secondary")
-                FloatingWindow:SetAttribute("SupportsFloatStyle", true)
-                FloatingWindow:SetAttribute("YYFloatScale", true)
-                mk("UIScale", {Scale = FloatingPillV5.ScaleBase()}, FloatingWindow)
-                corner(FloatingWindow, 999)
-
-                if not isCircleStyle then
-                    mk("UIGradient", {
-                        Color = ColorSequence.new({
-                            ColorSequenceKeypoint.new(0,   Color3.fromRGB(180, 185, 200)),
-                            ColorSequenceKeypoint.new(0.5, Color3.fromRGB(240, 243, 250)),
-                            ColorSequenceKeypoint.new(1,   Color3.fromRGB(180, 185, 200)),
-                        }),
-                        Transparency = NumberSequence.new({
-                            NumberSequenceKeypoint.new(0,   0.45),
-                            NumberSequenceKeypoint.new(0.5, 0.15),
-                            NumberSequenceKeypoint.new(1,   0.45),
-                        }),
-                        Rotation = 90,
-                    }, FloatingWindow)
-                end
-
-                stroke(FloatingWindow, Theme.Accent, isCircleStyle and 3 or 2.5, 0.20)
-                buildAnimatedBorder(FloatingWindow, Theme.Border, UDim.new(1, 0), true)
-
-                local FloatLabel = mk("TextLabel", {
-                    Parent = FloatingWindow,
-                    Size = isCircleStyle and UDim2.new(1, -24, 1, -24) or UDim2.new(1, -24, 1, 0),
-                    Position = isCircleStyle and UDim2.new(0, 12, 0, 12) or UDim2.new(0, 12, 0, 0),
-                    BackgroundTransparency = 1,
-                    Text = ComboLabel.Text,
-                    TextColor3 = Theme.Text,
-                    Font = Enum.Font.GothamBlack,
-                    TextSize = isCircleStyle and 11 or 21,
-                    TextWrapped = isCircleStyle,
-                    TextXAlignment = Enum.TextXAlignment.Center,
-                    TextYAlignment = Enum.TextYAlignment.Center,
-                    TextTruncate = isCircleStyle and Enum.TextTruncate.None or Enum.TextTruncate.AtEnd,
-                    ZIndex = 5,
-                })
-                FloatLabel:SetAttribute("ThemeTextRole", "Text")
-                if Window.ComboSlot then
-                    Window.ComboSlot.FloatLabel = FloatLabel
-                end
-
-                local function updateFloatVisual()
-                    if state then
-                        TweenService:Create(FloatingWindow, TweenInfo.new(0.15),
-                            {BackgroundColor3 = Theme.ToggleOn}):Play()
-                    else
-                        TweenService:Create(FloatingWindow, TweenInfo.new(0.15),
-                            {BackgroundColor3 = Theme.Secondary}):Play()
-                    end
-                    FloatingPillV5.Studio.Paint(FloatingWindow, state, false)
-                end
-                updateFloatVisual()
-
-                local dragging = false
-                local dragStart, startPos
-                local dragMoved = false
-
-                local FloatClick = mk("TextButton", {
-                    Parent = FloatingWindow,
-                    Size = UDim2.new(1, 0, 1, 0),
-                    BackgroundTransparency = 1,
-                    Text = "",
-                    AutoButtonColor = false,
-                    Active = true,
-                    Selectable = false,
-                    ZIndex = 6
-                })
-
-                FloatClick.MouseButton1Click:Connect(function()
-                    if dragging then return end
-                    state = not state
-                    playSound(Sounds.Click, 0.5)
-                    updateFloatVisual()
-                    applyVisual(state, true)
-                    fireComboMembers(state)
-                end)
-
-                local function syncGlow()
-                    if FloatingGlow and FloatingGlow.Parent then
-                        FloatingGlow.Size = UDim2.fromOffset(FloatingWindow.Size.X.Offset + 16, FloatingWindow.Size.Y.Offset + 12)
-                        FloatingGlow.Position = UDim2.new(FloatingWindow.Position.X.Scale, FloatingWindow.Position.X.Offset - 8, FloatingWindow.Position.Y.Scale, FloatingWindow.Position.Y.Offset - 6)
-                    end
-                end
-                syncGlow()
-                track(FloatingWindow:GetPropertyChangedSignal("Position"):Connect(syncGlow))
-
-                local function clampFloatingWindow()
-                    if not FloatingWindow or not FloatingWindow.Parent then return end
-
-                    local viewport = Window.ScreenGui.AbsoluteSize
-                    local windowSize = FloatingWindow.AbsoluteSize
-                    if viewport.X <= 0 or viewport.Y <= 0 or windowSize.X <= 0 or windowSize.Y <= 0 then
-                        return
-                    end
-
-                    local margin = 8
-                    local pos = FloatingWindow.Position
-                    local minX = margin - pos.X.Scale * viewport.X
-                    local maxX = viewport.X - windowSize.X - margin - pos.X.Scale * viewport.X
-                    local minY = margin - pos.Y.Scale * viewport.Y
-                    local maxY = viewport.Y - windowSize.Y - margin - pos.Y.Scale * viewport.Y
-
-                    local clampedX = maxX < minX and ((viewport.X - windowSize.X) / 2) - pos.X.Scale * viewport.X
-                        or math.clamp(pos.X.Offset, minX, maxX)
-                    local clampedY = maxY < minY and ((viewport.Y - windowSize.Y) / 2) - pos.Y.Scale * viewport.Y
-                        or math.clamp(pos.Y.Offset, minY, maxY)
-
-                    if clampedX ~= pos.X.Offset or clampedY ~= pos.Y.Offset then
-                        FloatingWindow.Position = UDim2.new(pos.X.Scale, clampedX, pos.Y.Scale, clampedY)
-                    end
-                end
-
-                clampFloatingWindow()
-                track(Window.ScreenGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(clampFloatingWindow))
-
-                FloatClick.InputBegan:Connect(function(input)
-                    if (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) and not isLocked then
-                        dragging = false
-                        dragMoved = false
-                        dragStart = input.Position
-                        startPos = FloatingWindow.Position
-                    end
-                end)
-
-                track(UserInputService.InputChanged:Connect(function(input)
-                    if dragStart and not isLocked and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-                        local delta = input.Position - dragStart
-                        if delta.Magnitude > 4 then
-                            dragging = true
-                            dragMoved = true
-                            FloatingWindow.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
-                            clampFloatingWindow()
-                        end
-                    end
-                end))
-
-                track(UserInputService.InputEnded:Connect(function(input)
-                    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-                        task.defer(function() dragging = false end)
-                        dragStart = nil
-                    end
-                end))
-
-                table.insert(Window.FloatingToggles, {
-                    Window = FloatingWindow,
-                    Name = displayText,
-                    RefreshVisual = updateFloatVisual,
-                    ClampPosition = clampFloatingWindow,
-                })
-                FloatingPillV5.Studio.Attach(FloatingWindow, FloatingGlow, FloatLabel, "combo::" .. nameSpanish .. "::" .. textSpanish, function() return state end, {
-                    Refresh = updateFloatVisual,
-                })
-            end
-
-            local toggleFloating = function()
-                playSound(Sounds.Click, 0.6)
-                if not isFloating then
-                    isFloating = true
-                    createFloatingWindow()
-                    DetachBtn.Text = "←"
-                else
-                    isFloating = false
-                    if FloatingWindow then
-                        FloatingWindow:Destroy()
-                        FloatingWindow = nil
-                    end
-                    if FloatingGlow then
-                        FloatingGlow:Destroy()
-                        FloatingGlow = nil
-                    end
-                    if Window.ComboSlot then
-                        Window.ComboSlot.FloatLabel = nil
-                    end
-                    DetachBtn.Text = "↗"
-                    isLocked = false
-                    PinBtn.Image = "rbxassetid://83537941312438"
-                end
-            end
-
-            local toggleLock = function()
-                if not isFloating then return
+ 
