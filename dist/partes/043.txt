@@ -1,4 +1,40 @@
-P.Backdrop.Image = cover
+)
+        PM.VolumeKnob.Position = UDim2.new(volume, 0, 0.5, 0)
+        PM.SpeedValue.Text = string.format("%.2fx", SpotifyState.PlaybackSpeed)
+        for _, chip in ipairs(PM.chips) do
+            PM.paintChip(chip.Button, math.abs(chip.Value - SpotifyState.PlaybackSpeed) < 0.001)
+        end
+        for _, entry in ipairs(PM.switches) do
+            PM.paintSwitch(entry)
+        end
+        local left = PM.timerLeft()
+        PM.TimerValue.Text = left and secondsToClock(left) or "Apagado"
+        for _, chip in ipairs(PM.timerChips) do
+            PM.paintChip(chip.Button, (SpotifyState.SleepMinutes or 0) == chip.Value and (chip.Value == 0 or left ~= nil))
+        end
+    end
+
+    PM.switch(4, "Repetir canción", function() return SpotifyState.IsRepeat end, PM.setRepeat)
+    PM.switch(5, "Aleatorio", function() return SpotifyState.Shuffle end, function(v)
+        SpotifyState.Shuffle = v == true
+        if SpotifyState.OnPlaybackChanged then pcall(SpotifyState.OnPlaybackChanged) end
+    end)
+    PM.switch(6, "Reproductor flotante", function() return SpotifyState.FloatingPlayerVisible end, function(v)
+        if v and (not FloatingPlayer or not FloatingPlayer.Parent) then createFloatingPlayer() end
+        setFloatingVisible(v)
+    end)
+
+    refreshSpotifyFloatingPlayer = function()
+        if not FloatingPlayer or not FloatingPlayer.Parent then return end
+        FloatingPlayer.Visible = SpotifyState.FloatingPlayerVisible == true
+        local currentTrack = SpotifyState.CurrentTrack or SpotifyState.Catalog[SpotifyState.SelectedIndex]
+        if not currentTrack then return end
+        local cover = resolveTrackCoverImage(currentTrack) or ""
+        if cover ~= FP.lastCover then
+            FP.lastCover = cover
+            FP.Cover.Image = cover
+            FP.Disc.Image = cover
+            FP.Backdrop.Image = cover
             FP.Fallback.Visible = trim(cover) == ""
         end
         FP.Title.Text = currentTrack.Name or "Selecciona una canción"
@@ -1136,60 +1172,4 @@ P.Backdrop.Image = cover
         FavPage.Scroll.CanvasPosition = Vector2.new(0, 0)
         FavPage.Root.Position = UDim2.new(1, 0, 0, 0)
         FavPage.Root.Visible = true
-        TweenService:Create(FavPage.Root, TweenInfo.new(0.32, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Position = UDim2.new(0, 0, 0, 0)}):Play()
-        task.defer(FavPage.layout)
-        FavPage.animate()
-    end
-
-    FavPage.hide = function()
-        if not FavPage.open then
-            return
-        end
-        FavPage.open = false
-        SongsCard.Visible = true
-        pcall(function() FavPage.SearchInput:ReleaseFocus() end)
-        local tw = TweenService:Create(FavPage.Root, TweenInfo.new(0.26, Enum.EasingStyle.Quart, Enum.EasingDirection.In), {Position = UDim2.new(1, 0, 0, 0)})
-        tw.Completed:Connect(function()
-            if not FavPage.open then
-                FavPage.Root.Visible = false
-            end
-        end)
-        tw:Play()
-    end
-
-    FavPage.playAll = function()
-        local list = FavPage.likedList()
-        if #list == 0 then
-            return
-        end
-        if SpotifyState.CurrentSound and isLiked(SpotifyState.SelectedIndex) then
-            SpotifyState.FavQueue = true
-            togglePlayback()
-        elseif SpotifyState.Shuffle then
-            FavPage.play(FavPage.randomFrom(list, nil))
-        else
-            FavPage.play(list[1])
-        end
-    end
-
-    bindRowTap(FavPage.Back, FavPage.hide)
-    bindRowTap(FavPage.PlayAll, FavPage.playAll)
-    bindRowTap(FavPage.MiniPlay, FavPage.playAll)
-    bindRowTap(FavPage.ShuffleBtn, function()
-        SpotifyState.Shuffle = not SpotifyState.Shuffle
-        FavPage.history = {}
-        FavPage.paint()
-    end)
-
-    SpotifyState.OnPlaybackChanged = FavPage.refresh
-    SpotifyState.FavoriteNeighbor = FavPage.neighbor
-
-    createSongRow = function(track, index, layoutOrder)
-        if SpotifyState.HiddenRows[index] then
-            return
-        end
-
-        local m = getSpotifyMetrics()
-        local cardH = m.cardHeight
-        local coverPad = m.compact and 9 or 11
-        local availableW = math.max(0, spotifyLogicalSize(Song
+        TweenService:Create(FavPage.Root, TweenInfo.new(0.32, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Position = UDim2.new(0, 0

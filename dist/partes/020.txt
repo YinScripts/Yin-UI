@@ -1,4 +1,39 @@
-        From = TabIconCarousel.Offset,
+t * TAB_ICON_STEP
+        TabIconCarousel.Offset = TabIconCarousel.Offset % length
+        local moved = ((TabIconCarousel.Offset - (TabIconCarousel.LastOffset or TabIconCarousel.Offset) + length / 2) % length) - length / 2
+        TabIconCarousel.LastOffset = TabIconCarousel.Offset
+        TabIconCarousel.Spin = math.clamp(TabIconCarousel.Spin - moved * TAB_SPIN_GAIN, -TAB_SPIN_MAX, TAB_SPIN_MAX)
+
+        for index, item in ipairs(TabIconCarousel.Items) do
+            local x = (((index - 1) * TAB_ICON_STEP - TabIconCarousel.Offset + TAB_ICON_SIZE) % length) - TAB_ICON_SIZE
+            item.Button.Position = UDim2.new(0, x + TAB_ICON_SIZE / 2, 0.5, 0)
+            local d = math.abs((x + TAB_ICON_SIZE / 2) - viewW / 2) / math.max(viewW / 2, 1)
+            local edge = math.clamp((d - 0.6) / 0.4, 0, 1)
+            item.Scale.Scale = 1 - 0.2 * edge
+            item.Dist = math.clamp(d, 0, 1)
+        end
+        applyTabCarouselSpin()
+    end
+
+    local function focusTabCarousel(tab, animate)
+        if not TabIconCarousel.Enabled or TabIconCarousel.ViewW <= 0 then return end
+        local index
+        for i, item in ipairs(TabIconCarousel.Items) do
+            if item.Tab == tab then
+                index = i
+                break
+            end
+        end
+        if not index then return end
+
+        local length = #TabIconCarousel.Items * TAB_ICON_STEP
+        local target = (index - 1) * TAB_ICON_STEP + TAB_ICON_SIZE / 2 - TabIconCarousel.ViewW / 2
+        local delta = (target - TabIconCarousel.Offset + length / 2) % length - length / 2
+        TabIconCarousel.Velocity = 0
+
+        if animate then
+            TabIconCarousel.Anim = {
+                From = TabIconCarousel.Offset,
                 To = TabIconCarousel.Offset + delta,
                 T0 = os.clock(),
                 Dur = 0.35,
@@ -880,42 +915,4 @@
         end
 
 
-        function Tab:CreateFloatingToggle(textSpanish, textEnglishOrDefault, defaultOrCallback, callback, creditInfo)
-            local textEnglish = textSpanish
-            local default, cb
-
-            if type(textEnglishOrDefault) == "string" then
-                textEnglish = textEnglishOrDefault
-                default = defaultOrCallback
-                cb = callback
-            else
-                default = textEnglishOrDefault
-                cb = defaultOrCallback
-            end
-
-            local displayText = GetText(textSpanish, textEnglish)
-            local state = default or false
-            local isFloating = false
-            local isLocked = false
-
-
-            local tog = self:CreateToggle(textSpanish, textEnglish, state, function(newState)
-                state = newState
-                pcall(cb, state)
-            end, nil, creditInfo)
-
-            local Holder     = tog.Holder
-            local HolderSwitch = tog.Switch
-            local HolderClick  = tog.Click
-
-            local credHasBadge = type(creditInfo) == "table" and (creditInfo.imageId or creditInfo.name) and true or false
-            local credHasDesc  = type(creditInfo) == "table" and type(creditInfo.description) == "string" and #creditInfo.description > 0
-            local hasCredit    = credHasBadge or credHasDesc
-            local credZoneH    = (credHasBadge and credHasDesc) and 110 or 90
-            local credRowY     = credZoneH + 4
-
-            Holder.Size = hasCredit and UDim2.new(1, 0, 0, credZoneH + 38) or UDim2.new(1, 0, 0, 92)
-            HolderSwitch.Position = hasCredit and UDim2.new(1, -66, 0, math.floor(credZoneH / 2) - 14) or UDim2.new(1, -66, 0, 18)
-
-            local DetachBtn = mk("TextButton", {
-                Parent
+        function Tab:CreateFloatingToggle(textSpanish, textEnglishOrDefault, defau

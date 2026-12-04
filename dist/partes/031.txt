@@ -1,4 +1,49 @@
-en
+ then
+            return cached, self.Created[id] == true
+        end
+        local managedName = self.Namespace .. "_" .. id
+        local named = parent:FindFirstChild(managedName)
+        if named and named.ClassName == spec.className then
+            self.Instances[id] = named
+            return named, self.Created[id] == true
+        end
+        local existing = parent:FindFirstChildOfClass(spec.className)
+        if existing then
+            self.Instances[id] = existing
+            return existing, false
+        end
+        if allowCreate == false then
+            return nil, "no existe " .. spec.className
+        end
+        local ok, created = shaderSafe(function()
+            local instance = Instance.new(spec.className)
+            instance.Name = managedName
+            instance.Parent = parent
+            pcall(function()
+                instance:SetAttribute("YinYangShaderManaged", true)
+                instance:SetAttribute("YinYangShaderTarget", id)
+            end)
+            return instance
+        end)
+        if not ok then return nil, "no se pudo crear " .. spec.className .. ": " .. tostring(created) end
+        self.Instances[id] = created
+        self.Created[id] = true
+        return created, true
+    end
+
+    function ShaderCore:_remember(instance, property)
+        self.Original[instance] = self.Original[instance] or {}
+        if self.Original[instance][property] ~= nil then return true end
+        local ok, value = shaderSafe(function() return instance[property] end)
+        if not ok then return false, value end
+        self.Original[instance][property] = value
+        return true
+    end
+
+    function ShaderCore:_cancel(instance, property)
+        local byProperty = self.Tweens[instance]
+        local tween = byProperty and byProperty[property]
+        if tween then
             pcall(function() tween:Cancel() end)
             byProperty[property] = nil
         end
@@ -885,50 +930,4 @@ en
             -- histéresis: lo que ya brillaba se queda mientras siga dentro del radio (sin parpadeo en el borde del límite)
             local keepRadius = profile.reflectionRadius * 1.15
             for part in pairs(self.Applied) do
-                local near = part and part.Parent and distance[part] ~= nil and distance[part] <= keepRadius
-                if not active[part] and not near and not self.CharacterApplied[part] then
-                    local original = self.Original[part]
-                    if original ~= nil and part and part.Parent then pcall(function() part.Reflectance = original end) end
-                    self.Original[part] = nil
-                    self.Applied[part] = nil
-                end
-            end
-        end
-        if self.SceneCoverage and #self.SceneQueue == 0 then self:QueueSceneCoverage() end
-        self:_refreshContact()
-        self:_refreshSceneShadows()
-    end
-
-    function ShaderReflections:Restore()
-        for part, original in pairs(self.Original) do
-            if part and part.Parent then pcall(function() part.Reflectance = original end) end
-        end
-        self.Original, self.Applied, self.ModelApplied, self.CharacterApplied = {}, {}, {}, {}
-        self:_restoreSkyMirror()
-        self:_restoreTextures()
-        self:_clearContact()
-        self:_clearMirror()
-    end
-
-    function ShaderReflections:SetIntensity(value)
-        local newValue = math.clamp(tonumber(value) or self.Intensity, 0.05, 0.60)
-        if newValue == self.Intensity then
-            if self.Enabled then self:Refresh() end
-            return
-        end
-        self.Intensity = newValue
-        if self.Enabled then
-            self.SceneQueue, self.SceneCursor, self.SceneComplete = {}, 1, false
-            self:Refresh()
-        end
-    end
-
-    function ShaderReflections:SetWetness(value)
-        local newValue = math.clamp(tonumber(value) or self.Wetness, 0.10, 1)
-        if newValue == self.Wetness then
-            if self.Enabled then self:Refresh() end
-            return
-        end
-        self.Wetness = newValue
-        if self.Enabled then
-          
+                local near = part and part.Parent and distance

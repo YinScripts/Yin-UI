@@ -151,6 +151,33 @@ alse, ZIndex = 16,
         ZIndex = 5
     })
     corner(BackgroundArt, 8)
+    -- Fondo del tema Navidad desde GitHub (assets/fondos): se descarga una vez, queda guardado y se usa con
+    -- getcustomasset. Mientras carga (o si el ejecutor no puede) queda el fondo del archivo de temas.
+    local NavBg = { url = "https://raw.githubusercontent.com/YinScripts/Yin-UI/refs/heads/main/assets/fondos/navidad_fondo_v1.jpg",
+        path = "yyc/b_n1.jpg", asset = nil, loading = false }
+    function Window._NavidadBgApply(force)
+        if (not force and Theme.ThemeName ~= "Navidad") or not BackgroundArt.Parent then return end
+        if NavBg.asset then BackgroundArt.Image = NavBg.asset; return end
+        if NavBg.loading or type(getcustomasset) ~= "function" or type(writefile) ~= "function" then return end
+        NavBg.loading = true
+        task.spawn(function()
+            local ok, asset = pcall(function()
+                if type(isfile) ~= "function" or not isfile(NavBg.path) then
+                    local data = game:HttpGet(NavBg.url)
+                    if type(data) ~= "string" or #data < 1000 then return nil end
+                    if type(makefolder) == "function" and type(isfolder) == "function" and not isfolder("yyc") then makefolder("yyc") end
+                    writefile(NavBg.path, data)
+                end
+                return getcustomasset(NavBg.path)
+            end)
+            NavBg.loading = false
+            if ok and type(asset) == "string" and asset ~= "" then
+                NavBg.asset = asset
+                if Theme.ThemeName == "Navidad" and BackgroundArt.Parent then BackgroundArt.Image = asset end
+            end
+        end)
+    end
+    task.defer(function() pcall(Window._NavidadBgApply) end)
     Window.BackgroundArt = BackgroundArt
 
     -- Fondo completo, EXCLUSIVO del tema Navidad (ver setActiveTheme): la imagen cubre toda la ventana, también
@@ -948,39 +975,4 @@ alse, ZIndex = 16,
         local viewW = TabIconCarousel.ViewW
         if count == 0 or viewW <= 0 then return end
 
-        local length = count * TAB_ICON_STEP
-        TabIconCarousel.Offset = TabIconCarousel.Offset % length
-        local moved = ((TabIconCarousel.Offset - (TabIconCarousel.LastOffset or TabIconCarousel.Offset) + length / 2) % length) - length / 2
-        TabIconCarousel.LastOffset = TabIconCarousel.Offset
-        TabIconCarousel.Spin = math.clamp(TabIconCarousel.Spin - moved * TAB_SPIN_GAIN, -TAB_SPIN_MAX, TAB_SPIN_MAX)
-
-        for index, item in ipairs(TabIconCarousel.Items) do
-            local x = (((index - 1) * TAB_ICON_STEP - TabIconCarousel.Offset + TAB_ICON_SIZE) % length) - TAB_ICON_SIZE
-            item.Button.Position = UDim2.new(0, x + TAB_ICON_SIZE / 2, 0.5, 0)
-            local d = math.abs((x + TAB_ICON_SIZE / 2) - viewW / 2) / math.max(viewW / 2, 1)
-            local edge = math.clamp((d - 0.6) / 0.4, 0, 1)
-            item.Scale.Scale = 1 - 0.2 * edge
-            item.Dist = math.clamp(d, 0, 1)
-        end
-        applyTabCarouselSpin()
-    end
-
-    local function focusTabCarousel(tab, animate)
-        if not TabIconCarousel.Enabled or TabIconCarousel.ViewW <= 0 then return end
-        local index
-        for i, item in ipairs(TabIconCarousel.Items) do
-            if item.Tab == tab then
-                index = i
-                break
-            end
-        end
-        if not index then return end
-
-        local length = #TabIconCarousel.Items * TAB_ICON_STEP
-        local target = (index - 1) * TAB_ICON_STEP + TAB_ICON_SIZE / 2 - TabIconCarousel.ViewW / 2
-        local delta = (target - TabIconCarousel.Offset + length / 2) % length - length / 2
-        TabIconCarousel.Velocity = 0
-
-        if animate then
-            TabIconCarousel.Anim = {
-        
+        local length = coun

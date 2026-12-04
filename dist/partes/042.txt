@@ -1,4 +1,50 @@
-  while PM.Panel.Parent do
+), {BackgroundColor3 = on and spotifyGreen or Color3.fromRGB(77, 77, 77)}):Play()
+        TweenService:Create(entry.Knob, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Position = on and UDim2.new(1, -19, 0.5, 0) or UDim2.new(0, 3, 0.5, 0)}):Play()
+    end
+
+    PM.setRepeat = function(value)
+        SpotifyState.IsRepeat = value == true
+        if SpotifyState.CurrentSound then
+            pcall(function() SpotifyState.CurrentSound.Looped = SpotifyState.IsRepeat end)
+        end
+        syncPlaybackUI()
+    end
+
+    PM.divider(7)
+
+    PM.TimerBox = PM.section(8, 66)
+    PM.label(PM.TimerBox, "Temporizador de apagado", 0)
+    PM.TimerValue = PM.valueLabel(PM.TimerBox, 0)
+    PM.TimerRow = mk("Frame", {
+        Parent = PM.TimerBox,
+        Size = UDim2.new(1, 0, 0, 30),
+        Position = UDim2.new(0, 0, 0, 28),
+        BackgroundTransparency = 1,
+        ZIndex = 43,
+    })
+    mk("UIGridLayout", {
+        Parent = PM.TimerRow,
+        CellSize = UDim2.new(1 / #PM.TIMERS, -5, 1, 0),
+        CellPadding = UDim2.fromOffset(6, 0),
+        SortOrder = Enum.SortOrder.LayoutOrder,
+    })
+    PM.timerLeft = function()
+        if not SpotifyState.SleepAt then return nil end
+        return math.max(0, SpotifyState.SleepAt - os.clock())
+    end
+    for i, minutes in ipairs(PM.TIMERS) do
+        local text = minutes == 0 and "No" or (minutes >= 60 and "1 h" or (tostring(minutes) .. "m"))
+        local chip = PM.chip(PM.TimerRow, text)
+        chip.LayoutOrder = i
+        PM.timerChips[i] = {Button = chip, Value = minutes}
+        bindRowTap(chip, function()
+            SpotifyState.SleepMinutes = minutes
+            SpotifyState.SleepAt = minutes > 0 and (os.clock() + minutes * 60) or nil
+            refreshSpotifyPlaybackMenu()
+        end)
+    end
+    task.spawn(function()
+        while PM.Panel.Parent do
             local left = PM.timerLeft()
             if left then
                 if left <= 0 then
@@ -836,40 +882,4 @@
         PM.Panel.Size = UDim2.fromOffset(width, math.floor(math.max(160, math.min(content, available > 0 and available or content))))
         local volume = SpotifyState.PlaybackVolume
         PM.VolumeValue.Text = string.format("%d%%", math.floor(volume * 100 + 0.5))
-        PM.VolumeFill.Size = UDim2.new(volume, 0, 1, 0)
-        PM.VolumeKnob.Position = UDim2.new(volume, 0, 0.5, 0)
-        PM.SpeedValue.Text = string.format("%.2fx", SpotifyState.PlaybackSpeed)
-        for _, chip in ipairs(PM.chips) do
-            PM.paintChip(chip.Button, math.abs(chip.Value - SpotifyState.PlaybackSpeed) < 0.001)
-        end
-        for _, entry in ipairs(PM.switches) do
-            PM.paintSwitch(entry)
-        end
-        local left = PM.timerLeft()
-        PM.TimerValue.Text = left and secondsToClock(left) or "Apagado"
-        for _, chip in ipairs(PM.timerChips) do
-            PM.paintChip(chip.Button, (SpotifyState.SleepMinutes or 0) == chip.Value and (chip.Value == 0 or left ~= nil))
-        end
-    end
-
-    PM.switch(4, "Repetir canción", function() return SpotifyState.IsRepeat end, PM.setRepeat)
-    PM.switch(5, "Aleatorio", function() return SpotifyState.Shuffle end, function(v)
-        SpotifyState.Shuffle = v == true
-        if SpotifyState.OnPlaybackChanged then pcall(SpotifyState.OnPlaybackChanged) end
-    end)
-    PM.switch(6, "Reproductor flotante", function() return SpotifyState.FloatingPlayerVisible end, function(v)
-        if v and (not FloatingPlayer or not FloatingPlayer.Parent) then createFloatingPlayer() end
-        setFloatingVisible(v)
-    end)
-
-    refreshSpotifyFloatingPlayer = function()
-        if not FloatingPlayer or not FloatingPlayer.Parent then return end
-        FloatingPlayer.Visible = SpotifyState.FloatingPlayerVisible == true
-        local currentTrack = SpotifyState.CurrentTrack or SpotifyState.Catalog[SpotifyState.SelectedIndex]
-        if not currentTrack then return end
-        local cover = resolveTrackCoverImage(currentTrack) or ""
-        if cover ~= FP.lastCover then
-            FP.lastCover = cover
-            FP.Cover.Image = cover
-            FP.Disc.Image = cover
-            F
+        PM.VolumeFill.Size = UDim2.new(volume, 0, 1, 0
