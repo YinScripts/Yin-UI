@@ -182,6 +182,19 @@ alse, ZIndex = 16,
         img.Image = nav or base
         if Theme.ThemeName ~= "Navidad" then YinIcons.apply(img, YinIcons.stats[base]) end
         local custom = Theme.ThemeName == "Navidad" and Window._NavidadCustomMap[base] or nil
+        -- íconos navideños propios (Estadísticas, Export Stats): 30% más grandes, centrados en el mismo lugar
+        if img:GetAttribute("NavidadBaseSize") == nil then
+            img:SetAttribute("NavidadBaseSize", img.Size)
+            img:SetAttribute("NavidadBasePos", img.Position)
+        end
+        local bs, bp = img:GetAttribute("NavidadBaseSize"), img:GetAttribute("NavidadBasePos")
+        if custom then
+            local w, h = math.floor(bs.X.Offset * 1.3), math.floor(bs.Y.Offset * 1.3)
+            img.Size = UDim2.new(bs.X.Scale, w, bs.Y.Scale, h)
+            img.Position = UDim2.new(bp.X.Scale, bp.X.Offset - math.floor((w - bs.X.Offset) / 2), bp.Y.Scale, bp.Y.Offset - math.floor((h - bs.Y.Offset) / 2))
+        else
+            img.Size, img.Position = bs, bp
+        end
         if custom then
             YinIcons.get(custom, function(asset)
                 if img.Parent and Theme.ThemeName == "Navidad" and img:GetAttribute("NavidadIconBase") == base then
@@ -201,17 +214,29 @@ alse, ZIndex = 16,
         avanzado = "nav_seg_avanzado",
     }
     Window._SegNavIcons = {}
+    -- tamaño del ícono según el alto del botón de la sección (antes 24 px fijos: se veía muy chico)
+    local function segIconFit(item)
+        local b = item.img.Parent
+        local h = (b and b.AbsoluteSize.Y) or 0
+        local s = math.clamp(math.floor(h * 0.8), 22, 46)
+        item.img.Size = UDim2.fromOffset(s, s)
+        item.img.Position = UDim2.new(0, -4, 0.5, 0)
+        if item.img.Visible then item.pad.PaddingLeft = UDim.new(0, s + 12) end
+    end
     function Window._RefreshSegIcon(item)
         if not (item.img and item.img.Parent) then return end
         local on = Theme.ThemeName == "Navidad"
         item.img.Visible = false
         item.pad.PaddingLeft = UDim.new(0, 8)
+        if not item.fitConn then
+            item.fitConn = item.img.Parent:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() pcall(segIconFit, item) end)
+        end
         if not on then return end
         YinIcons.get(item.name, function(asset)
             if item.img.Parent and Theme.ThemeName == "Navidad" then
                 item.img.Image = asset
                 item.img.Visible = true
-                item.pad.PaddingLeft = UDim.new(0, 30)
+                pcall(segIconFit, item)
             end
         end)
     end
@@ -958,48 +983,4 @@ alse, ZIndex = 16,
 
         if animate then
             TabIconCarousel.Anim = {
-                From = TabIconCarousel.Offset,
-                To = TabIconCarousel.Offset + delta,
-                T0 = os.clock(),
-                Dur = 0.35,
-            }
-        else
-            TabIconCarousel.Anim = nil
-            TabIconCarousel.Offset = TabIconCarousel.Offset + delta
-            renderTabCarousel()
-            TabIconCarousel.Spin = 0
-            applyTabCarouselSpin()
-        end
-    end
-
-    local function relayoutTabCarousel()
-        if not TabIconCarousel.Enabled then return end
-        TabIconCarousel.ViewW = TabCarouselViewport.AbsoluteSize.X / tabCarouselScale()
-        TabIconCarousel.Anim = nil
-        TabIconCarousel.Velocity = 0
-        renderTabCarousel()
-        if TabIconCarousel.ActiveTab then
-            focusTabCarousel(TabIconCarousel.ActiveTab, false)
-        end
-    end
-
-    local carouselPress = nil
-
-    local function onTabCarouselPress(input, item)
-        local inputType = input.UserInputType
-        if inputType ~= Enum.UserInputType.MouseButton1 and inputType ~= Enum.UserInputType.Touch then return end
-        if carouselPress then return end
-
-        TabIconCarousel.Anim = nil
-        TabIconCarousel.Velocity = 0
-        carouselPress = {
-            Input = input,
-            StartX = input.Position.X,
-            LastX = input.Position.X,
-            LastT = os.clock(),
-            Moved = false,
-            Item = item,
-        }
-    end
-
-    function
+        
