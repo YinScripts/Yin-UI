@@ -1,0 +1,49 @@
+-- IDs de IMAGEN del pack VFX (usar en ParticleEmitter.Texture / Beam.Texture / Trail.Texture): "rbxassetid://" .. VFX.nombre
+-- FLIPBOOK = FlipbookLayout Grid4x4; BEAM = textura que se repite a lo largo
+local VFX = {
+	anillo_energia = 105186817000788, -- PARTICULA: Anillo de energía
+	arco_electrico = 135565461976977, -- FLIPBOOK: Arco eléctrico animado
+	aura_beam = 132717327657225, -- BEAM: Aura de energía
+	brasas = 139679759907992, -- PARTICULA: Brasas dispersas
+	brillo_redondo = 103939214147511, -- PARTICULA: Brillo circular suave
+	burbuja = 106594306476259, -- PARTICULA: Burbuja con reflejo.
+	cascada_beam = 137250720938756, -- BEAM: Cascadas y cortinas de agua.
+	chispa = 89775682127157, -- PARTICULA: Chispa brillante
+	circulo_magico = 73196042683073, -- PARTICULA: Círculo mágico
+	copo_nieve = 70755238296244, -- PARTICULA: Copo de nieve
+	destello_4 = 117620050588458, -- PARTICULA: Destello de cuatro puntas
+	destello_6 = 125371897360679, -- PARTICULA: Destello de seis puntas
+	espiral = 108397218137744, -- PARTICULA: Espiral de energía
+	espuma = 70463384718020, -- PARTICULA: Espuma de agua.
+	estrellita = 123001488081337, -- PARTICULA: Estrella pequeña
+	explosion = 99184442686683, -- FLIPBOOK: Explosión animada
+	gota = 95562513568473, -- PARTICULA: Gota de agua con brillo.
+	grietas = 115645602924936, -- PARTICULA: Grietas de suelo
+	halo_sol = 103449671213701, -- PARTICULA: Halo con anillo
+	hoja_1 = 130062676762597, -- PARTICULA: Hoja ovalada
+	hoja_2 = 109579144293525, -- PARTICULA: Hoja de arce
+	hoja_3 = 131938878690303, -- PARTICULA: Hoja alargada
+	humo = 94089453896664, -- FLIPBOOK: Humo que asciende
+	humo_suave = 99327831820797, -- PARTICULA: Bocanada de humo
+	impacto = 128745177791284, -- PARTICULA: Impacto radial
+	llama = 76268588934505, -- FLIPBOOK: Llama animada
+	lluvia_gota = 100898092085479, -- PARTICULA: Gota de lluvia alargada
+	lluvia_splash = 86628168999604, -- FLIPBOOK: Impacto de una gota de lluvia
+	nube = 96543685977784, -- PARTICULA: Nube suave
+	onda_agua = 91065532278739, -- PARTICULA: Ondas sobre agua vistas desde arriba.
+	onda_expansiva = 107023202200050, -- PARTICULA: Onda expansiva
+	petalo = 79128433653256, -- PARTICULA: Pétalo de flor
+	polvo = 127310623624694, -- PARTICULA: Nube de polvo suave
+	polvo_estrellas = 107843066295730, -- PARTICULA: Partículas de estrellas
+	rafaga = 85827063558166, -- PARTICULA: Ráfaga curva de viento.
+	rayo_beam = 73685592747089, -- BEAM: Rayo eléctrico
+	rayo_ramificado = 85417344664023, -- PARTICULA: Rayo con ramas
+	rayos_sol = 115908669529618, -- PARTICULA: Rayos de luz radial
+	salpicadura = 81307949594738, -- FLIPBOOK: Salpicadura que se abre y desaparece.
+	slash = 73658508717294, -- PARTICULA: Trazo de corte curvo
+	sparkle = 104920570846407, -- FLIPBOOK: Destello animado
+	tornado = 131782272853587, -- FLIPBOOK: Embudo de tornado girando
+	trail_suave = 118453403291095, -- BEAM: Estela de energía
+	viento_beam = 125192163815519, -- BEAM: Corrientes de viento.
+}
+return VFX
