@@ -1,7 +1,7 @@
 -- Hydra Script: reune 40 fragmentos fijados a una version concreta.
-local BASE = "https://raw.githubusercontent.com/YinScripts/Yin-UI/61c7e563b6733120258c1387855a72cdcedab7c6/hydra/script_v2/partes/"
+local BASE = "https://raw.githubusercontent.com/YinScripts/Yin-UI/81513281459693c1fc22eb369651095e892c16bc/hydra/script_v2/partes/"
 local TOTAL, WORKERS, MAX_TRIES = 40, 6, 2
-local SPECIAL_SIZES = {[40]=3630}
+local SPECIAL_SIZES = {[1]=4844, [2]=4962, [3]=4823, [4]=4804, [5]=4797, [6]=4829, [7]=4819, [8]=4805, [9]=4831, [10]=4918, [11]=4831, [12]=4924, [13]=4813, [14]=4825, [15]=4831, [16]=4822, [17]=4796, [18]=4801, [19]=4811, [20]=4822, [21]=4812, [22]=4797, [23]=4849, [24]=4891, [25]=4803, [26]=4800, [27]=4837, [28]=4822, [29]=4840, [30]=4799, [31]=4797, [32]=4816, [33]=4892, [34]=4825, [35]=4817, [36]=4815, [37]=4865, [38]=4799, [39]=4814, [40]=3372}
 local parts, nextPart, completed, firstError = {}, 1, 0, nil
 for _ = 1, WORKERS do
     task.spawn(function()
