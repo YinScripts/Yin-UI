@@ -1,11 +1,3 @@
-
-        end
-        return nil
-    end
-
-    local function swapTo(fid)
-        if type(firesignal) ~= "function" then
-            log("Tu ejecutor no tiene firesignal: no se puede cambiar el emote local")
             return
         end
         local char = LP.Character
@@ -15,15 +7,18 @@
             return
         end
         local ok, err = pcall(function()
-            local tagBuf = buffer.create(2)
-            buffer.writeu16(tagBuf, 0, tag)
+            local shared = RS:FindFirstChild("Shared")
+            local networking = shared and shared:FindFirstChild("Networking")
+            local packetModule = networking and networking:FindFirstChild("Packet")
+            assert(packetModule, "No se encontro Shared.Networking.Packet")
+            local packet = require(packetModule)
+            local batches = packet.Write({ { Tag = tag, Terms = { Emote = fid } } }, nil)
+            assert(type(batches) == "table" and #batches > 0, "No se pudo construir el paquete de emote")
             local remote = Core.remote("Registry", "UpdateCharacterDataRegistry")
-            if not remote then error("no se encontro Remotes.Registry.UpdateCharacterDataRegistry") end
-            firesignal(remote.OnClientEvent, {
-                buffer.fromstring("\24\1"),
-                fid,
-                tagBuf,
-            })
+            assert(remote and remote.OnClientEvent, "No se encontro el evento local de registro")
+            for _, batch in ipairs(batches) do
+                firesignal(remote.OnClientEvent, table.unpack(batch))
+            end
         end)
         if not ok then
             log("Fallo el cambio local de emote ->", tostring(err))
@@ -132,12 +127,3 @@
                     list[#list + 1] = id
                     set[id] = true
                 end
-            end
-        end
-        table.sort(list)
-        return list, set
-    end
-
-    local function substitutePerks(value)
-        if type(value) ~= "table" or not (INGAME.Perk and ENABLED.Perk) then
-            retur
