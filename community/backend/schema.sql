@@ -1,0 +1,13 @@
+CREATE TABLE IF NOT EXISTS posts (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  id TEXT NOT NULL UNIQUE,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL,
+  author TEXT NOT NULL,
+  author_id TEXT NOT NULL,
+  category TEXT NOT NULL CHECK (category IN ('theme','config')),
+  image TEXT NOT NULL DEFAULT '',
+  payload TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS posts_category_seq ON posts(category, seq DESC);
