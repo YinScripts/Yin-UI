@@ -40,17 +40,20 @@ local parent=Instance.new("Frame")
 root.Parent=parent
 local window={CreateTab=function(_,es,en) assert(es=="Comunidad"); return {Page=root} end}
 local requests={}
+local applied
 local opts={apiUrl="https://test",request=function(req)
  requests[#requests+1]=req
  if req.Method=="GET" then return {StatusCode=200,Body="list"} end
  return {StatusCode=201,Body="ok"}
-end,capture=function(c) return {value=2} end,apply=function(c,v) return true end}
+end,capture=function(c) return {value=2} end,apply=function(c,v) applied={c,v}; return true end}
 local tab=attach(window,opts)
 assert(tab and #requests==1 and requests[1].Method=="GET")
 local find=function(class,text)
  for _,o in ipairs(all) do if not o.dead and o.ClassName==class and (o.Text==text or o.PlaceholderText==text) then return o end end
 end
 assert(find("TextLabel","Tema uno"))
+local apply=find("TextButton","Aplicar"); assert(apply and apply.click); apply.click()
+assert(applied and applied[1]=="theme" and applied[2].value==1)
 local box=find("TextBox","Nombre de la publicación"); assert(box); box.Text="Nuevo"
 local publish=find("TextButton","Publicar"); assert(publish and publish.click); publish.click()
 assert(#requests==3 and requests[2].Method=="POST" and sent.body.title=="Nuevo")
