@@ -2,7 +2,9 @@ import ctypes
 from pathlib import Path
 
 pre = Path("test_client.py").read_text().split("test=r'''", 1)[1].split("'''", 1)[0].split("local sent={}", 1)[0]
-module = Path("repo/src/modules/43_Community.lua").read_text()
+module_path = Path("../src/modules/43_Community.lua")
+if not module_path.exists(): module_path = Path("repo/src/modules/43_Community.lua")
+module = module_path.read_text()
 test = pre + r'''
 local records,current,disk = {},nil,{}
 local httpService = {
