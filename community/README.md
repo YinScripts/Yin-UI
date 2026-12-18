@@ -31,3 +31,8 @@ La versión inicial del adaptador de temas solo acepta fondos que sean ID de Rob
 ## Prueba integrada local
 
 `test_integration.py` conecta el cliente, el adaptador de temas y el resolutor de imágenes con GUI y HTTP simulados: captura un tema, lo publica, muestra una portada GitHub simulada y lo aplica sin sobrescribir otro tema. Ejecutar junto con `node community/backend/test.mjs`, las pruebas individuales y la prueba en Roblox antes de activar el Worker. No prueba la red real ni reemplaza una prueba en el dispositivo.
+
+
+## Puente preparado
+
+`yinui_bridge.lua` une `client.lua`, `theme_adapter.lua` y `github_images.lua` mediante dependencias explícitas. En la simulación pasa el flujo de publicar, descargar portada y aplicar. El puente aún no se llama desde `CreateWindow`: queda conectar los registros privados de Yin-UI, persistencia de temas, transporte del ejecutor y la URL una vez que el servicio esté listo. Solo los temas están conectados; capturar y aplicar configuraciones devuelve explícitamente que está pendiente.

@@ -7,10 +7,12 @@ pre=pre.split("local sent={}",1)[0]
 client=Path("client.lua").read_text()
 theme=Path("theme_adapter.lua").read_text()
 images=Path("github_images.lua").read_text()
+bridge=Path("yinui_bridge.lua").read_text()
 test=pre
 test += "\nlocal attach=(function()\n"+client+"\nend)()\n"
 test += "\nlocal makeTheme=(function()\n"+theme+"\nend)()\n"
 test += "\nlocal makeImage=(function()\n"+images+"\nend)()\n"
+test += "\nlocal attachBridge=(function()\n"+bridge+"\nend)()\n"
 test += r'''
 local current, records, requests = nil, {}, {}
 local disk={}
@@ -33,13 +35,13 @@ local colors={}
 for _,k in ipairs({"Background","Secondary","AccentOff","Text","TextDim","Stroke","Accent","ToggleOn"}) do colors[k]={5,50,100} end
 local stored={["Comunidad - Original"]={existing=true}}
 local selected
-local adapter=makeTheme({
+local host={
  getCurrentTheme=function() return "Original",{Palette=colors,Background="123"} end,
  themeExists=function(n) return stored[n]~=nil end,
  installTheme=function(n,v) stored[n]=v;return true end,
  activateTheme=function(n) selected=n;return true end,
  removeTheme=function(n) stored[n]=nil end,
-})
+}
 local function request(req)
  requests[#requests+1]=req
  if req.Url:find("raw.githubusercontent.com",1,true) then return {StatusCode=200,Body=png} end
@@ -48,7 +50,13 @@ local function request(req)
 end
 local root=Instance.new("Frame");root.Parent=Instance.new("Frame")
 local window={CreateTab=function() return {Page=root} end}
-attach(window,{apiUrl="https://test",request=request,capture=adapter.capture,apply=adapter.apply,resolveImage=makeImage(request)})
+host.window=window
+host.apiUrl="https://test"
+host.request=request
+host.makeThemeAdapter=makeTheme
+host.makeImageResolver=makeImage
+host.createTab=attach
+attachBridge(host)
 local function find(class,text)
  for _,o in ipairs(all) do if not o.dead and o.ClassName==class and (o.Text==text or o.PlaceholderText==text) then return o end end
 end
