@@ -156,6 +156,7 @@ return function(window, opts)
                             if not root.Parent then return end
                             busy=false
                             if okDelete and type(result)=="table" and result.deleted==true then
+                                if card.Parent then card:Destroy() end
                                 status.Text="Publicación eliminada."
                                 showPosts()
                             else
