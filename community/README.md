@@ -36,3 +36,8 @@ La versión inicial del adaptador de temas solo acepta fondos que sean ID de Rob
 ## Puente preparado
 
 `yinui_bridge.lua` une `client.lua`, `theme_adapter.lua` y `github_images.lua` mediante dependencias explícitas. En la simulación pasa el flujo de publicar, descargar portada y aplicar. El puente aún no se llama desde `CreateWindow`: queda conectar los registros privados de Yin-UI, persistencia de temas, transporte del ejecutor y la URL una vez que el servicio esté listo. Solo los temas están conectados; capturar y aplicar configuraciones devuelve explícitamente que está pendiente.
+
+
+## Conexión preparada con el registro de Yin-UI
+
+`yinui_theme_hooks.lua` adapta el registro de paletas y temas personalizados a la interfaz que espera `theme_adapter.lua`. Permite capturar paletas oficiales y temas personalizados, evita colisiones y revierte cambios de memoria si el guardado falla. La integración real debe entregar funciones concretas desde `CreateWindow`, incluida una función `persist` que confirme que el archivo se escribió. `test_yinui_hooks.py` valida los casos con objetos simulados. No está incorporado al cargador ni probado en Roblox.
