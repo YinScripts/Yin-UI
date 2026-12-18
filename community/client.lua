@@ -68,8 +68,11 @@ return function(window, opts)
     local cards=add("Frame",{Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,
         BackgroundTransparency=1,LayoutOrder=nextOrder()})
     add("UIListLayout",{Padding=UDim.new(0,8),SortOrder=Enum.SortOrder.LayoutOrder},cards)
+    local loadMore=button("Cargar más")
+    loadMore.Visible=false
     local busy=false
     local adminKey=nil
+    local nextCursor=nil
     local function call(method,path,body,secret)
         local config={Url=opts.apiUrl..path,Method=method,Headers={["Content-Type"]="application/json"}}
         if body then config.Body=http:JSONEncode(body) end
@@ -83,19 +86,24 @@ return function(window, opts)
     local function clearCards()
         for _,child in ipairs(cards:GetChildren()) do if child:IsA("GuiObject") then child:Destroy() end end
     end
-    local function showPosts()
+    local function showPosts(append)
         if busy then return end
+        if append and not nextCursor then return end
+        local path="/posts?category="..category
+        if append then path=path.."&before="..nextCursor end
+        if not append then nextCursor=nil;loadMore.Visible=false;clearCards() end
         busy=true
         status.Text="Cargando publicaciones..."
         task.spawn(function()
-            local ok,res=pcall(call,"GET","/posts?category="..category)
+            local ok,res=pcall(call,"GET",path)
             if not root.Parent then return end
-            clearCards()
             if not ok or type(res) ~= "table" or type(res.posts) ~= "table" then
                 status.Text="No se pudo cargar la comunidad."
                 busy=false
                 return
             end
+            nextCursor=type(res.nextCursor)=="string" and res.nextCursor:match("^%d+$") and res.nextCursor or nil
+            loadMore.Visible=nextCursor~=nil
             status.Text=#res.posts == 0 and "Todavía no hay publicaciones." or tostring(#res.posts).." publicaciones"
             for _,post in ipairs(res.posts) do
                 local card=add("Frame",{Size=UDim2.new(1,0,0,104),BackgroundColor3=Color3.fromRGB(39,38,48),
@@ -165,6 +173,7 @@ return function(window, opts)
             busy=false
         end)
     end
+    loadMore.MouseButton1Click:Connect(function() showPosts(true) end)
     adminToggle.MouseButton1Click:Connect(function()
         if adminKey then
             adminKey=nil; adminBox.Text=""; adminBox.Visible=false; adminSubmit.Visible=false
@@ -189,7 +198,7 @@ return function(window, opts)
         selectCategory.Text=category=="theme" and "Categoría: Temas" or "Categoría: Configuraciones"
         showPosts()
     end)
-    refresh.MouseButton1Click:Connect(showPosts)
+    refresh.MouseButton1Click:Connect(function() showPosts() end)
     publish.MouseButton1Click:Connect(function()
         if busy then return end
         if type(opts.capture) ~= "function" then status.Text="Publicar todavía no está disponible."; return end
