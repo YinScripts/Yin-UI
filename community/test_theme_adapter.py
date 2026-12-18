@@ -27,6 +27,8 @@ assert(a.apply("theme",data)==false)
 data.theme.Palette.Text[1]=0
 data.theme.Background="https://bad.example/x.png"
 assert(a.apply("theme",data)==false)
+data.theme.Background="https://raw.githubusercontent.com/u/r/main/background.png"
+assert(a.apply("theme",data)==false, "los fondos GitHub todavía no se convierten al aplicar")
 data.theme.Background="123"
 host.activateTheme=function() return false end
 local result=a.apply("theme",data)

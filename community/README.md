@@ -23,3 +23,6 @@ D1 se comprobó con inserción, consulta y eliminación de una fila temporal. El
 ## Imágenes de GitHub
 
 El resolutor recibe un transporte HTTP del ejecutor y acepta imágenes mediante enlaces directos HTTPS en raw.githubusercontent.com. Verifica la firma del archivo, limita el resultado a 2 MiB y guarda la URL junto a la caché local para descartar colisiones. El límite se comprueba después de recibir la respuesta, ya que el transporte del ejecutor puede devolver el cuerpo completo. Si el ejecutor no dispone de lectura, escritura o getcustomasset, devuelve un error para que el cliente muestre una portada alternativa. Aún no se ha probado en un ejecutor real y los ID de Roblox deben comprobarse por separado.
+
+
+La versión inicial del adaptador de temas solo acepta fondos que sean ID de Roblox. Los enlaces de GitHub se admiten como portadas mediante `github_images.lua`, pero todavía no como fondo del tema: la librería asigna el fondo directamente a ImageLabel y necesita convertir el enlace antes de poder usarlo. La integración y las pruebas de dispositivo siguen pendientes.

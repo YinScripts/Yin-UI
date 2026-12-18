@@ -12,7 +12,6 @@ return function(host)
         if value == nil or value == "" then return "" end
         if type(value) ~= "string" or #value > 500 then return nil end
         if value:match("^%d+$") or value:match("^rbxassetid://%d+$") then return value end
-        if value:match("^https://raw%.githubusercontent%.com/[%w_.%-]+/[%w_.%-]+/[%w%._%-%/]+$") then return value end
         return nil
     end
     local function asset(value)
