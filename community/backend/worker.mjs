@@ -54,6 +54,22 @@ async function equalSecret(a, b) {
   return diff === 0;
 }
 
+async function canPublish(request, db) {
+  const ip = request.headers.get("cf-connecting-ip");
+  if (!ip || ip.length > 100) return false;
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
+  const key = Array.from(new Uint8Array(digest), x => x.toString(16).padStart(2, "0")).join("");
+  const now = Math.floor(Date.now() / 1000), cutoff = now - 600;
+  const sql = `INSERT INTO publish_limits (key, window_start, count) VALUES (?, ?, 1)
+    ON CONFLICT(key) DO UPDATE SET
+      count = CASE WHEN window_start <= ? THEN 1 ELSE count + 1 END,
+      window_start = CASE WHEN window_start <= ? THEN ? ELSE window_start END
+    WHERE window_start <= ? OR count < 20 RETURNING count`;
+  const row = await db.prepare(sql).bind(key, now, cutoff, cutoff, now, cutoff).first();
+  if (Math.random() < 0.01) await db.prepare("DELETE FROM publish_limits WHERE window_start < ?").bind(now - 86400).run();
+  return !!row;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -76,6 +92,7 @@ export default {
       try { parsed = JSON.parse(await limitedBody(request, 20000)); } catch { return fail(400, "Solicitud inválida o demasiado grande"); }
       const post = validate(parsed);
       if (!post) return fail(400, "Publicación inválida");
+      if (!await canPublish(request, env.DB)) return fail(429, "Demasiadas publicaciones; intentá más tarde");
       const id = crypto.randomUUID(), createdAt = new Date().toISOString();
       await env.DB.prepare("INSERT INTO posts (id, title, description, author, author_id, category, image, payload, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .bind(id, post.title, post.description, post.author, post.authorId, post.category, post.image, post.data, createdAt).run();

@@ -11,3 +11,9 @@ CREATE TABLE IF NOT EXISTS posts (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS posts_category_seq ON posts(category, seq DESC);
+CREATE TABLE IF NOT EXISTS publish_limits (
+  key TEXT PRIMARY KEY,
+  window_start INTEGER NOT NULL,
+  count INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS publish_limits_window ON publish_limits(window_start);
