@@ -1,5 +1,5 @@
--- Comunidad es optativa hasta que el servicio y las pruebas estén completos.
-if type(options.Comunidad) == 'table' then
+-- Comunidad puede desactivarse pasando Comunidad=false a CreateWindow.
+if options.Comunidad ~= false then
     local okCommunity, communityError = pcall(function()
         local makeCommunityTab = (function()
 -- Pestaña Comunidad: el host suministra transporte y conversión de ajustes.
@@ -574,10 +574,11 @@ end
 
         end)()
 
-        local settings = options.Comunidad
+        local settings = type(options.Comunidad) == "table" and options.Comunidad or {}
+        local communityUrl = settings.apiUrl or "https://yin-comunidad-api.pixel-aventura.workers.dev"
         local httpRequest = settings.request or (syn and syn.request) or (http and http.request) or fluxus_request or http_request or request
         assert(type(httpRequest) == "function", "El ejecutor no admite HTTP")
-        assert(type(settings.apiUrl) == "string" and settings.apiUrl ~= "", "Falta URL de Comunidad")
+        assert(type(communityUrl) == "string" and communityUrl ~= "", "Falta URL de Comunidad")
         local persist = function() return false end
         if type(readfile) == "function" and type(writefile) == "function" and type(isfile) == "function" then
             persist = makePersist({path=CUSTOM_THEMES_FILE, read=readfile, write=writefile, exists=isfile,
@@ -598,7 +599,7 @@ end
             setTheme=function(name) Window:SetTheme(name); return Window.CurrentTheme == name end,
             refresh=function() if Window._RefreshCommunityThemes then Window._RefreshCommunityThemes() end end,
         })
-        host.window=Window; host.apiUrl=settings.apiUrl; host.request=httpRequest
+        host.window=Window; host.apiUrl=communityUrl; host.request=httpRequest
         host.makeThemeAdapter=makeThemeAdapter; host.makeImageResolver=makeImageResolver
         host.makeConfigAdapter=makeConfigAdapter; host.createTab=makeCommunityTab
         Window.CommunityTab=attachBridge(host)

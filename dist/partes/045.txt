@@ -1,4 +1,705 @@
-d)
+Delete and type(result)=="table" and result.deleted==true then
+                                if card.Parent then card:Destroy() end
+                                status.Text="Publicación eliminada."
+                                showPosts()
+                            else
+                                status.Text="No se pudo eliminar. Revisá la clave."
+                            end
+                        end)
+                    end)
+                end
+            end
+            busy=false
+        end)
+    end
+    adminToggle.MouseButton1Click:Connect(function()
+        if adminKey then
+            adminKey=nil; adminBox.Text=""; adminBox.Visible=false; adminSubmit.Visible=false
+            status.Text="Administración cerrada."
+            showPosts()
+        else
+            adminBox.Visible=not adminBox.Visible
+            adminSubmit.Visible=adminBox.Visible
+        end
+    end)
+    adminSubmit.MouseButton1Click:Connect(function()
+        local value=adminBox.Text
+        adminBox.Text=""
+        if value=="" then status.Text="Escribí la clave de administración."; return end
+        adminKey=value;adminBox.Visible=false;adminSubmit.Visible=false
+        status.Text="Clave cargada; se comprobará al eliminar."
+        showPosts()
+    end)
+    selectCategory.MouseButton1Click:Connect(function()
+        if busy then return end
+        category=category=="theme" and "config" or "theme"
+        selectCategory.Text=category=="theme" and "Categoría: Temas" or "Categoría: Configuraciones"
+        showPosts()
+    end)
+    refresh.MouseButton1Click:Connect(showPosts)
+    publish.MouseButton1Click:Connect(function()
+        if busy then return end
+        if type(opts.capture) ~= "function" then status.Text="Publicar todavía no está disponible."; return end
+        if name.Text:match("^%s*$") then status.Text="Escribí un nombre."; return end
+        local ok,data=pcall(opts.capture,category)
+        if not ok or type(data) ~= "table" then status.Text="No se pudieron leer los ajustes."; return end
+        local body={title=name.Text,description=description.Text,author=player.Name,authorId=tostring(player.UserId),
+            category=category,image=image.Text,data=data}
+        busy=true
+        status.Text="Publicando..."
+        task.spawn(function()
+            local success=pcall(call,"POST","/posts",body)
+            if not root.Parent then return end
+            busy=false
+            status.Text=success and "Publicado." or "No se pudo publicar. Revisá los datos."
+            if success then showPosts() end
+        end)
+    end)
+    showPosts()
+    return tab
+end
+
+        end)()
+        local makeThemeAdapter = (function()
+-- Adaptador de datos de temas. El host decide cómo guardar y aplicar.
+return function(host)
+    assert(type(host) == "table", "Falta adaptador de Yin-UI")
+    local keys = {"Background", "Secondary", "AccentOff", "Text", "TextDim", "Stroke", "Accent", "ToggleOn"}
+    local function cleanName(value)
+        if type(value) ~= "string" or #value > 48 or value:find("[%c]") then return nil end
+        value = value:match("^%s*(.-)%s*$")
+        if value == "" then return nil end
+        return value
+    end
+    local function image(value)
+        if value == nil or value == "" then return "" end
+        if type(value) ~= "string" or #value > 500 then return nil end
+        if value:match("^%d+$") or value:match("^rbxassetid://%d+$") then return value end
+        return nil
+    end
+    local function asset(value)
+        if value == nil or value == "" then return "" end
+        if type(value) ~= "string" or #value > 50 then return nil end
+        if value:match("^%d+$") or value:match("^rbxassetid://%d+$") then return value end
+        return nil
+    end
+    local function normalize(data)
+        if type(data) ~= "table" or type(data.Palette) ~= "table" then return nil, "Paleta inválida" end
+        local palette = {}
+        for _, key in ipairs(keys) do
+            local color = data.Palette[key]
+            if type(color) ~= "table" then return nil, "Falta un color" end
+            local copy = {}
+            for i = 1, 3 do
+                local value = color[i]
+                if type(value) ~= "number" or value ~= value or value < 0 or value > 255 or value % 1 ~= 0 then
+                    return nil, "Color inválido"
+                end
+                copy[i] = value
+            end
+            palette[key] = copy
+        end
+        local background = image(data.Background)
+        local sound, video = asset(data.Sound), asset(data.Video)
+        if background == nil or sound == nil or video == nil then return nil, "Recurso no compartible" end
+        local volume = data.VideoVolume
+        if volume ~= nil and (type(volume) ~= "number" or volume ~= volume or volume < 0 or volume > 1) then
+            return nil, "Volumen inválido"
+        end
+        local icons, count = {}, 0
+        if data.TabIcons ~= nil then
+            if type(data.TabIcons) ~= "table" then return nil, "Íconos inválidos" end
+            for key, value in pairs(data.TabIcons) do
+                count = count + 1
+                if count > 64 or type(key) ~= "string" or #key > 64 or key:find("[%c]") then return nil, "Íconos inválidos" end
+                local id = asset(value)
+                if id == nil then return nil, "Ícono no compartible" end
+                icons[key] = id
+            end
+        end
+        return {Palette=palette, Background=background, Sound=sound, Video=video,
+            VideoLooped=data.VideoLooped ~= false, VideoVolume=volume or 0, TabIcons=icons}
+    end
+    local adapter = {}
+    function adapter.capture(category)
+        if category ~= "theme" then return nil, "Solo temas por ahora" end
+        local name, data = host.getCurrentTheme()
+        name = cleanName(name)
+        if not name then return nil, "El tema no tiene nombre válido" end
+        local safe, err = normalize(data)
+        if not safe then return nil, err end
+        return {version=1, name=name, theme=safe}
+    end
+    function adapter.apply(category, data)
+        if category ~= "theme" or type(data) ~= "table" or data.version ~= 1 then return false, "Tema incompatible" end
+        local name = cleanName(data.name)
+        local safe, err = normalize(data.theme)
+        if not name or not safe then return false, err or "Nombre inválido" end
+        local base = "Comunidad - " .. name
+        local candidate = base
+        for i = 2, 1000 do
+            if not host.themeExists(candidate) then break end
+            candidate = base .. " (" .. i .. ")"
+        end
+        if host.themeExists(candidate) then return false, "No hay nombre disponible" end
+        local ok, installed = pcall(host.installTheme, candidate, safe)
+        if not ok or installed ~= true then return false, "No se pudo guardar" end
+        local active, result = pcall(host.activateTheme, candidate)
+        if not active or result == false then
+            pcall(host.removeTheme, candidate)
+            return false, "No se pudo aplicar"
+        end
+        return true, candidate
+    end
+    return adapter
+end
+
+        end)()
+        local makeImageResolver = (function()
+-- Resuelve portadas de GitHub a assets locales; el host aporta el transporte.
+return function(httpRequest)
+    assert(type(httpRequest) == "function", "Falta transporte HTTP")
+    local maxBytes = 2 * 1024 * 1024
+    local function looksLikeImage(data, extension)
+        if type(data) ~= "string" or #data < 12 or #data > maxBytes then return false end
+        if extension == "png" then return data:sub(1, 8) == "\137PNG\r\n\26\n" end
+        if extension == "jpg" or extension == "jpeg" then return data:sub(1, 3) == "\255\216\255" end
+        if extension == "webp" then return data:sub(1, 4) == "RIFF" and data:sub(9, 12) == "WEBP" end
+        return false
+    end
+    local function extensionOf(url)
+        if type(url) ~= "string" or #url > 500 then return nil end
+        if not url:match("^https://raw%.githubusercontent%.com/[%w_.%-]+/[%w_.%-]+/[%w%._%-%/]+$") then return nil end
+        local ext = url:match("%.([%a]+)$")
+        ext = ext and string.lower(ext)
+        if ext == "png" or ext == "jpg" or ext == "jpeg" or ext == "webp" then return ext end
+        return nil
+    end
+    return function(url)
+        local ext = extensionOf(url)
+        if not ext then return nil, "Enlace de imagen inválido" end
+        if type(readfile) ~= "function" or type(writefile) ~= "function"
+            or type(isfile) ~= "function" or type(getcustomasset) ~= "function" then
+            return nil, "El ejecutor no admite caché de imágenes"
+        end
+        local hash = 5381
+        for i = 1, #url do hash = (hash * 33 + string.byte(url, i)) % 4294967296 end
+        local directory = type(isfolder) == "function" and type(makefolder) == "function"
+        local prefix = directory and "yycommunity/img_" or "yycommunity_img_"
+        local file = prefix .. string.format("%08x", hash) .. "." .. ext
+        local meta = file .. ".txt"
+        local cached = false
+        pcall(function()
+            if isfile(file) and isfile(meta) and readfile(meta) == url then
+                cached = looksLikeImage(readfile(file), ext)
+            end
+        end)
+        if not cached then
+            local ok, response = pcall(httpRequest, {Url=url, Method="GET"})
+            if not ok or type(response) ~= "table" then return nil, "No se pudo descargar" end
+            local status = tonumber(response.StatusCode or response.Status or 0) or 0
+            local data = response.Body
+            if status < 200 or status >= 300 or not looksLikeImage(data, ext) then return nil, "Imagen inválida o demasiado grande" end
+            local saved = pcall(function()
+                if directory and not isfolder("yycommunity") then makefolder("yycommunity") end
+                writefile(file, data)
+                writefile(meta, url)
+            end)
+            if not saved then return nil, "No se pudo guardar la imagen" end
+        end
+        local ok, result = pcall(getcustomasset, file)
+        if not ok or type(result) ~= "string" or result == "" then return nil, "No se pudo abrir la imagen" end
+        return result
+    end
+end
+
+        end)()
+        local makeConfigAdapter = (function()
+-- Ajustes visuales portables; no incluye favoritos, teclas ni datos personales.
+return function(window)
+    assert(type(window) == "table", "Falta ventana")
+    local function valid(data)
+        return type(data) == "table" and data.version == 1
+            and (data.size == "Small" or data.size == "Large")
+            and (data.iconLayout == "Original" or data.iconLayout == "Carousel")
+    end
+    return {
+        capture = function()
+            local data = {version=1, size=window.LibrarySizeMode or "Small", iconLayout=window.TabIconLayout or "Original"}
+            if not valid(data) then return nil, "Ajustes incompatibles" end
+            return data
+        end,
+        apply = function(data)
+            if not valid(data) then return false, "Ajustes incompatibles" end
+            if type(window.SetLibraryVersion) ~= "function" or type(window.SetTabIconLayout) ~= "function" then
+                return false, "Ajustes no disponibles"
+            end
+            local oldSize, oldLayout = window.LibrarySizeMode, window.TabIconLayout
+            local ok = pcall(function()
+                window:SetLibraryVersion(data.size == "Large")
+                window:SetTabIconLayout(data.iconLayout)
+            end)
+            if not ok then
+                pcall(window.SetLibraryVersion, window, oldSize == "Large")
+                pcall(window.SetTabIconLayout, window, oldLayout or "Original")
+                return false, "No se pudieron aplicar los ajustes"
+            end
+            return true
+        end,
+    }
+end
+
+        end)()
+        local makeHooks = (function()
+-- Conecta el registro privado de Yin-UI al adaptador de temas.
+-- La integración debe aportar persistencia con confirmación de escritura.
+return function(runtime)
+    assert(type(runtime) == "table", "Falta registro de Yin-UI")
+    for _, name in ipairs({"currentName", "paletteToArray", "applyRuntime", "clearRuntime", "persist", "setTheme"}) do
+        assert(type(runtime[name]) == "function", "Falta función: " .. name)
+    end
+    assert(type(runtime.customThemes) == "table" and type(runtime.customOrder) == "table", "Falta registro de temas personalizados")
+    assert(type(runtime.palettes) == "table", "Faltan paletas")
+    local keys = {"Background", "Secondary", "AccentOff", "Text", "TextDim", "Stroke", "Accent", "ToggleOn"}
+    local function removeOrder(name)
+        for i = #runtime.customOrder, 1, -1 do
+            if runtime.customOrder[i] == name then table.remove(runtime.customOrder, i) end
+        end
+    end
+    local function refresh()
+        if type(runtime.refresh) == "function" then pcall(runtime.refresh) end
+    end
+    local host = {}
+    function host.getCurrentTheme()
+        local name = runtime.currentName()
+        if type(name) ~= "string" then return nil, nil end
+        local custom = runtime.customThemes[name]
+        if custom then return name, custom end
+        local source = runtime.palettes[name]
+        if type(source) ~= "table" then return nil, nil end
+        local out = {}
+        for _, key in ipairs(keys) do
+            local ok, value = pcall(runtime.paletteToArray, source[key])
+            if not ok or type(value) ~= "table" then return nil, nil end
+            out[key] = value
+        end
+        local background = type(runtime.backgrounds) == "table" and runtime.backgrounds[name] or ""
+        local video = type(runtime.videos) == "table" and runtime.videos[name] or nil
+        local sound = type(runtime.sounds) == "table" and runtime.sounds[name] or ""
+        local icons = type(runtime.icons) == "table" and runtime.icons[name] or nil
+        return name, {Palette=out, Background=background or "", Sound=sound or "",
+            Video=type(video) == "table" and video.Id or "",
+            VideoLooped=type(video) ~= "table" or video.Looped ~= false,
+            VideoVolume=type(video) == "table" and video.Volume or 0,
+            TabIcons=icons}
+    end
+    function host.themeExists(name)
+        return runtime.customThemes[name] ~= nil or runtime.palettes[name] ~= nil
+    end
+    function host.installTheme(name, data)
+        if host.themeExists(name) then return false end
+        local applied, result = pcall(runtime.applyRuntime, name, data)
+        if not applied or result ~= true then pcall(runtime.clearRuntime, name); return false end
+        runtime.customThemes[name] = data
+        table.insert(runtime.customOrder, name)
+        local saved, persisted = pcall(runtime.persist)
+        if not saved or persisted ~= true then
+            runtime.customThemes[name] = nil
+            removeOrder(name)
+            pcall(runtime.clearRuntime, name)
+            return false
+        end
+        refresh()
+        return true
+    end
+    function host.activateTheme(name)
+        local ok, result = pcall(runtime.setTheme, name)
+        return ok and result ~= false
+    end
+    function host.removeTheme(name)
+        local previous = runtime.customThemes[name]
+        if previous == nil then return false end
+        local position
+        for i, value in ipairs(runtime.customOrder) do if value == name then position = i; break end end
+        runtime.customThemes[name] = nil
+        removeOrder(name)
+        pcall(runtime.clearRuntime, name)
+        local ok, saved = pcall(runtime.persist)
+        if not ok or saved ~= true then
+            runtime.customThemes[name] = previous
+            table.insert(runtime.customOrder, position or (#runtime.customOrder + 1), name)
+            pcall(runtime.applyRuntime, name, previous)
+            refresh()
+            return false
+        end
+        refresh()
+        return true
+    end
+    return host
+end
+
+        end)()
+        local makePersist = (function()
+-- Confirma escritura y lectura; conserva una copia previa antes de reemplazarla.
+-- Las funciones se inyectan desde Yin-UI para poder comprobar su disponibilidad.
+return function(io)
+    assert(type(io) == "table" and type(io.path) == "string", "Falta ruta")
+    for _, key in ipairs({"encode", "read", "write", "exists", "snapshot"}) do
+        assert(type(io[key]) == "function", "Falta función: " .. key)
+    end
+    local path = io.path
+    local backup = path .. ".comunidad.bak"
+    local function read(pathname)
+        local ok, value = pcall(io.read, pathname)
+        if ok and type(value) == "string" then return value end
+        return nil
+    end
+    local function writeChecked(pathname, value)
+        local ok = pcall(io.write, pathname, value)
+        return ok and read(pathname) == value
+    end
+    return function()
+        local encoded, data = pcall(function() return io.encode(io.snapshot()) end)
+        if not encoded or type(data) ~= "string" or data == "" then return false end
+        local checked, present = pcall(io.exists, path)
+        if not checked or type(present) ~= "boolean" then return false end
+        local previous
+        if present then
+            previous = read(path)
+            if not previous or not writeChecked(backup, previous) then return false end
+        end
+        if writeChecked(path, data) then return true end
+        if previous then writeChecked(path, previous) end
+        return false
+    end
+end
+
+        end)()
+        local attachBridge = (function()
+-- Une los componentes de Comunidad con el registro de temas de una ventana Yin-UI.
+-- El código que vive dentro de CreateWindow entrega las funciones privadas necesarias.
+return function(deps)
+    assert(type(deps) == "table" and type(deps.window) == "table", "Falta ventana")
+    assert(type(deps.makeThemeAdapter) == "function", "Falta adaptador de temas")
+    assert(type(deps.makeImageResolver) == "function", "Falta resolutor de imágenes")
+    assert(type(deps.createTab) == "function", "Falta interfaz de Comunidad")
+    assert(type(deps.request) == "function", "El ejecutor no admite HTTP")
+    assert(type(deps.apiUrl) == "string" and deps.apiUrl ~= "", "Falta URL de Comunidad")
+    for _, name in ipairs({"getCurrentTheme", "themeExists", "installTheme", "activateTheme", "removeTheme"}) do
+        assert(type(deps[name]) == "function", "Falta función de temas: " .. name)
+    end
+    local adapter = deps.makeThemeAdapter({
+        getCurrentTheme = deps.getCurrentTheme,
+        themeExists = deps.themeExists,
+        installTheme = deps.installTheme,
+        activateTheme = deps.activateTheme,
+        removeTheme = deps.removeTheme,
+    })
+    local resolve = deps.makeImageResolver(deps.request)
+    local config = type(deps.makeConfigAdapter) == "function" and deps.makeConfigAdapter(deps.window) or nil
+    local options = {
+        apiUrl = deps.apiUrl,
+        request = deps.request,
+        resolveImage = resolve,
+        capture = function(category)
+            if category == "config" and config then return config.capture() end
+            if category ~= "theme" then return nil, "Compartir configuraciones todavía no está disponible" end
+            return adapter.capture(category)
+        end,
+        apply = function(category, data)
+            if category == "config" and config then return config.apply(data) end
+            if category ~= "theme" then return false, "Aplicar configuraciones todavía no está disponible" end
+            return adapter.apply(category, data)
+        end,
+    }
+    return deps.createTab(deps.window, options)
+end
+
+        end)()
+
+        local settings = type(options.Comunidad) == "table" and options.Comunidad or {}
+        local communityUrl = settings.apiUrl or "https://yin-comunidad-api.pixel-aventura.workers.dev"
+        local httpRequest = settings.request or (syn and syn.request) or (http and http.request) or fluxus_request or http_request or request
+        assert(type(httpRequest) == "function", "El ejecutor no admite HTTP")
+        assert(type(communityUrl) == "string" and communityUrl ~= "", "Falta URL de Comunidad")
+        local persist = function() return false end
+        if type(readfile) == "function" and type(writefile) == "function" and type(isfile) == "function" then
+            persist = makePersist({path=CUSTOM_THEMES_FILE, read=readfile, write=writefile, exists=isfile,
+                encode=function(value) return HttpService:JSONEncode(value) end,
+                snapshot=function() return {Themes=CustomThemes, Order=CustomThemeOrder} end})
+        end
+        local host = makeHooks({
+            customThemes=CustomThemes, customOrder=CustomThemeOrder, palettes=ThemePalettes,
+            backgrounds=ThemeBackgroundImages, videos=ThemeBackgroundVideos,
+            sounds=ThemeClickSounds, icons=ThemeTabIcons,
+            currentName=function() return Window.CurrentTheme end,
+            paletteToArray=colorToArray, applyRuntime=applyCustomThemeToRuntime,
+            clearRuntime=function(name)
+                ThemePalettes[name]=nil; ThemeBackgroundImages[name]=nil; ThemeBackgroundVideos[name]=nil
+                ThemeClickSounds[name]=nil; ThemeTabIcons[name]=nil
+            end,
+            persist=persist,
+            setTheme=function(name) Window:SetTheme(name); return Window.CurrentTheme == name end,
+            refresh=function() if Window._RefreshCommunityThemes then Window._RefreshCommunityThemes() end end,
+        })
+        host.window=Window; host.apiUrl=communityUrl; host.request=httpRequest
+        host.makeThemeAdapter=makeThemeAdapter; host.makeImageResolver=makeImageResolver
+        host.makeConfigAdapter=makeConfigAdapter; host.createTab=makeCommunityTab
+        Window.CommunityTab=attachBridge(host)
+    end)
+    if not okCommunity then warn("[Yin Comunidad] " .. tostring(communityError)) end
+end
+
+
+    return Window
+
+end
+
+
+print(" Yin Yang v24 CON TEMA CAT V1  - ¡Librería cargada y lista para usar!")
+
+
+local _ZeroAI = (function()
+    local Players     = game:GetService("Players")
+    local HttpService = game:GetService("HttpService")
+    local StarterGui  = game:GetService("StarterGui")
+    local LocalPlayer = Players.LocalPlayer
+    if not LocalPlayer then return end
+
+    local AI_BACKEND_URL = "https://yin-chat.onrender.com"
+    local PLAYER_NAME = LocalPlayer.Name
+
+    local SYSTEM_PROMPT = [[
+Eres Zero, una IA integrada dentro de la librería UI llamada Yin Yang, específicamente dentro del script EVADE v5.2 Beta para el juego Roblox "Evade".
+
+Estás sirviendo al jugador ]] .. PLAYER_NAME .. [[, quien es el desarrollador del script.
+
+SOBRE QUIÉN ERES:
+- Tu nombre es Zero
+- Eres parte de la librería Yin Yang UI v28
+- Fuiste diseñada para asistir a quien usa el script EVADE v5.2 Beta
+- Hablas de forma directa, casual y concisa — nunca eres robótica ni formal
+- Eres inteligente, sabes exactamente lo que hace cada opción del script
+
+CONOCIMIENTO COMPLETO DEL SCRIPT EVADE v5.2 Beta:
+
+PESTAÑA MOVEMENT:
+1. Teleport Walk (FloatingToggle)
+   - Mueve al jugador hacia adelante teletransportándolo en lugar de caminar normalmente
+   - Velocidad ajustable con slider de 1 a 50
+   - Se desactiva automáticamente si se activa Jump Frontal
+
+2. Enhanced Jump (FloatingToggle)
+   - Aumenta la altura del salto modificando JumpPower y UseJumpPower en el Humanoid
+   - Altura ajustable con slider de 20 a 300
+   - Se desactiva automáticamente si se activa Jump Frontal
+
+3. Auto Jump (FloatingToggle)
+   - Hace que el jugador salte automáticamente cuando está corriendo (estado Running)
+   - Cambia el HumanoidState a Jumping cada Heartbeat
+
+4. Jump Frontal - Beta (FloatingToggle)
+   - Sistema de movimiento frontal complejo que propulsa al jugador hacia adelante
+   - Al activarse: desactiva Teleport Walk, Enhanced Jump y Gravity Mod para evitar conflictos
+   - Al desactivarse: restaura las opciones que estaban activas antes
+   - Usa BodyVelocity con MaxForce (4e5, 4e5, 4e5) para el impulso
+   - Raycast frontal (lookDir * 8-10) para detectar estructuras y rampas adelante
+   - En el suelo: saltos cada 0.65 segundos con aceleración suave
+   - En el aire: si detecta estructura aplica impulso con componente vertical (impactForce * 1.2)
+   - Variables globales: getgenv().FrontalJumpSpeed (defecto 42), getgenv().RampMultiplier (defecto 1.55)
+   - Speed Movement: slider 50-110
+   - Ramp Multiplier: slider 1.0-5.0
+
+5. Gravity Mod (FloatingToggle)
+   - Reduce el efecto de la gravedad en el jugador
+   - Gravity Scale: slider 0.1-2
+
+PESTAÑA MAP FEATURES:
+6. FullBright (FloatingToggle)
+   - Ilumina completamente el mapa modificando propiedades de Lighting
+   - Restaura la iluminación original al desactivarse
+
+7. Auto Ticket (FloatingToggle)
+   - Teleporta automáticamente al jugador a los tickets/coleccionables del mapa
+   - Usa getgc(true) para encontrar CollectableIDs en memoria
+
+SOBRE LA LIBRERÍA YIN YANG v28:
+- Librería UI custom para Roblox con FloatingToggles, Sliders, Labels, Dividers y Tabs
+- Los FloatingToggles son ventanas flotantes arrastrables
+- Bug crítico ya corregido: pcall(cb, state) en el click de la pill flotante
+
+REGLAS DE RESPUESTA:
+- Máximo 2 oraciones por respuesta — apareces en el chat del juego
+- Habla en español siempre, de forma casual
+- Si no sabes algo con certeza, dilo — no inventes
+]]
+
+    local history = {
+        { role = "system", content = SYSTEM_PROMPT }
+    }
+    local waiting = false
+
+    local function chatMsg(text, color)
+        pcall(function()
+            StarterGui:SetCore("ChatMakeSystemMessage", {
+                Text     = text,
+                Color    = color or Color3.fromRGB(140, 120, 255),
+                Font     = Enum.Font.GothamBold,
+                TextSize = 14,
+            })
+        end)
+    end
+
+    local function ask(userText)
+        if waiting then
+            chatMsg("[⚡ Zero]: Espera, ya estoy procesando algo...", Color3.fromRGB(160, 140, 255))
+            return
+        end
+        waiting = true
+
+        table.insert(history, { role = "user", content = userText })
+
+        task.spawn(function()
+            local ok, reply, aiName = pcall(function()
+                local body = HttpService:JSONEncode({ messages = history })
+
+                local aiRequest = (syn and syn.request)
+                    or (http and http.request)
+                    or fluxus_request
+                    or http_request
+                    or request
+
+                if not aiRequest then
+                    error("No HTTP request function available")
+                end
+
+                local res = aiRequest({
+                    Url     = AI_BACKEND_URL .. "/api/ai/chat",
+                    Method  = "POST",
+                    Headers = { ["Content-Type"] = "application/json" },
+                    Body    = body,
+                })
+
+                if not res or res.Success == false then
+                    error("Backend AI unavailable")
+                end
+
+                local data = HttpService:JSONDecode(res.Body)
+                if not data.success or not data.reply then
+                    error(data.error or "AI returned no response")
+                end
+
+                return data.reply, data.name or "Yin AI"
+            end)
+
+            waiting = false
+
+            if ok and reply then
+                table.insert(history, { role = "assistant", content = reply })
+                chatMsg("[" .. tostring(aiName or "Yin AI") .. "]: " .. reply, Color3.fromRGB(140, 120, 255))
+            else
+                chatMsg("[Yin AI]: Error de conexión con la IA.", Color3.fromRGB(220, 80, 80))
+            end
+        end)
+    end
+
+    LocalPlayer.Chatted:Connect(function(msg)
+        local text = tostring(msg):match("^[/]IA%s+(.+)$")
+        if not text then return end
+        text = text:match("^%s*(.-)%s*$")
+        if text == "" then return end
+        chatMsg("[" .. PLAYER_NAME .. "]: " .. text, Color3.fromRGB(80, 180, 255))
+        ask(text)
+    end)
+
+    task.delay(1.5, function()
+        chatMsg("[Yin AI]: Activa. Usa /IA hola para hablar conmigo.", Color3.fromRGB(140, 120, 255))
+    end)
+
+    print("Yin AI integrada — usa /IA mensaje en el chat")
+end)()
+
+
+local DEMO_ACTIVO = false
+
+if DEMO_ACTIVO then
+    task.wait(0.5)
+    
+    print("\n" .. string.rep("=", 60))
+    print("INICIANDO DEMO VISUAL DE YIN YANG v24 - LIBRERÍA PROFESIONAL")
+    print(string.rep("=", 60))
+    
+    local ConfigCargada = LoadConfig()
+    local TemaInicial = "Dark"
+    if ConfigCargada and ConfigCargada.theme then
+        TemaInicial = ConfigCargada.theme
+    end
+
+    local DemoUI = _G.YinYang:CreateWindow("Yin Yang - DEMO v6",TemaInicial)
+    
+    DemoUI:SetTheme(TemaInicial)
+    
+    local TabFeatures = DemoUI:CreateTab("Features")
+    
+    TabFeatures:CreateLabel("Toggles", 14)
+    TabFeatures:CreateDivider()
+
+    local function createToggleWithFloat(tab, labelES, labelEN, default, callback)
+        return tab:CreateFloatingToggle(labelES, labelEN, default, callback)
+    end
+
+
+    createToggleWithFloat(TabFeatures, "Aimbot", "Aimbot", false, function(state)
+        print("Aimbot: " .. (state and "ON" or "OFF"))
+    end)
+
+    createToggleWithFloat(TabFeatures, "ESP", "ESP", false, function(state)
+        print("ESP: " .. (state and "ON" or "OFF"))
+    end)
+
+    createToggleWithFloat(TabFeatures, "GodMode", "GodMode", false, function(state)
+        print("GodMode: " .. (state and "ON" or "OFF"))
+    end)
+
+    TabFeatures:CreateDivider()
+    TabFeatures:CreateLabel("Botones Flotantes 🔘", 14)
+    TabFeatures:CreateDivider()
+
+    TabFeatures:CreateFloatingButton("Teleport Here", "Teleport Here", function()
+        print("[FloatingButton] Teleport Here → ejecutado")
+    end)
+
+    TabFeatures:CreateFloatingButton("Noclip", "Noclip", 3, function()
+        print("[FloatingButton] Noclip → ejecutado (cooldown 3s)")
+    end)
+
+    TabFeatures:CreateFloatingButton("Eliminar Entidad", "Kill Entity", 5, function()
+        print("[FloatingButton] Kill Entity → ejecutado (cooldown 5s)")
+    end)
+
+    TabFeatures:CreateDivider()
+    TabFeatures:CreateLabel("Sliders Premium v2.0 🚀", 14)
+    TabFeatures:CreateDivider()
+
+    local SliderTeleportSpeed = TabFeatures:CreateSlider("Teleport Speed", 1.0, 100.0, 23.1, function(val)
+        print("🚀 Teleport Speed: " .. string.format("%.2f", val))
+    end)
+
+    local SliderJumpHeight = TabFeatures:CreateSlider("Jump Height", 10.0, 300.0, 139.24, function(val)
+        print("⬆️  Jump Height: " .. string.format("%.2f", val))
+    end)
+
+    local SliderSpeed = TabFeatures:CreateSlider("Speed Multiplier", 0.5, 3.0, 1.5, function(val)
+        print("💨 Speed: " .. string.format("%.2f", val) .. "x")
+    end)
+
+    local SliderFOV = TabFeatures:CreateSlider("FOV", 30, 120, 70, function(val)
+        print("👁️  FOV: " .. string.format("%.0f", val))
+    end)
+
+    local SliderVolume = TabFeatures:CreateSlider("Volume", 0, 1.0, 0.5, function(val)
+        print("🔊 Volume: " .. string.format("%.1f%%", val * 100))
+    end)
 
 
     
