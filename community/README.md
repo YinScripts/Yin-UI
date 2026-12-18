@@ -26,3 +26,8 @@ El resolutor recibe un transporte HTTP del ejecutor y acepta imágenes mediante 
 
 
 La versión inicial del adaptador de temas solo acepta fondos que sean ID de Roblox. Los enlaces de GitHub se admiten como portadas mediante `github_images.lua`, pero todavía no como fondo del tema: la librería asigna el fondo directamente a ImageLabel y necesita convertir el enlace antes de poder usarlo. La integración y las pruebas de dispositivo siguen pendientes.
+
+
+## Prueba integrada local
+
+`test_integration.py` conecta el cliente, el adaptador de temas y el resolutor de imágenes con GUI y HTTP simulados: captura un tema, lo publica, muestra una portada GitHub simulada y lo aplica sin sobrescribir otro tema. Ejecutar junto con `node community/backend/test.mjs`, las pruebas individuales y la prueba en Roblox antes de activar el Worker. No prueba la red real ni reemplaza una prueba en el dispositivo.
