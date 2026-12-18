@@ -10,6 +10,7 @@ local custom,order,palettes={}, {}, {Senju=original}
 local current,allowSave,refreshes="Senju",true,0
 local runtime={
  customThemes=custom,customOrder=order,palettes=palettes,backgrounds={Senju="123"},
+ videos={Senju={Id="456",Looped=false,Volume=0.5}},sounds={Senju="789"},icons={Senju={Inicio="222"}},
  currentName=function() return current end,
  paletteToArray=function(c) return {c[1],c[2],c[3]} end,
  applyRuntime=function(name,data) palettes[name]=data.Palette;return true end,
@@ -22,6 +23,8 @@ local host=makeHooks(runtime)
 local adapter=makeAdapter(host)
 local data=assert(adapter.capture("theme"))
 assert(data.name=="Senju" and data.theme.Background=="123")
+assert(data.theme.Video=="456" and data.theme.VideoLooped==false and data.theme.VideoVolume==0.5)
+assert(data.theme.Sound=="789" and data.theme.TabIcons.Inicio=="222")
 local ok,name=adapter.apply("theme",data)
 assert(ok and current==name and custom[name] and palettes[name])
 assert(#order==1 and refreshes==1)

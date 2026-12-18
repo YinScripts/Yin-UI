@@ -31,7 +31,14 @@ return function(runtime)
             out[key] = value
         end
         local background = type(runtime.backgrounds) == "table" and runtime.backgrounds[name] or ""
-        return name, {Palette=out, Background=background or ""}
+        local video = type(runtime.videos) == "table" and runtime.videos[name] or nil
+        local sound = type(runtime.sounds) == "table" and runtime.sounds[name] or ""
+        local icons = type(runtime.icons) == "table" and runtime.icons[name] or nil
+        return name, {Palette=out, Background=background or "", Sound=sound or "",
+            Video=type(video) == "table" and video.Id or "",
+            VideoLooped=type(video) ~= "table" or video.Looped ~= false,
+            VideoVolume=type(video) == "table" and video.Volume or 0,
+            TabIcons=icons}
     end
     function host.themeExists(name)
         return runtime.customThemes[name] ~= nil or runtime.palettes[name] ~= nil
