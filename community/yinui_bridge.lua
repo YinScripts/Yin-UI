@@ -18,15 +18,18 @@ return function(deps)
         removeTheme = deps.removeTheme,
     })
     local resolve = deps.makeImageResolver(deps.request)
+    local config = type(deps.makeConfigAdapter) == "function" and deps.makeConfigAdapter(deps.window) or nil
     local options = {
         apiUrl = deps.apiUrl,
         request = deps.request,
         resolveImage = resolve,
         capture = function(category)
+            if category == "config" and config then return config.capture() end
             if category ~= "theme" then return nil, "Compartir configuraciones todavía no está disponible" end
             return adapter.capture(category)
         end,
         apply = function(category, data)
+            if category == "config" and config then return config.apply(data) end
             if category ~= "theme" then return false, "Aplicar configuraciones todavía no está disponible" end
             return adapter.apply(category, data)
         end,

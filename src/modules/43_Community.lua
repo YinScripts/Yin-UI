@@ -1,0 +1,550 @@
+-- Comunidad es optativa hasta que el servicio y las pruebas estén completos.
+if type(options.Comunidad) == 'table' then
+    local okCommunity, communityError = pcall(function()
+        local makeCommunityTab = (function()
+-- Pestaña Comunidad: el host suministra transporte y conversión de ajustes.
+return function(window, opts)
+    assert(type(window) == "table" and type(window.CreateTab) == "function", "Falta ventana Yin-UI")
+    opts = opts or {}
+    assert(type(opts.request) == "function", "Falta transporte HTTP")
+    assert(type(opts.apiUrl) == "string" and opts.apiUrl ~= "", "Falta URL de Comunidad")
+    local player = game:GetService("Players").LocalPlayer
+    local http = game:GetService("HttpService")
+    local tab = window:CreateTab("Comunidad", "Community", "rbxassetid://82910060656954")
+    local page = tab.Page
+    local root = Instance.new("Frame")
+    root.Name = "YinCommunity"
+    root.Size = UDim2.new(1, -12, 0, 0)
+    root.AutomaticSize = Enum.AutomaticSize.Y
+    root.BackgroundTransparency = 1
+    root.LayoutOrder = 1
+    root.Parent = page
+    local layout = Instance.new("UIListLayout")
+    layout.Padding = UDim.new(0, 8)
+    layout.SortOrder = Enum.SortOrder.LayoutOrder
+    layout.Parent = root
+    local order = 0
+    local function add(class, properties, parent)
+        local obj = Instance.new(class)
+        for k,v in pairs(properties) do obj[k] = v end
+        obj.Parent = parent or root
+        return obj
+    end
+    local function nextOrder() order = order + 1; return order end
+    local function label(text, height)
+        return add("TextLabel", {Size=UDim2.new(1,0,0,height or 25),BackgroundTransparency=1,
+            Text=text,TextColor3=Color3.fromRGB(240,240,245),Font=Enum.Font.Gotham,
+            TextSize=14,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,LayoutOrder=nextOrder()})
+    end
+    local function button(text, parent)
+        local b=add("TextButton", {Size=UDim2.new(1,0,0,42),BackgroundColor3=Color3.fromRGB(63,53,84),
+            Text=text,TextColor3=Color3.fromRGB(255,255,255),Font=Enum.Font.GothamBold,
+            TextSize=14,AutoButtonColor=true,LayoutOrder=nextOrder()},parent)
+        add("UICorner",{CornerRadius=UDim.new(0,9)},b)
+        return b
+    end
+    local function textbox(hint, maxLength)
+        local box=add("TextBox",{Size=UDim2.new(1,0,0,42),BackgroundColor3=Color3.fromRGB(38,38,47),
+            Text="",PlaceholderText=hint,TextColor3=Color3.fromRGB(255,255,255),
+            PlaceholderColor3=Color3.fromRGB(180,180,190),Font=Enum.Font.Gotham,
+            TextSize=14,ClearTextOnFocus=false,LayoutOrder=nextOrder()})
+        add("UICorner",{CornerRadius=UDim.new(0,8)},box)
+        box:GetPropertyChangedSignal("Text"):Connect(function()
+            if #box.Text > maxLength then box.Text=string.sub(box.Text,1,maxLength) end
+        end)
+        return box
+    end
+    label("Comunidad",30).Font=Enum.Font.GothamBold
+    label("Compartí temas y configuraciones con otros jugadores.",32)
+    local status=label("Preparando comunidad...",32)
+    local category="theme"
+    local selectCategory=button("Categoría: Temas")
+    local name=textbox("Nombre de la publicación",60)
+    local description=textbox("Descripción",240)
+    local image=textbox("Imagen: ID de Roblox o enlace directo de GitHub",500)
+    local publish=button("Publicar")
+    local refresh=button("Actualizar publicaciones")
+    local cards=add("Frame",{Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,
+        BackgroundTransparency=1,LayoutOrder=nextOrder()})
+    add("UIListLayout",{Padding=UDim.new(0,8),SortOrder=Enum.SortOrder.LayoutOrder},cards)
+    local busy=false
+    local function call(method,path,body)
+        local config={Url=opts.apiUrl..path,Method=method,Headers={["Content-Type"]="application/json"}}
+        if body then config.Body=http:JSONEncode(body) end
+        local response=opts.request(config)
+        if type(response) ~= "table" then error("Respuesta no disponible") end
+        local code=tonumber(response.StatusCode or response.Status or 0) or 0
+        if code < 200 or code >= 300 then error("HTTP "..tostring(code)) end
+        return http:JSONDecode(response.Body or "")
+    end
+    local function clearCards()
+        for _,child in ipairs(cards:GetChildren()) do if child:IsA("GuiObject") then child:Destroy() end end
+    end
+    local function showPosts()
+        if busy then return end
+        busy=true
+        status.Text="Cargando publicaciones..."
+        task.spawn(function()
+            local ok,res=pcall(call,"GET","/posts?category="..category)
+            if not root.Parent then return end
+            clearCards()
+            if not ok or type(res) ~= "table" or type(res.posts) ~= "table" then
+                status.Text="No se pudo cargar la comunidad."
+                busy=false
+                return
+            end
+            status.Text=#res.posts == 0 and "Todavía no hay publicaciones." or tostring(#res.posts).." publicaciones"
+            for _,post in ipairs(res.posts) do
+                local card=add("Frame",{Size=UDim2.new(1,0,0,104),BackgroundColor3=Color3.fromRGB(39,38,48),
+                    BorderSizePixel=0,LayoutOrder=nextOrder()},cards)
+                add("UICorner",{CornerRadius=UDim.new(0,9)},card)
+                local thumb=add("ImageLabel",{Size=UDim2.fromOffset(72,72),Position=UDim2.fromOffset(8,16),
+                    BackgroundColor3=Color3.fromRGB(55,53,65),Image="",ScaleType=Enum.ScaleType.Crop},card)
+                add("UICorner",{CornerRadius=UDim.new(0,8)},thumb)
+                local imageValue=tostring(post.image or "")
+                if imageValue:match("^%d+$") then
+                    thumb.Image="rbxassetid://"..imageValue
+                elseif imageValue ~= "" and type(opts.resolveImage) == "function" then
+                    task.spawn(function()
+                        local imageOk, resolved=pcall(opts.resolveImage,imageValue)
+                        if imageOk and type(resolved)=="string" and thumb.Parent then thumb.Image=resolved end
+                    end)
+                end
+                add("TextLabel",{Size=UDim2.new(1,-180,0,26),Position=UDim2.fromOffset(88,6),
+                    BackgroundTransparency=1,Text=tostring(post.title or ""),RichText=false,
+                    TextColor3=Color3.fromRGB(255,255,255),Font=Enum.Font.GothamBold,TextSize=14,
+                    TextTruncate=Enum.TextTruncate.AtEnd,TextXAlignment=Enum.TextXAlignment.Left},card)
+                add("TextLabel",{Size=UDim2.new(1,-180,0,54),Position=UDim2.fromOffset(88,34),
+                    BackgroundTransparency=1,Text=tostring(post.description or "").."\n"..tostring(post.author or ""),
+                    RichText=false,TextWrapped=true,TextColor3=Color3.fromRGB(198,198,207),
+                    Font=Enum.Font.Gotham,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left},card)
+                local apply=button("Aplicar",card)
+                apply.Size=UDim2.fromOffset(78,42)
+                apply.Position=UDim2.new(1,-88,0.5,-21)
+                apply.MouseButton1Click:Connect(function()
+                    if type(opts.apply) ~= "function" then status.Text="Aplicar todavía no está disponible."; return end
+                    local okApply,result=pcall(opts.apply,post.category,post.data)
+                    status.Text=okApply and result ~= false and "Aplicado." or "No se pudo aplicar."
+                end)
+            end
+            busy=false
+        end)
+    end
+    selectCategory.MouseButton1Click:Connect(function()
+        if busy then return end
+        category=category=="theme" and "config" or "theme"
+        selectCategory.Text=category=="theme" and "Categoría: Temas" or "Categoría: Configuraciones"
+        showPosts()
+    end)
+    refresh.MouseButton1Click:Connect(showPosts)
+    publish.MouseButton1Click:Connect(function()
+        if busy then return end
+        if type(opts.capture) ~= "function" then status.Text="Publicar todavía no está disponible."; return end
+        if name.Text:match("^%s*$") then status.Text="Escribí un nombre."; return end
+        local ok,data=pcall(opts.capture,category)
+        if not ok or type(data) ~= "table" then status.Text="No se pudieron leer los ajustes."; return end
+        local body={title=name.Text,description=description.Text,author=player.Name,authorId=tostring(player.UserId),
+            category=category,image=image.Text,data=data}
+        busy=true
+        status.Text="Publicando..."
+        task.spawn(function()
+            local success=pcall(call,"POST","/posts",body)
+            if not root.Parent then return end
+            busy=false
+            status.Text=success and "Publicado." or "No se pudo publicar. Revisá los datos."
+            if success then showPosts() end
+        end)
+    end)
+    showPosts()
+    return tab
+end
+
+        end)()
+        local makeThemeAdapter = (function()
+-- Adaptador de datos de temas. El host decide cómo guardar y aplicar.
+return function(host)
+    assert(type(host) == "table", "Falta adaptador de Yin-UI")
+    local keys = {"Background", "Secondary", "AccentOff", "Text", "TextDim", "Stroke", "Accent", "ToggleOn"}
+    local function cleanName(value)
+        if type(value) ~= "string" or #value > 48 or value:find("[%c]") then return nil end
+        value = value:match("^%s*(.-)%s*$")
+        if value == "" then return nil end
+        return value
+    end
+    local function image(value)
+        if value == nil or value == "" then return "" end
+        if type(value) ~= "string" or #value > 500 then return nil end
+        if value:match("^%d+$") or value:match("^rbxassetid://%d+$") then return value end
+        return nil
+    end
+    local function asset(value)
+        if value == nil or value == "" then return "" end
+        if type(value) ~= "string" or #value > 50 then return nil end
+        if value:match("^%d+$") or value:match("^rbxassetid://%d+$") then return value end
+        return nil
+    end
+    local function normalize(data)
+        if type(data) ~= "table" or type(data.Palette) ~= "table" then return nil, "Paleta inválida" end
+        local palette = {}
+        for _, key in ipairs(keys) do
+            local color = data.Palette[key]
+            if type(color) ~= "table" then return nil, "Falta un color" end
+            local copy = {}
+            for i = 1, 3 do
+                local value = color[i]
+                if type(value) ~= "number" or value ~= value or value < 0 or value > 255 or value % 1 ~= 0 then
+                    return nil, "Color inválido"
+                end
+                copy[i] = value
+            end
+            palette[key] = copy
+        end
+        local background = image(data.Background)
+        local sound, video = asset(data.Sound), asset(data.Video)
+        if background == nil or sound == nil or video == nil then return nil, "Recurso no compartible" end
+        local volume = data.VideoVolume
+        if volume ~= nil and (type(volume) ~= "number" or volume ~= volume or volume < 0 or volume > 1) then
+            return nil, "Volumen inválido"
+        end
+        local icons, count = {}, 0
+        if data.TabIcons ~= nil then
+            if type(data.TabIcons) ~= "table" then return nil, "Íconos inválidos" end
+            for key, value in pairs(data.TabIcons) do
+                count = count + 1
+                if count > 64 or type(key) ~= "string" or #key > 64 or key:find("[%c]") then return nil, "Íconos inválidos" end
+                local id = asset(value)
+                if id == nil then return nil, "Ícono no compartible" end
+                icons[key] = id
+            end
+        end
+        return {Palette=palette, Background=background, Sound=sound, Video=video,
+            VideoLooped=data.VideoLooped ~= false, VideoVolume=volume or 0, TabIcons=icons}
+    end
+    local adapter = {}
+    function adapter.capture(category)
+        if category ~= "theme" then return nil, "Solo temas por ahora" end
+        local name, data = host.getCurrentTheme()
+        name = cleanName(name)
+        if not name then return nil, "El tema no tiene nombre válido" end
+        local safe, err = normalize(data)
+        if not safe then return nil, err end
+        return {version=1, name=name, theme=safe}
+    end
+    function adapter.apply(category, data)
+        if category ~= "theme" or type(data) ~= "table" or data.version ~= 1 then return false, "Tema incompatible" end
+        local name = cleanName(data.name)
+        local safe, err = normalize(data.theme)
+        if not name or not safe then return false, err or "Nombre inválido" end
+        local base = "Comunidad - " .. name
+        local candidate = base
+        for i = 2, 1000 do
+            if not host.themeExists(candidate) then break end
+            candidate = base .. " (" .. i .. ")"
+        end
+        if host.themeExists(candidate) then return false, "No hay nombre disponible" end
+        local ok, installed = pcall(host.installTheme, candidate, safe)
+        if not ok or installed ~= true then return false, "No se pudo guardar" end
+        local active, result = pcall(host.activateTheme, candidate)
+        if not active or result == false then
+            pcall(host.removeTheme, candidate)
+            return false, "No se pudo aplicar"
+        end
+        return true, candidate
+    end
+    return adapter
+end
+
+        end)()
+        local makeImageResolver = (function()
+-- Resuelve portadas de GitHub a assets locales; el host aporta el transporte.
+return function(httpRequest)
+    assert(type(httpRequest) == "function", "Falta transporte HTTP")
+    local maxBytes = 2 * 1024 * 1024
+    local function looksLikeImage(data, extension)
+        if type(data) ~= "string" or #data < 12 or #data > maxBytes then return false end
+        if extension == "png" then return data:sub(1, 8) == "\137PNG\r\n\26\n" end
+        if extension == "jpg" or extension == "jpeg" then return data:sub(1, 3) == "\255\216\255" end
+        if extension == "webp" then return data:sub(1, 4) == "RIFF" and data:sub(9, 12) == "WEBP" end
+        return false
+    end
+    local function extensionOf(url)
+        if type(url) ~= "string" or #url > 500 then return nil end
+        if not url:match("^https://raw%.githubusercontent%.com/[%w_.%-]+/[%w_.%-]+/[%w%._%-%/]+$") then return nil end
+        local ext = url:match("%.([%a]+)$")
+        ext = ext and string.lower(ext)
+        if ext == "png" or ext == "jpg" or ext == "jpeg" or ext == "webp" then return ext end
+        return nil
+    end
+    return function(url)
+        local ext = extensionOf(url)
+        if not ext then return nil, "Enlace de imagen inválido" end
+        if type(readfile) ~= "function" or type(writefile) ~= "function"
+            or type(isfile) ~= "function" or type(getcustomasset) ~= "function" then
+            return nil, "El ejecutor no admite caché de imágenes"
+        end
+        local hash = 5381
+        for i = 1, #url do hash = (hash * 33 + string.byte(url, i)) % 4294967296 end
+        local directory = type(isfolder) == "function" and type(makefolder) == "function"
+        local prefix = directory and "yycommunity/img_" or "yycommunity_img_"
+        local file = prefix .. string.format("%08x", hash) .. "." .. ext
+        local meta = file .. ".url"
+        local cached = false
+        pcall(function()
+            if isfile(file) and isfile(meta) and readfile(meta) == url then
+                cached = looksLikeImage(readfile(file), ext)
+            end
+        end)
+        if not cached then
+            local ok, response = pcall(httpRequest, {Url=url, Method="GET"})
+            if not ok or type(response) ~= "table" then return nil, "No se pudo descargar" end
+            local status = tonumber(response.StatusCode or response.Status or 0) or 0
+            local data = response.Body
+            if status < 200 or status >= 300 or not looksLikeImage(data, ext) then return nil, "Imagen inválida o demasiado grande" end
+            local saved = pcall(function()
+                if directory and not isfolder("yycommunity") then makefolder("yycommunity") end
+                writefile(file, data)
+                writefile(meta, url)
+            end)
+            if not saved then return nil, "No se pudo guardar la imagen" end
+        end
+        local ok, result = pcall(getcustomasset, file)
+        if not ok or type(result) ~= "string" or result == "" then return nil, "No se pudo abrir la imagen" end
+        return result
+    end
+end
+
+        end)()
+        local makeConfigAdapter = (function()
+-- Ajustes visuales portables; no incluye favoritos, teclas ni datos personales.
+return function(window)
+    assert(type(window) == "table", "Falta ventana")
+    local function valid(data)
+        return type(data) == "table" and data.version == 1
+            and (data.size == "Small" or data.size == "Large")
+            and (data.iconLayout == "Original" or data.iconLayout == "Carousel")
+    end
+    return {
+        capture = function()
+            local data = {version=1, size=window.LibrarySizeMode or "Small", iconLayout=window.TabIconLayout or "Original"}
+            if not valid(data) then return nil, "Ajustes incompatibles" end
+            return data
+        end,
+        apply = function(data)
+            if not valid(data) then return false, "Ajustes incompatibles" end
+            if type(window.SetLibraryVersion) ~= "function" or type(window.SetTabIconLayout) ~= "function" then
+                return false, "Ajustes no disponibles"
+            end
+            local oldSize, oldLayout = window.LibrarySizeMode, window.TabIconLayout
+            local ok = pcall(function()
+                window:SetLibraryVersion(data.size == "Large")
+                window:SetTabIconLayout(data.iconLayout)
+            end)
+            if not ok then
+                pcall(window.SetLibraryVersion, window, oldSize == "Large")
+                pcall(window.SetTabIconLayout, window, oldLayout or "Original")
+                return false, "No se pudieron aplicar los ajustes"
+            end
+            return true
+        end,
+    }
+end
+
+        end)()
+        local makeHooks = (function()
+-- Conecta el registro privado de Yin-UI al adaptador de temas.
+-- La integración debe aportar persistencia con confirmación de escritura.
+return function(runtime)
+    assert(type(runtime) == "table", "Falta registro de Yin-UI")
+    for _, name in ipairs({"currentName", "paletteToArray", "applyRuntime", "clearRuntime", "persist", "setTheme"}) do
+        assert(type(runtime[name]) == "function", "Falta función: " .. name)
+    end
+    assert(type(runtime.customThemes) == "table" and type(runtime.customOrder) == "table", "Falta registro de temas personalizados")
+    assert(type(runtime.palettes) == "table", "Faltan paletas")
+    local keys = {"Background", "Secondary", "AccentOff", "Text", "TextDim", "Stroke", "Accent", "ToggleOn"}
+    local function removeOrder(name)
+        for i = #runtime.customOrder, 1, -1 do
+            if runtime.customOrder[i] == name then table.remove(runtime.customOrder, i) end
+        end
+    end
+    local function refresh()
+        if type(runtime.refresh) == "function" then pcall(runtime.refresh) end
+    end
+    local host = {}
+    function host.getCurrentTheme()
+        local name = runtime.currentName()
+        if type(name) ~= "string" then return nil, nil end
+        local custom = runtime.customThemes[name]
+        if custom then return name, custom end
+        local source = runtime.palettes[name]
+        if type(source) ~= "table" then return nil, nil end
+        local out = {}
+        for _, key in ipairs(keys) do
+            local ok, value = pcall(runtime.paletteToArray, source[key])
+            if not ok or type(value) ~= "table" then return nil, nil end
+            out[key] = value
+        end
+        local background = type(runtime.backgrounds) == "table" and runtime.backgrounds[name] or ""
+        local video = type(runtime.videos) == "table" and runtime.videos[name] or nil
+        local sound = type(runtime.sounds) == "table" and runtime.sounds[name] or ""
+        local icons = type(runtime.icons) == "table" and runtime.icons[name] or nil
+        return name, {Palette=out, Background=background or "", Sound=sound or "",
+            Video=type(video) == "table" and video.Id or "",
+            VideoLooped=type(video) ~= "table" or video.Looped ~= false,
+            VideoVolume=type(video) == "table" and video.Volume or 0,
+            TabIcons=icons}
+    end
+    function host.themeExists(name)
+        return runtime.customThemes[name] ~= nil or runtime.palettes[name] ~= nil
+    end
+    function host.installTheme(name, data)
+        if host.themeExists(name) then return false end
+        local applied, result = pcall(runtime.applyRuntime, name, data)
+        if not applied or result ~= true then pcall(runtime.clearRuntime, name); return false end
+        runtime.customThemes[name] = data
+        table.insert(runtime.customOrder, name)
+        local saved, persisted = pcall(runtime.persist)
+        if not saved or persisted ~= true then
+            runtime.customThemes[name] = nil
+            removeOrder(name)
+            pcall(runtime.clearRuntime, name)
+            return false
+        end
+        refresh()
+        return true
+    end
+    function host.activateTheme(name)
+        local ok, result = pcall(runtime.setTheme, name)
+        return ok and result ~= false
+    end
+    function host.removeTheme(name)
+        local previous = runtime.customThemes[name]
+        if previous == nil then return false end
+        local position
+        for i, value in ipairs(runtime.customOrder) do if value == name then position = i; break end end
+        runtime.customThemes[name] = nil
+        removeOrder(name)
+        pcall(runtime.clearRuntime, name)
+        local ok, saved = pcall(runtime.persist)
+        if not ok or saved ~= true then
+            runtime.customThemes[name] = previous
+            table.insert(runtime.customOrder, position or (#runtime.customOrder + 1), name)
+            pcall(runtime.applyRuntime, name, previous)
+            refresh()
+            return false
+        end
+        refresh()
+        return true
+    end
+    return host
+end
+
+        end)()
+        local makePersist = (function()
+-- Confirma escritura y lectura; conserva una copia previa antes de reemplazarla.
+-- Las funciones se inyectan desde Yin-UI para poder comprobar su disponibilidad.
+return function(io)
+    assert(type(io) == "table" and type(io.path) == "string", "Falta ruta")
+    for _, key in ipairs({"encode", "read", "write", "exists", "snapshot"}) do
+        assert(type(io[key]) == "function", "Falta función: " .. key)
+    end
+    local path = io.path
+    local backup = path .. ".comunidad.bak"
+    local function read(pathname)
+        local ok, value = pcall(io.read, pathname)
+        if ok and type(value) == "string" then return value end
+        return nil
+    end
+    local function writeChecked(pathname, value)
+        local ok = pcall(io.write, pathname, value)
+        return ok and read(pathname) == value
+    end
+    return function()
+        local encoded, data = pcall(function() return io.encode(io.snapshot()) end)
+        if not encoded or type(data) ~= "string" or data == "" then return false end
+        local checked, present = pcall(io.exists, path)
+        if not checked or type(present) ~= "boolean" then return false end
+        local previous
+        if present then
+            previous = read(path)
+            if not previous or not writeChecked(backup, previous) then return false end
+        end
+        if writeChecked(path, data) then return true end
+        if previous then writeChecked(path, previous) end
+        return false
+    end
+end
+
+        end)()
+        local attachBridge = (function()
+-- Une los componentes de Comunidad con el registro de temas de una ventana Yin-UI.
+-- El código que vive dentro de CreateWindow entrega las funciones privadas necesarias.
+return function(deps)
+    assert(type(deps) == "table" and type(deps.window) == "table", "Falta ventana")
+    assert(type(deps.makeThemeAdapter) == "function", "Falta adaptador de temas")
+    assert(type(deps.makeImageResolver) == "function", "Falta resolutor de imágenes")
+    assert(type(deps.createTab) == "function", "Falta interfaz de Comunidad")
+    assert(type(deps.request) == "function", "El ejecutor no admite HTTP")
+    assert(type(deps.apiUrl) == "string" and deps.apiUrl ~= "", "Falta URL de Comunidad")
+    for _, name in ipairs({"getCurrentTheme", "themeExists", "installTheme", "activateTheme", "removeTheme"}) do
+        assert(type(deps[name]) == "function", "Falta función de temas: " .. name)
+    end
+    local adapter = deps.makeThemeAdapter({
+        getCurrentTheme = deps.getCurrentTheme,
+        themeExists = deps.themeExists,
+        installTheme = deps.installTheme,
+        activateTheme = deps.activateTheme,
+        removeTheme = deps.removeTheme,
+    })
+    local resolve = deps.makeImageResolver(deps.request)
+    local config = type(deps.makeConfigAdapter) == "function" and deps.makeConfigAdapter(deps.window) or nil
+    local options = {
+        apiUrl = deps.apiUrl,
+        request = deps.request,
+        resolveImage = resolve,
+        capture = function(category)
+            if category == "config" and config then return config.capture() end
+            if category ~= "theme" then return nil, "Compartir configuraciones todavía no está disponible" end
+            return adapter.capture(category)
+        end,
+        apply = function(category, data)
+            if category == "config" and config then return config.apply(data) end
+            if category ~= "theme" then return false, "Aplicar configuraciones todavía no está disponible" end
+            return adapter.apply(category, data)
+        end,
+    }
+    return deps.createTab(deps.window, options)
+end
+
+        end)()
+
+        local settings = options.Comunidad
+        local httpRequest = settings.request or (syn and syn.request) or (http and http.request) or fluxus_request or http_request or request
+        assert(type(httpRequest) == "function", "El ejecutor no admite HTTP")
+        assert(type(settings.apiUrl) == "string" and settings.apiUrl ~= "", "Falta URL de Comunidad")
+        local persist = function() return false end
+        if type(readfile) == "function" and type(writefile) == "function" and type(isfile) == "function" then
+            persist = makePersist({path=CUSTOM_THEMES_FILE, read=readfile, write=writefile, exists=isfile,
+                encode=function(value) return HttpService:JSONEncode(value) end,
+                snapshot=function() return {Themes=CustomThemes, Order=CustomThemeOrder} end})
+        end
+        local host = makeHooks({
+            customThemes=CustomThemes, customOrder=CustomThemeOrder, palettes=ThemePalettes,
+            backgrounds=ThemeBackgroundImages, videos=ThemeBackgroundVideos,
+            sounds=ThemeClickSounds, icons=ThemeTabIcons,
+            currentName=function() return Window.CurrentTheme end,
+            paletteToArray=colorToArray, applyRuntime=applyCustomThemeToRuntime,
+            clearRuntime=function(name)
+                ThemePalettes[name]=nil; ThemeBackgroundImages[name]=nil; ThemeBackgroundVideos[name]=nil
+                ThemeClickSounds[name]=nil; ThemeTabIcons[name]=nil
+            end,
+            persist=persist,
+            setTheme=function(name) Window:SetTheme(name); return Window.CurrentTheme == name end,
+            refresh=function() if Window._RefreshCommunityThemes then Window._RefreshCommunityThemes() end end,
+        })
+        host.window=Window; host.apiUrl=settings.apiUrl; host.request=httpRequest
+        host.makeThemeAdapter=makeThemeAdapter; host.makeImageResolver=makeImageResolver
+        host.makeConfigAdapter=makeConfigAdapter; host.createTab=makeCommunityTab
+        Window.CommunityTab=attachBridge(host)
+    end)
+    if not okCommunity then warn("[Yin Comunidad] " .. tostring(communityError)) end
+end

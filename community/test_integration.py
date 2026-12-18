@@ -8,11 +8,13 @@ client=Path("client.lua").read_text()
 theme=Path("theme_adapter.lua").read_text()
 images=Path("github_images.lua").read_text()
 bridge=Path("yinui_bridge.lua").read_text()
+config=Path("config_adapter.lua").read_text()
 test=pre
 test += "\nlocal attach=(function()\n"+client+"\nend)()\n"
 test += "\nlocal makeTheme=(function()\n"+theme+"\nend)()\n"
 test += "\nlocal makeImage=(function()\n"+images+"\nend)()\n"
 test += "\nlocal attachBridge=(function()\n"+bridge+"\nend)()\n"
+test += "\nlocal makeConfig=(function()\n"+config+"\nend)()\n"
 test += r'''
 local current, records, requests = nil, {}, {}
 local disk={}
@@ -50,12 +52,16 @@ local function request(req)
 end
 local root=Instance.new("Frame");root.Parent=Instance.new("Frame")
 local window={CreateTab=function() return {Page=root} end}
+window.LibrarySizeMode="Large";window.TabIconLayout="Carousel"
+function window:SetLibraryVersion(v) self.LibrarySizeMode=v and "Large" or "Small" end
+function window:SetTabIconLayout(v) self.TabIconLayout=v end
 host.window=window
 host.apiUrl="https://test"
 host.request=request
 host.makeThemeAdapter=makeTheme
 host.makeImageResolver=makeImage
 host.createTab=attach
+host.makeConfigAdapter=makeConfig
 attachBridge(host)
 local function find(class,text)
  for _,o in ipairs(all) do if not o.dead and o.ClassName==class and (o.Text==text or o.PlaceholderText==text) then return o end end
@@ -71,7 +77,18 @@ assert(stored["Comunidad - Original"].existing and stored[selected].Palette.Acce
 local found=false
 for _,o in ipairs(all) do if not o.dead and o.ClassName=="ImageLabel" and type(o.Image)=="string" and o.Image:match("^asset:") then found=true end end
 assert(found,"portada GitHub resuelta")
-print("OK: publicar tema, renderizar portada GitHub y aplicar sin sobrescribir (simulado)")
+find("TextButton","Categoría: Temas").click()
+find("TextBox","Nombre de la publicación").Text="Mi configuración"
+find("TextButton","Publicar").click()
+assert(records[2].data.size=="Large" and records[2].data.iconLayout=="Carousel")
+window.LibrarySizeMode="Small";window.TabIconLayout="Original"
+local last
+for _,o in ipairs(all) do if not o.dead and o.ClassName=="TextButton" and o.Text=="Aplicar" then last=o end end
+assert(last);last.click()
+assert(window.LibrarySizeMode=="Large" and window.TabIconLayout=="Carousel")
+local c=makeConfig(window)
+assert(not c.apply({version=1,size="Bad",iconLayout="Original"}))
+print("OK: publicación y aplicación de temas y ajustes, portada GitHub (simulado)")
 '''
 lib=ctypes.CDLL("liblua5.4.so.0");lib.luaL_newstate.restype=ctypes.c_void_p
 lib.luaL_openlibs.argtypes=[ctypes.c_void_p]
