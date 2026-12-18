@@ -60,13 +60,20 @@ return function(window, opts)
     local image=textbox("Imagen: ID de Roblox o enlace directo de GitHub",500)
     local publish=button("Publicar")
     local refresh=button("Actualizar publicaciones")
+    local adminToggle=button("Administración")
+    local adminBox=textbox("Clave de administración",200)
+    adminBox.Visible=false
+    local adminSubmit=button("Usar clave")
+    adminSubmit.Visible=false
     local cards=add("Frame",{Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,
         BackgroundTransparency=1,LayoutOrder=nextOrder()})
     add("UIListLayout",{Padding=UDim.new(0,8),SortOrder=Enum.SortOrder.LayoutOrder},cards)
     local busy=false
-    local function call(method,path,body)
+    local adminKey=nil
+    local function call(method,path,body,secret)
         local config={Url=opts.apiUrl..path,Method=method,Headers={["Content-Type"]="application/json"}}
         if body then config.Body=http:JSONEncode(body) end
+        if secret then config.Headers.Authorization="Bearer "..secret end
         local response=opts.request(config)
         if type(response) ~= "table" then error("Respuesta no disponible") end
         local code=tonumber(response.StatusCode or response.Status or 0) or 0
@@ -122,10 +129,59 @@ return function(window, opts)
                     local okApply,result=pcall(opts.apply,post.category,post.data)
                     status.Text=okApply and result ~= false and "Aplicado." or "No se pudo aplicar."
                 end)
+                if adminKey and type(post.id)=="string" and post.id:match("^[%da-fA-F%-]+$") and #post.id==36 then
+                    apply.Size=UDim2.fromOffset(78,34)
+                    apply.Position=UDim2.new(1,-88,0,12)
+                    local remove=button("Eliminar",card)
+                    remove.Size=UDim2.fromOffset(78,34)
+                    remove.Position=UDim2.new(1,-88,0,58)
+                    local confirmDelete=false
+                    remove.MouseButton1Click:Connect(function()
+                        if busy or not adminKey then return end
+                        if not confirmDelete then
+                            confirmDelete=true
+                            remove.Text="¿Eliminar?"
+                            status.Text="Tocá otra vez para eliminar esta publicación."
+                            return
+                        end
+                        busy=true
+                        status.Text="Eliminando publicación..."
+                        local secret=adminKey
+                        task.spawn(function()
+                            local okDelete,result=pcall(call,"DELETE","/posts/"..post.id,nil,secret)
+                            if not root.Parent then return end
+                            busy=false
+                            if okDelete and type(result)=="table" and result.deleted==true then
+                                status.Text="Publicación eliminada."
+                                showPosts()
+                            else
+                                status.Text="No se pudo eliminar. Revisá la clave."
+                            end
+                        end)
+                    end)
+                end
             end
             busy=false
         end)
     end
+    adminToggle.MouseButton1Click:Connect(function()
+        if adminKey then
+            adminKey=nil; adminBox.Text=""; adminBox.Visible=false; adminSubmit.Visible=false
+            status.Text="Administración cerrada."
+            showPosts()
+        else
+            adminBox.Visible=not adminBox.Visible
+            adminSubmit.Visible=adminBox.Visible
+        end
+    end)
+    adminSubmit.MouseButton1Click:Connect(function()
+        local value=adminBox.Text
+        adminBox.Text=""
+        if value=="" then status.Text="Escribí la clave de administración."; return end
+        adminKey=value;adminBox.Visible=false;adminSubmit.Visible=false
+        status.Text="Clave cargada; se comprobará al eliminar."
+        showPosts()
+    end)
     selectCategory.MouseButton1Click:Connect(function()
         if busy then return end
         category=category=="theme" and "config" or "theme"

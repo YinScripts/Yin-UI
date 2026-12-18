@@ -25,10 +25,10 @@ Color3={fromRGB=function() return {} end}
 Enum={AutomaticSize={Y=1},SortOrder={LayoutOrder=1},Font={Gotham=1,GothamBold=2},TextXAlignment={Left=1},TextTruncate={AtEnd=1},ScaleType={Crop=1}}
 task={spawn=function(fn) fn() end}
 local sent={}
-local item={title="Tema uno",description="Azul",author="User",category="theme",image="123",data={value=1}}
+local item={id="12345678-1234-1234-1234-123456789abc",title="Tema uno",description="Azul",author="User",category="theme",image="123",data={value=1}}
 local http={
  JSONEncode=function(_,body) sent.body=body; return "encoded" end,
- JSONDecode=function(_,body) if body=="list" then return {posts={item}} else return {id="id"} end end
+ JSONDecode=function(_,body) if body=="list" then return {posts={item}} elseif body=="deleted" then return {deleted=true} else return {id="id"} end end
 }
 local player={Name="User",UserId=123}
 game={GetService=function(_,s) if s=="Players" then return {LocalPlayer=player} end if s=="HttpService" then return http end end}
@@ -44,6 +44,10 @@ local applied
 local opts={apiUrl="https://test",request=function(req)
  requests[#requests+1]=req
  if req.Method=="GET" then return {StatusCode=200,Body="list"} end
+ if req.Method=="DELETE" then
+  if req.Headers.Authorization=="Bearer clave-prueba" then return {StatusCode=200,Body="deleted"} end
+  return {StatusCode=403,Body="denied"}
+ end
  return {StatusCode=201,Body="ok"}
 end,capture=function(c) return {value=2} end,apply=function(c,v) applied={c,v}; return true end}
 local tab=attach(window,opts)
@@ -59,7 +63,16 @@ local publish=find("TextButton","Publicar"); assert(publish and publish.click); 
 assert(#requests==3 and requests[2].Method=="POST" and sent.body.title=="Nuevo")
 local category=find("TextButton","Categoría: Temas"); category.click()
 assert(requests[#requests].Url:find("category=config",1,true))
-print("OK: interfaz, carga, publicación y categorías con adaptadores simulados")
+find("TextButton","Administración").click()
+local secret=find("TextBox","Clave de administración");secret.Text="clave-prueba"
+find("TextButton","Usar clave").click()
+assert(secret.Text=="", "la clave no queda en el campo")
+local remove
+for i=#all,1,-1 do local o=all[i];if not o.dead and o.ClassName=="TextButton" and o.Text=="Eliminar" then remove=o;break end end
+assert(remove);local before=#requests;remove.click();assert(#requests==before, "primer toque pide confirmación")
+remove.click();assert(requests[before+1].Method=="DELETE" and requests[before+1].Headers.Authorization=="Bearer clave-prueba")
+find("TextButton","Administración").click()
+print("OK: interfaz, publicación, filtros y administración con transporte simulado")
 '''
 lib=ctypes.CDLL("liblua5.4.so.0")
 lib.luaL_newstate.restype=ctypes.c_void_p
