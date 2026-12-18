@@ -5,7 +5,7 @@ test="local make=(function()\n"+source+"\nend)()\n"+r'''
 local disk, calls={},0
 function isfile(p) return disk[p]~=nil end
 function readfile(p) return assert(disk[p]) end
-function writefile(p,v) disk[p]=v end
+function writefile(p,v) assert(not p:match("%.url$"), "Delta rechaza extensión url"); disk[p]=v end
 function isfolder() return true end
 function makefolder() end
 function getcustomasset(p) assert(disk[p]); return "asset:"..p end

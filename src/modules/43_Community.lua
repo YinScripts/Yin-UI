@@ -287,7 +287,7 @@ return function(httpRequest)
         local directory = type(isfolder) == "function" and type(makefolder) == "function"
         local prefix = directory and "yycommunity/img_" or "yycommunity_img_"
         local file = prefix .. string.format("%08x", hash) .. "." .. ext
-        local meta = file .. ".url"
+        local meta = file .. ".txt"
         local cached = false
         pcall(function()
             if isfile(file) and isfile(meta) and readfile(meta) == url then
