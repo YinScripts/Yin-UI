@@ -1,0 +1,156 @@
+-- Pestaña Comunidad: el host suministra transporte y conversión de ajustes.
+return function(window, opts)
+    assert(type(window) == "table" and type(window.CreateTab) == "function", "Falta ventana Yin-UI")
+    opts = opts or {}
+    assert(type(opts.request) == "function", "Falta transporte HTTP")
+    assert(type(opts.apiUrl) == "string" and opts.apiUrl ~= "", "Falta URL de Comunidad")
+    local player = game:GetService("Players").LocalPlayer
+    local http = game:GetService("HttpService")
+    local tab = window:CreateTab("Comunidad", "Community", "rbxassetid://82910060656954")
+    local page = tab.Page
+    local root = Instance.new("Frame")
+    root.Name = "YinCommunity"
+    root.Size = UDim2.new(1, -12, 0, 0)
+    root.AutomaticSize = Enum.AutomaticSize.Y
+    root.BackgroundTransparency = 1
+    root.LayoutOrder = 1
+    root.Parent = page
+    local layout = Instance.new("UIListLayout")
+    layout.Padding = UDim.new(0, 8)
+    layout.SortOrder = Enum.SortOrder.LayoutOrder
+    layout.Parent = root
+    local order = 0
+    local function add(class, properties, parent)
+        local obj = Instance.new(class)
+        for k,v in pairs(properties) do obj[k] = v end
+        obj.Parent = parent or root
+        return obj
+    end
+    local function nextOrder() order = order + 1; return order end
+    local function label(text, height)
+        return add("TextLabel", {Size=UDim2.new(1,0,0,height or 25),BackgroundTransparency=1,
+            Text=text,TextColor3=Color3.fromRGB(240,240,245),Font=Enum.Font.Gotham,
+            TextSize=14,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,LayoutOrder=nextOrder()})
+    end
+    local function button(text, parent)
+        local b=add("TextButton", {Size=UDim2.new(1,0,0,42),BackgroundColor3=Color3.fromRGB(63,53,84),
+            Text=text,TextColor3=Color3.fromRGB(255,255,255),Font=Enum.Font.GothamBold,
+            TextSize=14,AutoButtonColor=true,LayoutOrder=nextOrder()},parent)
+        add("UICorner",{CornerRadius=UDim.new(0,9)},b)
+        return b
+    end
+    local function textbox(hint, maxLength)
+        local box=add("TextBox",{Size=UDim2.new(1,0,0,42),BackgroundColor3=Color3.fromRGB(38,38,47),
+            Text="",PlaceholderText=hint,TextColor3=Color3.fromRGB(255,255,255),
+            PlaceholderColor3=Color3.fromRGB(180,180,190),Font=Enum.Font.Gotham,
+            TextSize=14,ClearTextOnFocus=false,LayoutOrder=nextOrder()})
+        add("UICorner",{CornerRadius=UDim.new(0,8)},box)
+        box:GetPropertyChangedSignal("Text"):Connect(function()
+            if #box.Text > maxLength then box.Text=string.sub(box.Text,1,maxLength) end
+        end)
+        return box
+    end
+    label("Comunidad",30).Font=Enum.Font.GothamBold
+    label("Compartí temas y configuraciones con otros jugadores.",32)
+    local status=label("Preparando comunidad...",32)
+    local category="theme"
+    local selectCategory=button("Categoría: Temas")
+    local name=textbox("Nombre de la publicación",60)
+    local description=textbox("Descripción",240)
+    local image=textbox("Imagen: ID de Roblox o enlace directo de GitHub",500)
+    local publish=button("Publicar")
+    local refresh=button("Actualizar publicaciones")
+    local cards=add("Frame",{Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,
+        BackgroundTransparency=1,LayoutOrder=nextOrder()})
+    add("UIListLayout",{Padding=UDim.new(0,8),SortOrder=Enum.SortOrder.LayoutOrder},cards)
+    local busy=false
+    local function call(method,path,body)
+        local config={Url=opts.apiUrl..path,Method=method,Headers={["Content-Type"]="application/json"}}
+        if body then config.Body=http:JSONEncode(body) end
+        local response=opts.request(config)
+        if type(response) ~= "table" then error("Respuesta no disponible") end
+        local code=tonumber(response.StatusCode or response.Status or 0) or 0
+        if code < 200 or code >= 300 then error("HTTP "..tostring(code)) end
+        return http:JSONDecode(response.Body or "")
+    end
+    local function clearCards()
+        for _,child in ipairs(cards:GetChildren()) do if child:IsA("GuiObject") then child:Destroy() end end
+    end
+    local function showPosts()
+        if busy then return end
+        busy=true
+        status.Text="Cargando publicaciones..."
+        task.spawn(function()
+            local ok,res=pcall(call,"GET","/posts?category="..category)
+            if not root.Parent then return end
+            clearCards()
+            if not ok or type(res) ~= "table" or type(res.posts) ~= "table" then
+                status.Text="No se pudo cargar la comunidad."
+                busy=false
+                return
+            end
+            status.Text=#res.posts == 0 and "Todavía no hay publicaciones." or tostring(#res.posts).." publicaciones"
+            for _,post in ipairs(res.posts) do
+                local card=add("Frame",{Size=UDim2.new(1,0,0,104),BackgroundColor3=Color3.fromRGB(39,38,48),
+                    BorderSizePixel=0,LayoutOrder=nextOrder()},cards)
+                add("UICorner",{CornerRadius=UDim.new(0,9)},card)
+                local thumb=add("ImageLabel",{Size=UDim2.fromOffset(72,72),Position=UDim2.fromOffset(8,16),
+                    BackgroundColor3=Color3.fromRGB(55,53,65),Image="",ScaleType=Enum.ScaleType.Crop},card)
+                add("UICorner",{CornerRadius=UDim.new(0,8)},thumb)
+                local imageValue=tostring(post.image or "")
+                if imageValue:match("^%d+$") then
+                    thumb.Image="rbxassetid://"..imageValue
+                elseif imageValue ~= "" and type(opts.resolveImage) == "function" then
+                    task.spawn(function()
+                        local imageOk, resolved=pcall(opts.resolveImage,imageValue)
+                        if imageOk and type(resolved)=="string" and thumb.Parent then thumb.Image=resolved end
+                    end)
+                end
+                add("TextLabel",{Size=UDim2.new(1,-180,0,26),Position=UDim2.fromOffset(88,6),
+                    BackgroundTransparency=1,Text=tostring(post.title or ""),RichText=false,
+                    TextColor3=Color3.fromRGB(255,255,255),Font=Enum.Font.GothamBold,TextSize=14,
+                    TextTruncate=Enum.TextTruncate.AtEnd,TextXAlignment=Enum.TextXAlignment.Left},card)
+                add("TextLabel",{Size=UDim2.new(1,-180,0,54),Position=UDim2.fromOffset(88,34),
+                    BackgroundTransparency=1,Text=tostring(post.description or "").."\n"..tostring(post.author or ""),
+                    RichText=false,TextWrapped=true,TextColor3=Color3.fromRGB(198,198,207),
+                    Font=Enum.Font.Gotham,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left},card)
+                local apply=button("Aplicar",card)
+                apply.Size=UDim2.fromOffset(78,42)
+                apply.Position=UDim2.new(1,-88,0.5,-21)
+                apply.MouseButton1Click:Connect(function()
+                    if type(opts.apply) ~= "function" then status.Text="Aplicar todavía no está disponible."; return end
+                    local okApply,result=pcall(opts.apply,post.category,post.data)
+                    status.Text=okApply and result ~= false and "Aplicado." or "No se pudo aplicar."
+                end)
+            end
+            busy=false
+        end)
+    end
+    selectCategory.MouseButton1Click:Connect(function()
+        if busy then return end
+        category=category=="theme" and "config" or "theme"
+        selectCategory.Text=category=="theme" and "Categoría: Temas" or "Categoría: Configuraciones"
+        showPosts()
+    end)
+    refresh.MouseButton1Click:Connect(showPosts)
+    publish.MouseButton1Click:Connect(function()
+        if busy then return end
+        if type(opts.capture) ~= "function" then status.Text="Publicar todavía no está disponible."; return end
+        if name.Text:match("^%s*$") then status.Text="Escribí un nombre."; return end
+        local ok,data=pcall(opts.capture,category)
+        if not ok or type(data) ~= "table" then status.Text="No se pudieron leer los ajustes."; return end
+        local body={title=name.Text,description=description.Text,author=player.Name,authorId=tostring(player.UserId),
+            category=category,image=image.Text,data=data}
+        busy=true
+        status.Text="Publicando..."
+        task.spawn(function()
+            local success=pcall(call,"POST","/posts",body)
+            if not root.Parent then return end
+            busy=false
+            status.Text=success and "Publicado." or "No se pudo publicar. Revisá los datos."
+            if success then showPosts() end
+        end)
+    end)
+    showPosts()
+    return tab
+end
