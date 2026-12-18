@@ -26,7 +26,9 @@ const db = { prepare(sql) { return { bind(...args) { return {
   async all() {
     const category=sql.includes("category = ?") ? args[1] : null;
     const limit=Number(args[args.length-1]);
-    return {results:posts.filter(p=>p.seq < Number(args[0]) && (!category || p.category===category)).slice().reverse().slice(0,limit)};
+    return {results:posts.filter(p=>p.seq < Number(args[0]) && (!category || p.category===category))
+      .filter(p => !sql.includes("json_extract") || (sql.includes("IS NOT 'toggle'") ? JSON.parse(p.payload).kind !== "toggle" : JSON.parse(p.payload).kind === "toggle"))
+      .slice().reverse().slice(0,limit)};
   }
 }; } }; } };
 const env={DB:db,ADMIN_SECRET:"local-test-secret"};
@@ -46,4 +48,10 @@ r=await request("/posts");assert.equal((await r.json()).posts.length,0);
 for (let i=0;i<19;i++) { r=await request("/posts",{method:"POST",body:JSON.stringify(good)});assert.equal(r.status,201); }
 r=await request("/posts",{method:"POST",body:JSON.stringify(good)});assert.equal(r.status,429);
 r=await request("/posts",{method:"POST",headers:{"cf-connecting-ip":"192.0.2.2"},body:JSON.stringify(good)});assert.equal(r.status,201);
-console.log("OK: publicación, lectura, filtros, eliminación y límite por conexión");
+const toggle={...good,category:"toggle",data:{kind:"toggle",version:1,design:{Shape:"Round"},action:{type:"code",code:"return 42"}}};
+r=await request("/posts",{method:"POST",headers:{"cf-connecting-ip":"192.0.2.3"},body:JSON.stringify(toggle)});assert.equal(r.status,201);
+r=await request("/posts?category=toggle");let toggles=await r.json();assert.equal(toggles.posts.length,1);assert.equal(toggles.posts[0].category,"toggle");assert.equal(toggles.posts[0].data.action.code,"return 42");
+r=await request("/posts?category=config");assert.equal((await r.json()).posts.length,0);
+r=await request("/posts",{method:"POST",headers:{"cf-connecting-ip":"192.0.2.4"},body:JSON.stringify({...toggle,data:{...toggle.data,action:{type:"code",code:"x".repeat(8001)}}})});assert.equal(r.status,400);
+r=await request("/posts",{method:"POST",body:JSON.stringify({...toggle,category:"config"})});assert.equal(r.status,400);
+console.log("OK: publicaciones, filtros, límites y toggles como datos");
