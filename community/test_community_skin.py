@@ -16,6 +16,9 @@ local function find(cls,text)for _,o in ipairs(all)do if not o.dead and o.ClassN
 local box=assert(find("TextBox","Nombre de la publicación"));local plus=assert(find("TextButton","+"));local bar
 for _,o in ipairs(all)do if o.Name=="YinCommunityNavigation" then bar=o end end
 assert(box.BackgroundColor3=="surface1" and plus.BackgroundColor3=="accent1" and bar.BackgroundColor3=="bg1")
+assert(bar.BackgroundTransparency==1 and box.BackgroundTransparency==0.30)
+local themes=assert(find("TextButton","Temas"));assert(themes.BackgroundTransparency==1)
+themes.click();assert(themes.BackgroundTransparency==0.72 and themes.BackgroundColor3=="accent1")
 assert(#icons==4 and icons[1][2]=="Themes" and icons[2][2]=="Settings")
 theme={Background="bg2",Secondary="surface2",Accent="accent2",AccentText="contrast2",Text="text2",TextDim="dim2"};refresh()
 assert(box.BackgroundColor3=="surface2" and box.TextColor3=="text2" and plus.BackgroundColor3=="accent2" and bar.BackgroundColor3=="bg2")

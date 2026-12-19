@@ -1,4 +1,14 @@
-l response=opts.request(config)
+Submit.Visible=false end
+    end
+    showComposer(false)
+    local busy=false
+    local adminKey=nil
+    local nextCursor=nil
+    local function call(method,path,body,secret)
+        local config={Url=opts.apiUrl..path,Method=method,Headers={["Content-Type"]="application/json"}}
+        if body then config.Body=http:JSONEncode(body) end
+        if secret then config.Headers.Authorization="Bearer "..secret end
+        local response=opts.request(config)
         if type(response) ~= "table" then error("Respuesta no disponible") end
         local code=tonumber(response.StatusCode or response.Status or 0) or 0
         if code < 200 or code >= 300 then error("HTTP "..tostring(code)) end
@@ -134,6 +144,7 @@ l response=opts.request(config)
     local nav=Instance.new("Frame")
     nav.Name="YinCommunityNavigation";nav.Size=UDim2.new(1,0,0,52);nav.Position=UDim2.new(0,0,1,-52)
     nav.BackgroundColor3=Color3.fromRGB(22,20,30);nav.BorderSizePixel=0;nav.ZIndex=30;nav.Parent=page.Parent
+    nav.BackgroundTransparency=1
     style(nav,"bar")
     local function syncNav()nav.Visible=page.Visible end
     page:GetPropertyChangedSignal("Visible"):Connect(syncNav);syncNav()
@@ -144,8 +155,13 @@ l response=opts.request(config)
         local b=Instance.new("TextButton");b.Name="CommunityNav"..i;b.Size=UDim2.new(.2,-2,1,-8);b.Position=UDim2.new((i-1)*.2,1,0,4)
         b.BackgroundColor3=item[2]=="compose" and Color3.fromRGB(158,72,210) or Color3.fromRGB(38,35,48)
         b.Text=item[1];b.TextColor3=Color3.fromRGB(255,255,255);b.Font=Enum.Font.GothamBold;b.TextSize=item[2]=="compose" and 26 or 12;b.ZIndex=31;b.Parent=nav
-        style(b,item[2]=="compose" and "accent" or "button")
-        navButtons[#navButtons+1]={button=b,category=item[2]}
+        style(b,item[2]=="compose" and "accent" or "nav")
+        b.BackgroundTransparency=item[2]=="compose" and 0.55 or 1
+        local marker=Instance.new("Frame");marker.Name="ActiveMarker";marker.Size=UDim2.new(0,3,0.55,0);marker.Position=UDim2.new(0,3,0.225,0)
+        marker.BorderSizePixel=0;marker.Visible=false;marker.ZIndex=32;marker.Parent=b
+        style(marker,"marker")
+        local markerCorner=Instance.new("UICorner");markerCorner.CornerRadius=UDim.new(1,0);markerCorner.Parent=marker
+        navButtons[#navButtons+1]={button=b,category=item[2],marker=marker}
         local c=Instance.new("UICorner");c.CornerRadius=UDim.new(0,10);c.Parent=b
         if item[2]~="compose" and type(opts.bindNavIcon)=="function" then
             local icon=Instance.new("ImageLabel");icon.Name="CommunityIcon";icon.Size=UDim2.fromOffset(20,20);icon.Position=UDim2.new(.5,-10,0,2)
@@ -158,7 +174,14 @@ l response=opts.request(config)
             if busy then return end
             if item[2]=="compose" then showComposer(true);return end
             filter=filter==item[2] and "all" or item[2]
-            for _,entry in ipairs(navButtons) do style(entry.button,(entry.category=="compose" or entry.category==filter) and "accent" or "button") end
+            for _,entry in ipairs(navButtons) do
+                local selected=entry.category==filter
+                style(entry.button,entry.category=="compose" and "accent" or (selected and "navactive" or "nav"))
+                entry.button.BackgroundTransparency=entry.category=="compose" and 0.55 or (selected and 0.72 or 1)
+                entry.marker.Visible=selected
+                local ok,t=pcall(opts.getTheme or function()return nil end)
+                if ok and t and t.Accent then entry.marker.BackgroundColor3=t.Accent end
+            end
             showComposer(false);showPosts()
         end)
     end
@@ -804,27 +827,4 @@ end
                     encode=function(value) return HttpService:JSONEncode(value) end,
                     snapshot=function() return {Version=1,Global=studio.Data.Global,Overrides=studio.Data.Overrides} end})
                 local previous=studio.Copy(studio.Data.Global)
-                studio.Data.Global=studio.Sanitize(design,false)
-                if not save() then studio.Data.Global=previous;return false end
-                studio.ApplyAll()
-                if target then
-                    local label=type(title)=="string" and title:sub(1,60) or "Toggle compartido"
-                    if not installed or not installed.install(action.id,label) then
-                        studio.Data.Global=previous;save();studio.ApplyAll();return false
-                    end
-                end
-                return true
-            end,
-        }
-        Window.CommunityTab=attachBridge(host)
-        local installPath="yin_yang_community_toggles.json"
-        installed=makeToggleStore({
-            load=function()
-                if type(isfile)~="function" or type(readfile)~="function" or type(writefile)~="function" then return false,{} end
-                local ok,exists=pcall(isfile,installPath)
-                if not ok then return false,{} end
-                if not exists then return true,{} end
-                local valid,data=pcall(function()return HttpService:JSONDecode(readfile(installPath))end)
-                if not valid or type(data)~="table" or data.Version~=1 or type(data.Items)~="table" then return false,{} end
-                return true,data.Items
-            end,
+         

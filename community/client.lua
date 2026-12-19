@@ -29,6 +29,9 @@ return function(window, opts)
         if type(opts.getTheme)~="function" then return end
         local ok,t=pcall(opts.getTheme);if not ok or type(t)~="table" then return end
         if role=="accent" then obj.BackgroundColor3=t.Accent;obj.TextColor3=t.AccentText or t.Text
+        elseif role=="navactive" then obj.BackgroundColor3=t.Accent;obj.TextColor3=t.Text
+        elseif role=="nav" then obj.BackgroundColor3=t.Background;obj.TextColor3=t.Text
+        elseif role=="marker" then obj.BackgroundColor3=t.Accent
         elseif role=="button" then obj.BackgroundColor3=t.Secondary;obj.TextColor3=t.Text
         elseif role=="input" then obj.BackgroundColor3=t.Secondary;obj.TextColor3=t.Text;obj.PlaceholderColor3=t.TextDim
         elseif role=="card" then obj.BackgroundColor3=t.Secondary
@@ -58,7 +61,7 @@ return function(window, opts)
         style(obj,"text");return obj
     end
     local function button(text, parent)
-        local b=add("TextButton", {Size=UDim2.new(1,0,0,42),BackgroundColor3=Color3.fromRGB(63,53,84),
+        local b=add("TextButton", {Size=UDim2.new(1,0,0,52),BackgroundColor3=Color3.fromRGB(63,53,84),BackgroundTransparency=0.30,
             Text=text,TextColor3=Color3.fromRGB(255,255,255),Font=Enum.Font.GothamBold,
             TextSize=14,AutoButtonColor=true,LayoutOrder=nextOrder()},parent)
         add("UICorner",{CornerRadius=UDim.new(0,9)},b)
@@ -67,11 +70,12 @@ return function(window, opts)
         return b
     end
     local function textbox(hint, maxLength)
-        local box=add("TextBox",{Size=UDim2.new(1,0,0,42),BackgroundColor3=Color3.fromRGB(38,38,47),
+        local box=add("TextBox",{Size=UDim2.new(1,0,0,52),BackgroundColor3=Color3.fromRGB(38,38,47),BackgroundTransparency=0.30,
             Text="",PlaceholderText=hint,TextColor3=Color3.fromRGB(255,255,255),
             PlaceholderColor3=Color3.fromRGB(180,180,190),Font=Enum.Font.Gotham,
-            TextSize=14,ClearTextOnFocus=false,LayoutOrder=nextOrder()})
+            TextSize=14,ClearTextOnFocus=false,TextXAlignment=Enum.TextXAlignment.Left,LayoutOrder=nextOrder()})
         add("UICorner",{CornerRadius=UDim.new(0,8)},box)
+        add("UIPadding",{PaddingLeft=UDim.new(0,14),PaddingRight=UDim.new(0,14)},box)
         local line=add("UIStroke",{Thickness=1,Transparency=0.55},box);style(line,"stroke")
         style(box,"input")
         box:GetPropertyChangedSignal("Text"):Connect(function()
@@ -275,6 +279,7 @@ return function(window, opts)
     local nav=Instance.new("Frame")
     nav.Name="YinCommunityNavigation";nav.Size=UDim2.new(1,0,0,52);nav.Position=UDim2.new(0,0,1,-52)
     nav.BackgroundColor3=Color3.fromRGB(22,20,30);nav.BorderSizePixel=0;nav.ZIndex=30;nav.Parent=page.Parent
+    nav.BackgroundTransparency=1
     style(nav,"bar")
     local function syncNav()nav.Visible=page.Visible end
     page:GetPropertyChangedSignal("Visible"):Connect(syncNav);syncNav()
@@ -285,8 +290,13 @@ return function(window, opts)
         local b=Instance.new("TextButton");b.Name="CommunityNav"..i;b.Size=UDim2.new(.2,-2,1,-8);b.Position=UDim2.new((i-1)*.2,1,0,4)
         b.BackgroundColor3=item[2]=="compose" and Color3.fromRGB(158,72,210) or Color3.fromRGB(38,35,48)
         b.Text=item[1];b.TextColor3=Color3.fromRGB(255,255,255);b.Font=Enum.Font.GothamBold;b.TextSize=item[2]=="compose" and 26 or 12;b.ZIndex=31;b.Parent=nav
-        style(b,item[2]=="compose" and "accent" or "button")
-        navButtons[#navButtons+1]={button=b,category=item[2]}
+        style(b,item[2]=="compose" and "accent" or "nav")
+        b.BackgroundTransparency=item[2]=="compose" and 0.55 or 1
+        local marker=Instance.new("Frame");marker.Name="ActiveMarker";marker.Size=UDim2.new(0,3,0.55,0);marker.Position=UDim2.new(0,3,0.225,0)
+        marker.BorderSizePixel=0;marker.Visible=false;marker.ZIndex=32;marker.Parent=b
+        style(marker,"marker")
+        local markerCorner=Instance.new("UICorner");markerCorner.CornerRadius=UDim.new(1,0);markerCorner.Parent=marker
+        navButtons[#navButtons+1]={button=b,category=item[2],marker=marker}
         local c=Instance.new("UICorner");c.CornerRadius=UDim.new(0,10);c.Parent=b
         if item[2]~="compose" and type(opts.bindNavIcon)=="function" then
             local icon=Instance.new("ImageLabel");icon.Name="CommunityIcon";icon.Size=UDim2.fromOffset(20,20);icon.Position=UDim2.new(.5,-10,0,2)
@@ -299,7 +309,14 @@ return function(window, opts)
             if busy then return end
             if item[2]=="compose" then showComposer(true);return end
             filter=filter==item[2] and "all" or item[2]
-            for _,entry in ipairs(navButtons) do style(entry.button,(entry.category=="compose" or entry.category==filter) and "accent" or "button") end
+            for _,entry in ipairs(navButtons) do
+                local selected=entry.category==filter
+                style(entry.button,entry.category=="compose" and "accent" or (selected and "navactive" or "nav"))
+                entry.button.BackgroundTransparency=entry.category=="compose" and 0.55 or (selected and 0.72 or 1)
+                entry.marker.Visible=selected
+                local ok,t=pcall(opts.getTheme or function()return nil end)
+                if ok and t and t.Accent then entry.marker.BackgroundColor3=t.Accent end
+            end
             showComposer(false);showPosts()
         end)
     end
