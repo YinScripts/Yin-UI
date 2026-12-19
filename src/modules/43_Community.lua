@@ -18,6 +18,7 @@ return function(window, opts)
     root.AutomaticSize = Enum.AutomaticSize.Y
     root.BackgroundTransparency = 1
     root.LayoutOrder = 1
+    root.ZIndex = 9
     root.Parent = page
     local layout = Instance.new("UIListLayout")
     layout.Padding = UDim.new(0, 8)
@@ -26,8 +27,10 @@ return function(window, opts)
     local order = 0
     local function add(class, properties, parent)
         local obj = Instance.new(class)
+        local container = parent or root
+        if obj:IsA("GuiObject") then obj.ZIndex = container.ZIndex + 1 end
         for k,v in pairs(properties) do obj[k] = v end
-        obj.Parent = parent or root
+        obj.Parent = container
         return obj
     end
     local function nextOrder() order = order + 1; return order end

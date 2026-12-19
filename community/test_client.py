@@ -56,6 +56,7 @@ local find=function(class,text)
  for _,o in ipairs(all) do if not o.dead and o.ClassName==class and (o.Text==text or o.PlaceholderText==text) then return o end end
 end
 assert(find("TextLabel","Tema uno"))
+assert(find("TextLabel","Tema uno").ZIndex > 8 and find("TextButton","Publicar").ZIndex > 8, "controles deben verse sobre el fondo")
 local apply=find("TextButton","Aplicar"); assert(apply and apply.click); apply.click()
 assert(applied and applied[1]=="theme" and applied[2].value==1)
 local box=find("TextBox","Nombre de la publicación"); assert(box); box.Text="Nuevo"
