@@ -23,6 +23,9 @@ return function(deps)
     local options = {
         apiUrl = deps.apiUrl,
         request = deps.request,
+        getTheme = deps.getTheme,
+        bindThemeRefresh = deps.bindThemeRefresh,
+        bindNavIcon = deps.bindNavIcon,
         resolveImage = resolve,
         listBuiltins = deps.listBuiltins,
         inspectToggle = function(data)

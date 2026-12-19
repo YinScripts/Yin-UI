@@ -21,6 +21,27 @@ return function(window, opts)
     layout.SortOrder = Enum.SortOrder.LayoutOrder
     layout.Parent = root
     local order = 0
+    local themed={}
+    local function style(obj,role)
+        local found=false
+        for _,entry in ipairs(themed) do if entry.obj==obj then entry.role=role;found=true;break end end
+        if not found then themed[#themed+1]={obj=obj,role=role} end
+        if type(opts.getTheme)~="function" then return end
+        local ok,t=pcall(opts.getTheme);if not ok or type(t)~="table" then return end
+        if role=="accent" then obj.BackgroundColor3=t.Accent;obj.TextColor3=t.AccentText or t.Text
+        elseif role=="button" then obj.BackgroundColor3=t.Secondary;obj.TextColor3=t.Text
+        elseif role=="input" then obj.BackgroundColor3=t.Secondary;obj.TextColor3=t.Text;obj.PlaceholderColor3=t.TextDim
+        elseif role=="card" then obj.BackgroundColor3=t.Secondary
+        elseif role=="stroke" then obj.Color=t.Stroke
+        elseif role=="notice" then obj.BackgroundColor3=t.Secondary;obj.TextColor3=t.TextDim
+        elseif role=="bar" then obj.BackgroundColor3=t.Background
+        elseif role=="text" then obj.TextColor3=t.Text
+        elseif role=="dim" then obj.TextColor3=t.TextDim end
+    end
+    local function refreshTheme()
+        local old=themed;themed={}
+        for _,entry in ipairs(old) do if entry.obj.Parent then style(entry.obj,entry.role) end end
+    end
     local function add(class, properties, parent)
         local obj = Instance.new(class)
         local container = parent or root
@@ -31,15 +52,18 @@ return function(window, opts)
     end
     local function nextOrder() order = order + 1; return order end
     local function label(text, height)
-        return add("TextLabel", {Size=UDim2.new(1,0,0,height or 25),BackgroundTransparency=1,
+        local obj=add("TextLabel", {Size=UDim2.new(1,0,0,height or 25),BackgroundTransparency=1,
             Text=text,TextColor3=Color3.fromRGB(240,240,245),Font=Enum.Font.Gotham,
             TextSize=14,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,LayoutOrder=nextOrder()})
+        style(obj,"text");return obj
     end
     local function button(text, parent)
         local b=add("TextButton", {Size=UDim2.new(1,0,0,42),BackgroundColor3=Color3.fromRGB(63,53,84),
             Text=text,TextColor3=Color3.fromRGB(255,255,255),Font=Enum.Font.GothamBold,
             TextSize=14,AutoButtonColor=true,LayoutOrder=nextOrder()},parent)
         add("UICorner",{CornerRadius=UDim.new(0,9)},b)
+        local line=add("UIStroke",{Thickness=1,Transparency=0.55},b);style(line,"stroke")
+        style(b,"button")
         return b
     end
     local function textbox(hint, maxLength)
@@ -48,6 +72,8 @@ return function(window, opts)
             PlaceholderColor3=Color3.fromRGB(180,180,190),Font=Enum.Font.Gotham,
             TextSize=14,ClearTextOnFocus=false,LayoutOrder=nextOrder()})
         add("UICorner",{CornerRadius=UDim.new(0,8)},box)
+        local line=add("UIStroke",{Thickness=1,Transparency=0.55},box);style(line,"stroke")
+        style(box,"input")
         box:GetPropertyChangedSignal("Text"):Connect(function()
             if #box.Text > maxLength then box.Text=string.sub(box.Text,1,maxLength) end
         end)
@@ -56,6 +82,7 @@ return function(window, opts)
     label("Comunidad",30).Font=Enum.Font.GothamBold
     label("Compartí temas y configuraciones con otros jugadores.",32)
     local status=label("Preparando comunidad...",32)
+    status.BackgroundTransparency=0.15;add("UICorner",{CornerRadius=UDim.new(0,8)},status);style(status,"notice")
     local category="theme"
     local filter="all"
     local composing=false
@@ -163,9 +190,12 @@ return function(window, opts)
                 local card=add("Frame",{Size=UDim2.new(1,0,0,250),BackgroundColor3=Color3.fromRGB(39,38,48),
                     BorderSizePixel=0,LayoutOrder=nextOrder()},cards)
                 add("UICorner",{CornerRadius=UDim.new(0,9)},card)
+                style(card,"card")
+                local cardLine=add("UIStroke",{Thickness=1,Transparency=0.45},card);style(cardLine,"stroke")
                 local thumb=add("ImageLabel",{Size=UDim2.new(1,-16,0,150),Position=UDim2.fromOffset(8,8),
                     BackgroundColor3=Color3.fromRGB(55,53,65),Image="",ScaleType=Enum.ScaleType.Crop},card)
                 add("UICorner",{CornerRadius=UDim.new(0,8)},thumb)
+                style(thumb,"card")
                 local imageValue=tostring(post.image or "")
                 if imageValue:match("^%d+$") then
                     thumb.Image="rbxassetid://"..imageValue
@@ -175,14 +205,16 @@ return function(window, opts)
                         if imageOk and type(resolved)=="string" and thumb.Parent then thumb.Image=resolved end
                     end)
                 end
-                add("TextLabel",{Size=UDim2.new(1,-112,0,26),Position=UDim2.fromOffset(12,162),
+                local titleLabel=add("TextLabel",{Size=UDim2.new(1,-112,0,26),Position=UDim2.fromOffset(12,162),
                     BackgroundTransparency=1,Text=tostring(post.title or ""),RichText=false,
                     TextColor3=Color3.fromRGB(255,255,255),Font=Enum.Font.GothamBold,TextSize=14,
                     TextTruncate=Enum.TextTruncate.AtEnd,TextXAlignment=Enum.TextXAlignment.Left},card)
-                add("TextLabel",{Size=UDim2.new(1,-112,0,54),Position=UDim2.fromOffset(12,189),
+                style(titleLabel,"text")
+                local detailLabel=add("TextLabel",{Size=UDim2.new(1,-112,0,54),Position=UDim2.fromOffset(12,189),
                     BackgroundTransparency=1,Text=tostring(post.description or "").."\n"..tostring(post.author or ""),
                     RichText=false,TextWrapped=true,TextColor3=Color3.fromRGB(198,198,207),
                     Font=Enum.Font.Gotham,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left},card)
+                style(detailLabel,"dim")
                 local isCode=post.category=="toggle" and type(post.data)=="table" and type(post.data.action)=="table" and post.data.action.type=="code"
                 local apply=button(isCode and "Ver código" or (post.category=="other" and "Ver" or "Aplicar"),card)
                 apply.Size=UDim2.fromOffset(78,42)
@@ -243,21 +275,35 @@ return function(window, opts)
     local nav=Instance.new("Frame")
     nav.Name="YinCommunityNavigation";nav.Size=UDim2.new(1,0,0,52);nav.Position=UDim2.new(0,0,1,-52)
     nav.BackgroundColor3=Color3.fromRGB(22,20,30);nav.BorderSizePixel=0;nav.ZIndex=30;nav.Parent=page.Parent
+    style(nav,"bar")
     local function syncNav()nav.Visible=page.Visible end
     page:GetPropertyChangedSignal("Visible"):Connect(syncNav);syncNav()
     page.Size=UDim2.new(1,0,1,-58)
     local categories={{"Temas","theme"},{"Ajustes","config"},{"+","compose"},{"Toggles","toggle"},{"Otros","other"}}
+    local navButtons={}
     for i,item in ipairs(categories) do
         local b=Instance.new("TextButton");b.Name="CommunityNav"..i;b.Size=UDim2.new(.2,-2,1,-8);b.Position=UDim2.new((i-1)*.2,1,0,4)
         b.BackgroundColor3=item[2]=="compose" and Color3.fromRGB(158,72,210) or Color3.fromRGB(38,35,48)
         b.Text=item[1];b.TextColor3=Color3.fromRGB(255,255,255);b.Font=Enum.Font.GothamBold;b.TextSize=item[2]=="compose" and 26 or 12;b.ZIndex=31;b.Parent=nav
+        style(b,item[2]=="compose" and "accent" or "button")
+        navButtons[#navButtons+1]={button=b,category=item[2]}
         local c=Instance.new("UICorner");c.CornerRadius=UDim.new(0,10);c.Parent=b
+        if item[2]~="compose" and type(opts.bindNavIcon)=="function" then
+            local icon=Instance.new("ImageLabel");icon.Name="CommunityIcon";icon.Size=UDim2.fromOffset(20,20);icon.Position=UDim2.new(.5,-10,0,2)
+            icon.BackgroundTransparency=1;icon.ZIndex=32;icon.Parent=b
+            b.TextSize=10;b.TextYAlignment=Enum.TextYAlignment.Bottom
+            local names={theme={"Themes","Temas"},config={"Settings","Ajustes"},toggle={"Effects","Efectos"},other={"Fan Art","Fan Art"}}
+            local pair=names[item[2]];opts.bindNavIcon(icon,pair[1],pair[2])
+        end
         b.MouseButton1Click:Connect(function()
             if busy then return end
             if item[2]=="compose" then showComposer(true);return end
-            filter=filter==item[2] and "all" or item[2];showComposer(false);showPosts()
+            filter=filter==item[2] and "all" or item[2]
+            for _,entry in ipairs(navButtons) do style(entry.button,(entry.category=="compose" or entry.category==filter) and "accent" or "button") end
+            showComposer(false);showPosts()
         end)
     end
+    if type(opts.bindThemeRefresh)=="function" then opts.bindThemeRefresh(refreshTheme) end
     adminToggle.MouseButton1Click:Connect(function()
         if adminKey then
             adminKey=nil; adminBox.Text=""; adminBox.Visible=false; adminSubmit.Visible=false

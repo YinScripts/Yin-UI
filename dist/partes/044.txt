@@ -851,6 +851,27 @@ return function(window, opts)
     layout.SortOrder = Enum.SortOrder.LayoutOrder
     layout.Parent = root
     local order = 0
+    local themed={}
+    local function style(obj,role)
+        local found=false
+        for _,entry in ipairs(themed) do if entry.obj==obj then entry.role=role;found=true;break end end
+        if not found then themed[#themed+1]={obj=obj,role=role} end
+        if type(opts.getTheme)~="function" then return end
+        local ok,t=pcall(opts.getTheme);if not ok or type(t)~="table" then return end
+        if role=="accent" then obj.BackgroundColor3=t.Accent;obj.TextColor3=t.AccentText or t.Text
+        elseif role=="button" then obj.BackgroundColor3=t.Secondary;obj.TextColor3=t.Text
+        elseif role=="input" then obj.BackgroundColor3=t.Secondary;obj.TextColor3=t.Text;obj.PlaceholderColor3=t.TextDim
+        elseif role=="card" then obj.BackgroundColor3=t.Secondary
+        elseif role=="stroke" then obj.Color=t.Stroke
+        elseif role=="notice" then obj.BackgroundColor3=t.Secondary;obj.TextColor3=t.TextDim
+        elseif role=="bar" then obj.BackgroundColor3=t.Background
+        elseif role=="text" then obj.TextColor3=t.Text
+        elseif role=="dim" then obj.TextColor3=t.TextDim end
+    end
+    local function refreshTheme()
+        local old=themed;themed={}
+        for _,entry in ipairs(old) do if entry.obj.Parent then style(entry.obj,entry.role) end end
+    end
     local function add(class, properties, parent)
         local obj = Instance.new(class)
         local container = parent or root
@@ -861,15 +882,18 @@ return function(window, opts)
     end
     local function nextOrder() order = order + 1; return order end
     local function label(text, height)
-        return add("TextLabel", {Size=UDim2.new(1,0,0,height or 25),BackgroundTransparency=1,
+        local obj=add("TextLabel", {Size=UDim2.new(1,0,0,height or 25),BackgroundTransparency=1,
             Text=text,TextColor3=Color3.fromRGB(240,240,245),Font=Enum.Font.Gotham,
             TextSize=14,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,LayoutOrder=nextOrder()})
+        style(obj,"text");return obj
     end
     local function button(text, parent)
         local b=add("TextButton", {Size=UDim2.new(1,0,0,42),BackgroundColor3=Color3.fromRGB(63,53,84),
             Text=text,TextColor3=Color3.fromRGB(255,255,255),Font=Enum.Font.GothamBold,
             TextSize=14,AutoButtonColor=true,LayoutOrder=nextOrder()},parent)
         add("UICorner",{CornerRadius=UDim.new(0,9)},b)
+        local line=add("UIStroke",{Thickness=1,Transparency=0.55},b);style(line,"stroke")
+        style(b,"button")
         return b
     end
     local function textbox(hint, maxLength)
@@ -878,6 +902,8 @@ return function(window, opts)
             PlaceholderColor3=Color3.fromRGB(180,180,190),Font=Enum.Font.Gotham,
             TextSize=14,ClearTextOnFocus=false,LayoutOrder=nextOrder()})
         add("UICorner",{CornerRadius=UDim.new(0,8)},box)
+        local line=add("UIStroke",{Thickness=1,Transparency=0.55},box);style(line,"stroke")
+        style(box,"input")
         box:GetPropertyChangedSignal("Text"):Connect(function()
             if #box.Text > maxLength then box.Text=string.sub(box.Text,1,maxLength) end
         end)
@@ -886,6 +912,7 @@ return function(window, opts)
     label("Comunidad",30).Font=Enum.Font.GothamBold
     label("Compartí temas y configuraciones con otros jugadores.",32)
     local status=label("Preparando comunidad...",32)
+    status.BackgroundTransparency=0.15;add("UICorner",{CornerRadius=UDim.new(0,8)},status);style(status,"notice")
     local category="theme"
     local filter="all"
     local composing=false
@@ -942,29 +969,4 @@ return function(window, opts)
         local config={Url=opts.apiUrl..path,Method=method,Headers={["Content-Type"]="application/json"}}
         if body then config.Body=http:JSONEncode(body) end
         if secret then config.Headers.Authorization="Bearer "..secret end
-        local response=opts.request(config)
-        if type(response) ~= "table" then error("Respuesta no disponible") end
-        local code=tonumber(response.StatusCode or response.Status or 0) or 0
-        if code < 200 or code >= 300 then error("HTTP "..tostring(code)) end
-        return http:JSONDecode(response.Body or "")
-    end
-    local function clearCards()
-        for _,child in ipairs(cards:GetChildren()) do if child:IsA("GuiObject") then child:Destroy() end end
-    end
-    copyCode.MouseButton1Click:Connect(function()
-        if type(setclipboard)~="function" then status.Text="Tu ejecutor no permite copiar.";return end
-        local ok=pcall(setclipboard,codeViewer.Text)
-        status.Text=ok and "Código copiado. Revisalo antes de usarlo." or "No se pudo copiar."
-    end)
-    hideCode.MouseButton1Click:Connect(function() codeViewer.Text="";codeViewer.Visible=false;copyCode.Visible=false;hideCode.Visible=false end)
-    modeButton.MouseButton1Click:Connect(function()
-        mode=mode=="visual" and "builtin" or (mode=="builtin" and "code" or "visual")
-        modeButton.Text=mode=="visual" and "Toggle: solo diseño" or (mode=="builtin" and "Toggle: función existente" or "Toggle: código")
-        builtinButton.Visible=mode=="builtin";codeBox.Visible=mode=="code"
-    end)
-    builtinButton.MouseButton1Click:Connect(function()
-        if type(opts.listBuiltins)~="function" then status.Text="Funciones no disponibles.";return end
-        local ok,list=pcall(opts.listBuiltins)
-        if not ok or type(list)~="table" or #list==0 then status.Text="Todavía no hay funciones disponibles.";return end
-        builtinIndex=builtinIndex % #list + 1
-        selecte
+        loca

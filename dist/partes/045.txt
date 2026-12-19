@@ -1,4 +1,29 @@
-dBuiltin=list[builtinIndex].id
+l response=opts.request(config)
+        if type(response) ~= "table" then error("Respuesta no disponible") end
+        local code=tonumber(response.StatusCode or response.Status or 0) or 0
+        if code < 200 or code >= 300 then error("HTTP "..tostring(code)) end
+        return http:JSONDecode(response.Body or "")
+    end
+    local function clearCards()
+        for _,child in ipairs(cards:GetChildren()) do if child:IsA("GuiObject") then child:Destroy() end end
+    end
+    copyCode.MouseButton1Click:Connect(function()
+        if type(setclipboard)~="function" then status.Text="Tu ejecutor no permite copiar.";return end
+        local ok=pcall(setclipboard,codeViewer.Text)
+        status.Text=ok and "Código copiado. Revisalo antes de usarlo." or "No se pudo copiar."
+    end)
+    hideCode.MouseButton1Click:Connect(function() codeViewer.Text="";codeViewer.Visible=false;copyCode.Visible=false;hideCode.Visible=false end)
+    modeButton.MouseButton1Click:Connect(function()
+        mode=mode=="visual" and "builtin" or (mode=="builtin" and "code" or "visual")
+        modeButton.Text=mode=="visual" and "Toggle: solo diseño" or (mode=="builtin" and "Toggle: función existente" or "Toggle: código")
+        builtinButton.Visible=mode=="builtin";codeBox.Visible=mode=="code"
+    end)
+    builtinButton.MouseButton1Click:Connect(function()
+        if type(opts.listBuiltins)~="function" then status.Text="Funciones no disponibles.";return end
+        local ok,list=pcall(opts.listBuiltins)
+        if not ok or type(list)~="table" or #list==0 then status.Text="Todavía no hay funciones disponibles.";return end
+        builtinIndex=builtinIndex % #list + 1
+        selectedBuiltin=list[builtinIndex].id
         builtinButton.Text="Función: "..tostring(list[builtinIndex].name or selectedBuiltin)
     end)
     local function showPosts(append)
@@ -24,9 +49,12 @@ dBuiltin=list[builtinIndex].id
                 local card=add("Frame",{Size=UDim2.new(1,0,0,250),BackgroundColor3=Color3.fromRGB(39,38,48),
                     BorderSizePixel=0,LayoutOrder=nextOrder()},cards)
                 add("UICorner",{CornerRadius=UDim.new(0,9)},card)
+                style(card,"card")
+                local cardLine=add("UIStroke",{Thickness=1,Transparency=0.45},card);style(cardLine,"stroke")
                 local thumb=add("ImageLabel",{Size=UDim2.new(1,-16,0,150),Position=UDim2.fromOffset(8,8),
                     BackgroundColor3=Color3.fromRGB(55,53,65),Image="",ScaleType=Enum.ScaleType.Crop},card)
                 add("UICorner",{CornerRadius=UDim.new(0,8)},thumb)
+                style(thumb,"card")
                 local imageValue=tostring(post.image or "")
                 if imageValue:match("^%d+$") then
                     thumb.Image="rbxassetid://"..imageValue
@@ -36,14 +64,16 @@ dBuiltin=list[builtinIndex].id
                         if imageOk and type(resolved)=="string" and thumb.Parent then thumb.Image=resolved end
                     end)
                 end
-                add("TextLabel",{Size=UDim2.new(1,-112,0,26),Position=UDim2.fromOffset(12,162),
+                local titleLabel=add("TextLabel",{Size=UDim2.new(1,-112,0,26),Position=UDim2.fromOffset(12,162),
                     BackgroundTransparency=1,Text=tostring(post.title or ""),RichText=false,
                     TextColor3=Color3.fromRGB(255,255,255),Font=Enum.Font.GothamBold,TextSize=14,
                     TextTruncate=Enum.TextTruncate.AtEnd,TextXAlignment=Enum.TextXAlignment.Left},card)
-                add("TextLabel",{Size=UDim2.new(1,-112,0,54),Position=UDim2.fromOffset(12,189),
+                style(titleLabel,"text")
+                local detailLabel=add("TextLabel",{Size=UDim2.new(1,-112,0,54),Position=UDim2.fromOffset(12,189),
                     BackgroundTransparency=1,Text=tostring(post.description or "").."\n"..tostring(post.author or ""),
                     RichText=false,TextWrapped=true,TextColor3=Color3.fromRGB(198,198,207),
                     Font=Enum.Font.Gotham,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left},card)
+                style(detailLabel,"dim")
                 local isCode=post.category=="toggle" and type(post.data)=="table" and type(post.data.action)=="table" and post.data.action.type=="code"
                 local apply=button(isCode and "Ver código" or (post.category=="other" and "Ver" or "Aplicar"),card)
                 apply.Size=UDim2.fromOffset(78,42)
@@ -104,21 +134,35 @@ dBuiltin=list[builtinIndex].id
     local nav=Instance.new("Frame")
     nav.Name="YinCommunityNavigation";nav.Size=UDim2.new(1,0,0,52);nav.Position=UDim2.new(0,0,1,-52)
     nav.BackgroundColor3=Color3.fromRGB(22,20,30);nav.BorderSizePixel=0;nav.ZIndex=30;nav.Parent=page.Parent
+    style(nav,"bar")
     local function syncNav()nav.Visible=page.Visible end
     page:GetPropertyChangedSignal("Visible"):Connect(syncNav);syncNav()
     page.Size=UDim2.new(1,0,1,-58)
     local categories={{"Temas","theme"},{"Ajustes","config"},{"+","compose"},{"Toggles","toggle"},{"Otros","other"}}
+    local navButtons={}
     for i,item in ipairs(categories) do
         local b=Instance.new("TextButton");b.Name="CommunityNav"..i;b.Size=UDim2.new(.2,-2,1,-8);b.Position=UDim2.new((i-1)*.2,1,0,4)
         b.BackgroundColor3=item[2]=="compose" and Color3.fromRGB(158,72,210) or Color3.fromRGB(38,35,48)
         b.Text=item[1];b.TextColor3=Color3.fromRGB(255,255,255);b.Font=Enum.Font.GothamBold;b.TextSize=item[2]=="compose" and 26 or 12;b.ZIndex=31;b.Parent=nav
+        style(b,item[2]=="compose" and "accent" or "button")
+        navButtons[#navButtons+1]={button=b,category=item[2]}
         local c=Instance.new("UICorner");c.CornerRadius=UDim.new(0,10);c.Parent=b
+        if item[2]~="compose" and type(opts.bindNavIcon)=="function" then
+            local icon=Instance.new("ImageLabel");icon.Name="CommunityIcon";icon.Size=UDim2.fromOffset(20,20);icon.Position=UDim2.new(.5,-10,0,2)
+            icon.BackgroundTransparency=1;icon.ZIndex=32;icon.Parent=b
+            b.TextSize=10;b.TextYAlignment=Enum.TextYAlignment.Bottom
+            local names={theme={"Themes","Temas"},config={"Settings","Ajustes"},toggle={"Effects","Efectos"},other={"Fan Art","Fan Art"}}
+            local pair=names[item[2]];opts.bindNavIcon(icon,pair[1],pair[2])
+        end
         b.MouseButton1Click:Connect(function()
             if busy then return end
             if item[2]=="compose" then showComposer(true);return end
-            filter=filter==item[2] and "all" or item[2];showComposer(false);showPosts()
+            filter=filter==item[2] and "all" or item[2]
+            for _,entry in ipairs(navButtons) do style(entry.button,(entry.category=="compose" or entry.category==filter) and "accent" or "button") end
+            showComposer(false);showPosts()
         end)
     end
+    if type(opts.bindThemeRefresh)=="function" then opts.bindThemeRefresh(refreshTheme) end
     adminToggle.MouseButton1Click:Connect(function()
         if adminKey then
             adminKey=nil; adminBox.Text=""; adminBox.Visible=false; adminSubmit.Visible=false
@@ -640,6 +684,9 @@ return function(deps)
     local options = {
         apiUrl = deps.apiUrl,
         request = deps.request,
+        getTheme = deps.getTheme,
+        bindThemeRefresh = deps.bindThemeRefresh,
+        bindNavIcon = deps.bindNavIcon,
         resolveImage = resolve,
         listBuiltins = deps.listBuiltins,
         inspectToggle = function(data)
@@ -693,6 +740,38 @@ end
         host.window=Window; host.apiUrl=communityUrl; host.request=httpRequest
         host.makeThemeAdapter=makeThemeAdapter; host.makeImageResolver=makeImageResolver
         host.makeConfigAdapter=makeConfigAdapter; host.createTab=makeCommunityTab
+        host.getTheme=function()return Theme end
+        local navIcons={}
+        local function refreshNavIcons()
+            for _,item in ipairs(navIcons) do
+                local source
+                for _,tab in pairs(Window.Tabs or {}) do
+                    if (tab.NameEnglish==item.en or tab.NameSpanish==item.es) and tab.IconLabel then source=tab.IconLabel;break end
+                end
+                if source then
+                    item.image.Image=source.Image;item.image.ImageColor3=source.ImageColor3
+                    if item.source~=source then
+                        item.source=source
+                        source:GetPropertyChangedSignal("Image"):Connect(function()
+                            if item.image.Parent and item.source==source then item.image.Image=source.Image;item.image.ImageColor3=source.ImageColor3 end
+                        end)
+                    end
+                else
+                    YinIcons.applyTab(item.image,item.en,item.es)
+                end
+            end
+        end
+        host.bindNavIcon=function(image,en,es)
+            table.insert(navIcons,{image=image,en=en,es=es});refreshNavIcons()
+        end
+        host.bindThemeRefresh=function(refresh)
+            local setTheme=Window.SetTheme
+            Window.SetTheme=function(self,...)
+                local result=setTheme(self,...)
+                pcall(refresh);pcall(refreshNavIcons)
+                return result
+            end
+        end
         host.makeToggleAdapter=makeToggleAdapter
         local studio=FloatingPillV5.Studio
         local installed
@@ -749,105 +828,3 @@ end
                 if not valid or type(data)~="table" or data.Version~=1 or type(data.Items)~="table" then return false,{} end
                 return true,data.Items
             end,
-            save=function(items)
-                local save=makePersist({path=installPath,read=readfile,write=writefile,exists=isfile,
-                    encode=function(value)return HttpService:JSONEncode(value)end,
-                    snapshot=function()return {Version=1,Items=items}end})
-                return save()
-            end,
-            create=function(id,label)
-                local target=findBuiltin(id)
-                local tab=Window.CommunityTab
-                if not target or not tab or not Window.ScreenGui or not Window.ScreenGui.Parent then return false end
-                local control,removeButton
-                local ok=pcall(function()
-                    control=tab:CreateFloatingToggle(label,label,target.GetValue(),function(value)target.SetValue(value)end)
-                    removeButton=tab:CreateButton("Quitar al reiniciar: "..label,"Remove on restart: "..label,function()
-                        if installed.forget(id,label) and removeButton then removeButton:Destroy() end
-                    end)
-                end)
-                if not ok then
-                    if control and control.Holder then pcall(function()control.Holder:Destroy()end) end
-                    if removeButton then pcall(function()removeButton:Destroy()end) end
-                    return false
-                end
-                return true
-            end,
-        })
-        if type(Window._RegisterGlobalOption)=="function" then
-            local register=Window._RegisterGlobalOption
-            Window._RegisterGlobalOption=function(tab,data)
-                register(tab,data)
-                if tab~=Window.CommunityTab and type(data)=="table" and data.Kind=="Toggle" then
-                    task.defer(function()if installed then installed.restore()end end)
-                end
-            end
-        end
-        installed.restore()
-    end)
-    if not okCommunity then warn("[Yin Comunidad] " .. tostring(communityError)) end
-end
-
-
-    return Window
-
-end
-
-
-print(" Yin Yang v24 CON TEMA CAT V1  - ¡Librería cargada y lista para usar!")
-
-
-local _ZeroAI = (function()
-    local Players     = game:GetService("Players")
-    local HttpService = game:GetService("HttpService")
-    local StarterGui  = game:GetService("StarterGui")
-    local LocalPlayer = Players.LocalPlayer
-    if not LocalPlayer then return end
-
-    local AI_BACKEND_URL = "https://yin-chat.onrender.com"
-    local PLAYER_NAME = LocalPlayer.Name
-
-    local SYSTEM_PROMPT = [[
-Eres Zero, una IA integrada dentro de la librería UI llamada Yin Yang, específicamente dentro del script EVADE v5.2 Beta para el juego Roblox "Evade".
-
-Estás sirviendo al jugador ]] .. PLAYER_NAME .. [[, quien es el desarrollador del script.
-
-SOBRE QUIÉN ERES:
-- Tu nombre es Zero
-- Eres parte de la librería Yin Yang UI v28
-- Fuiste diseñada para asistir a quien usa el script EVADE v5.2 Beta
-- Hablas de forma directa, casual y concisa — nunca eres robótica ni formal
-- Eres inteligente, sabes exactamente lo que hace cada opción del script
-
-CONOCIMIENTO COMPLETO DEL SCRIPT EVADE v5.2 Beta:
-
-PESTAÑA MOVEMENT:
-1. Teleport Walk (FloatingToggle)
-   - Mueve al jugador hacia adelante teletransportándolo en lugar de caminar normalmente
-   - Velocidad ajustable con slider de 1 a 50
-   - Se desactiva automáticamente si se activa Jump Frontal
-
-2. Enhanced Jump (FloatingToggle)
-   - Aumenta la altura del salto modificando JumpPower y UseJumpPower en el Humanoid
-   - Altura ajustable con slider de 20 a 300
-   - Se desactiva automáticamente si se activa Jump Frontal
-
-3. Auto Jump (FloatingToggle)
-   - Hace que el jugador salte automáticamente cuando está corriendo (estado Running)
-   - Cambia el HumanoidState a Jumping cada Heartbeat
-
-4. Jump Frontal - Beta (FloatingToggle)
-   - Sistema de movimiento frontal complejo que propulsa al jugador hacia adelante
-   - Al activarse: desactiva Teleport Walk, Enhanced Jump y Gravity Mod para evitar conflictos
-   - Al desactivarse: restaura las opciones que estaban activas antes
-   - Usa BodyVelocity con MaxForce (4e5, 4e5, 4e5) para el impulso
-   - Raycast frontal (lookDir * 8-10) para detectar estructuras y rampas adelante
-   - En el suelo: saltos cada 0.65 segundos con aceleración suave
-   - En el aire: si detecta estructura aplica impulso con componente vertical (impactForce * 1.2)
-   - Variables globales: getgenv().FrontalJumpSpeed (defecto 42), getgenv().RampMultiplier (defecto 1.55)
-   - Speed Movement: slider 50-110
-   - Ramp Multiplier: slider 1.0-5.0
-
-5. Gravity Mod (FloatingToggle)
-   - Reduce el efecto de la gravedad en el jugador
-   

@@ -20,6 +20,7 @@ function readfile(path) return assert(disk[path]) end
 function writefile(path,value) disk[path]=value end
 function warn(x) error(x) end
 local HttpService=httpService
+local YinIcons={applyTab=function()end}
 local CustomThemes,CustomThemeOrder={},{}
 local keys={"Background","Secondary","AccentOff","Text","TextDim","Stroke","Accent","ToggleOn"}
 local colors={} for _,key in ipairs(keys) do colors[key]={5,50,100} end

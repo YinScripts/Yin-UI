@@ -46,6 +46,38 @@ parts.append(r'''
         host.window=Window; host.apiUrl=communityUrl; host.request=httpRequest
         host.makeThemeAdapter=makeThemeAdapter; host.makeImageResolver=makeImageResolver
         host.makeConfigAdapter=makeConfigAdapter; host.createTab=makeCommunityTab
+        host.getTheme=function()return Theme end
+        local navIcons={}
+        local function refreshNavIcons()
+            for _,item in ipairs(navIcons) do
+                local source
+                for _,tab in pairs(Window.Tabs or {}) do
+                    if (tab.NameEnglish==item.en or tab.NameSpanish==item.es) and tab.IconLabel then source=tab.IconLabel;break end
+                end
+                if source then
+                    item.image.Image=source.Image;item.image.ImageColor3=source.ImageColor3
+                    if item.source~=source then
+                        item.source=source
+                        source:GetPropertyChangedSignal("Image"):Connect(function()
+                            if item.image.Parent and item.source==source then item.image.Image=source.Image;item.image.ImageColor3=source.ImageColor3 end
+                        end)
+                    end
+                else
+                    YinIcons.applyTab(item.image,item.en,item.es)
+                end
+            end
+        end
+        host.bindNavIcon=function(image,en,es)
+            table.insert(navIcons,{image=image,en=en,es=es});refreshNavIcons()
+        end
+        host.bindThemeRefresh=function(refresh)
+            local setTheme=Window.SetTheme
+            Window.SetTheme=function(self,...)
+                local result=setTheme(self,...)
+                pcall(refresh);pcall(refreshNavIcons)
+                return result
+            end
+        end
         host.makeToggleAdapter=makeToggleAdapter
         local studio=FloatingPillV5.Studio
         local installed

@@ -20,6 +20,7 @@ local HttpService={JSONEncode=function(_,obj)serial=serial+1;local key="data"..s
 game={GetService=function(_,s)if s=="Players" then return {LocalPlayer={Name="U",UserId=1}} end return HttpService end}
 local controls,removers={},{}
 local function open()
+ local YinIcons={applyTab=function()end}
  local CustomThemes,CustomThemeOrder,ThemePalettes={},{},{}
  local ThemeBackgroundImages,ThemeBackgroundVideos,ThemeClickSounds,ThemeTabIcons={},{},{},{}
  local CUSTOM_THEMES_FILE="themes"
