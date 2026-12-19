@@ -39,13 +39,13 @@ export default {
     }
     const query = (url.searchParams.get('q') || '').trim();
     if (query.length < 2 || query.length > 150) return reply({error:'invalid_query'},400);
-    if (!env.YOUTUBE_API_KEY) return reply({error:'not_configured'},503);
+    if (!env.YOUTUBE_API_SECRET) return reply({error:'not_configured'},503);
     try {
-      const result = await callYouTube('search',{part:'snippet',type:'video',maxResults:'20',q:query,safeSearch:'strict'},env.YOUTUBE_API_KEY);
+      const result = await callYouTube('search',{part:'snippet',type:'video',maxResults:'20',q:query,safeSearch:'strict'},env.YOUTUBE_API_SECRET);
       const items = Array.isArray(result.items) ? result.items : [];
       const ids = items.map(x => x.id?.videoId).filter(id => typeof id === 'string' && /^[\w-]{11}$/.test(id));
       if (!ids.length) return reply({items:[]});
-      const details = await callYouTube('videos',{part:'contentDetails',id:ids.join(',')},env.YOUTUBE_API_KEY);
+      const details = await callYouTube('videos',{part:'contentDetails',id:ids.join(',')},env.YOUTUBE_API_SECRET);
       const durations = new Map((details.items || []).map(x => [x.id, seconds(x.contentDetails?.duration)]));
       return reply({items:items.filter(x => ids.includes(x.id?.videoId)).map(x => ({id:x.id.videoId,title:x.snippet?.title || '',channel:x.snippet?.channelTitle || '',thumbnail:x.snippet?.thumbnails?.medium?.url || x.snippet?.thumbnails?.default?.url || '',durationSeconds:durations.get(x.id.videoId) ?? null}))});
     } catch (err) { return reply({error:err.message === 'quota_or_access' ? 'youtube_quota_or_access' : 'youtube_unavailable'},502); }
