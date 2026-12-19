@@ -54,4 +54,6 @@ r=await request("/posts?category=toggle");let toggles=await r.json();assert.equa
 r=await request("/posts?category=config");assert.equal((await r.json()).posts.length,0);
 r=await request("/posts",{method:"POST",headers:{"cf-connecting-ip":"192.0.2.4"},body:JSON.stringify({...toggle,data:{...toggle.data,action:{type:"code",code:"x".repeat(8001)}}})});assert.equal(r.status,400);
 r=await request("/posts",{method:"POST",body:JSON.stringify({...toggle,category:"config"})});assert.equal(r.status,400);
+r=await request("/posts",{method:"POST",headers:{"cf-connecting-ip":"192.0.2.5"},body:JSON.stringify({...toggle,data:{...toggle.data,design:[]}})});assert.equal(r.status,201);
+r=await request("/posts",{method:"POST",body:JSON.stringify({...toggle,data:{...toggle.data,design:[1]}})});assert.equal(r.status,400);
 console.log("OK: publicaciones, filtros, límites y toggles como datos");

@@ -42,7 +42,7 @@ function validate(body) {
   if (!body.data || typeof body.data !== "object" || Array.isArray(body.data)) return null;
   if (category === "toggle") {
     const d = body.data, a = d.action;
-    if (d.kind !== "toggle" || d.version !== 1 || !d.design || typeof d.design !== "object" || Array.isArray(d.design) || !a || typeof a !== "object" || Array.isArray(a)) return null;
+    if (d.kind !== "toggle" || d.version !== 1 || !d.design || typeof d.design !== "object" || (Array.isArray(d.design) && d.design.length !== 0) || !a || typeof a !== "object" || Array.isArray(a)) return null;
     if (a.type === "builtin") {
       if (typeof a.id !== "string" || a.id.length < 1 || a.id.length > 200 || /[\u0000-\u001f\u007f]/.test(a.id)) return null;
     } else if (a.type === "code") {
