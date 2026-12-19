@@ -96,6 +96,9 @@ return function(window, opts)
     local name=textbox("Nombre de la publicación",60)
     local description=textbox("Descripción",240)
     local image=textbox("Imagen: ID de Roblox o enlace directo de GitHub",500)
+    local statsGroupButton=button("Compartir ajustes: Todas las pestañas")
+    statsGroupButton.Name="ConfigGroupSelector";statsGroupButton.Visible=false
+    local statsGroupIndex,statsGroup=0,nil
     local modeButton=button("Toggle: solo diseño")
     local builtinButton=button("Función: seleccionar")
     local codeBox=textbox("Código para compartir (revisar antes de usar)",8000)
@@ -125,13 +128,14 @@ return function(window, opts)
     -- El feed ocupa la parte superior; el formulario se muestra únicamente desde +.
     cards.LayoutOrder=3;loadMore.LayoutOrder=4
     selectCategory.LayoutOrder=101;name.LayoutOrder=102;description.LayoutOrder=103;image.LayoutOrder=104
-    modeButton.LayoutOrder=105;builtinButton.LayoutOrder=106;codeBox.LayoutOrder=107
+    statsGroupButton.LayoutOrder=105;modeButton.LayoutOrder=105;builtinButton.LayoutOrder=106;codeBox.LayoutOrder=107
     publish.LayoutOrder=108;adminToggle.LayoutOrder=7;adminBox.LayoutOrder=8;adminSubmit.LayoutOrder=9
     codeViewer.LayoutOrder=10;copyCode.LayoutOrder=11;hideCode.LayoutOrder=12
     local cancel=button("Volver al feed");cancel.LayoutOrder=109
     local function showComposer(value)
         composing=value
         selectCategory.Visible=value;name.Visible=value;description.Visible=value;image.Visible=value;publish.Visible=value;cancel.Visible=value
+        statsGroupButton.Visible=value and category=="config"
         modeButton.Visible=value and category=="toggle"
         builtinButton.Visible=value and category=="toggle" and mode=="builtin"
         codeBox.Visible=value and category=="toggle" and mode=="code"
@@ -178,6 +182,13 @@ return function(window, opts)
         status.Text=ok and "Código copiado. Revisalo antes de usarlo." or "No se pudo copiar."
     end)
     hideCode.MouseButton1Click:Connect(function() codeViewer.Text="";codeViewer.Visible=false;copyCode.Visible=false;hideCode.Visible=false end)
+    statsGroupButton.MouseButton1Click:Connect(function()
+        local groups=type(opts.configGroups)=="function" and opts.configGroups() or {}
+        if type(groups)~="table" then groups={} end
+        statsGroupIndex=(statsGroupIndex+1)%(#groups+1)
+        statsGroup=statsGroupIndex==0 and nil or groups[statsGroupIndex]
+        statsGroupButton.Text=statsGroup and ("Compartir ajustes: "..statsGroup) or "Compartir ajustes: Todas las pestañas"
+    end)
     modeButton.MouseButton1Click:Connect(function()
         mode=mode=="visual" and "builtin" or (mode=="builtin" and "code" or "visual")
         modeButton.Text=mode=="visual" and "Toggle: solo diseño" or (mode=="builtin" and "Toggle: función existente" or "Toggle: código")
@@ -213,70 +224,71 @@ return function(window, opts)
             for _,post in ipairs(res.posts) do
                 local imageValue=tostring(post.image or ""):match("^%s*(.-)%s*$")
                 local hasImage=imageValue~=""
-                local contentY=hasImage and 212 or 54
-                local cardHeight=hasImage and 298 or 140
-                local card=add("Frame",{Name="CommunityPost",Size=UDim2.new(1,0,0,cardHeight),BackgroundColor3=Color3.fromRGB(39,38,48),
-                    BackgroundTransparency=0.27,BorderSizePixel=0,LayoutOrder=nextOrder()},cards)
-                add("UICorner",{CornerRadius=UDim.new(0,11)},card)
-                style(card,"card")
+                local card=add("Frame",{Name="CommunityPost",Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,
+                    BackgroundColor3=Color3.fromRGB(39,38,48),BackgroundTransparency=0.27,BorderSizePixel=0,LayoutOrder=nextOrder()},cards)
+                add("UICorner",{CornerRadius=UDim.new(0,12)},card);style(card,"card")
                 local cardLine=add("UIStroke",{Thickness=1,Transparency=0.60},card);style(cardLine,"stroke")
+                add("UIPadding",{PaddingTop=UDim.new(0,12),PaddingBottom=UDim.new(0,12),PaddingLeft=UDim.new(0,14),PaddingRight=UDim.new(0,14)},card)
+                add("UIListLayout",{Padding=UDim.new(0,8),SortOrder=Enum.SortOrder.LayoutOrder},card)
                 local authorId=tostring(post.authorId or "")
                 local authorName=tostring(post.author or "Desconocido")
-                local avatar=add("ImageLabel",{Name="AuthorAvatar",Size=UDim2.fromOffset(32,32),Position=UDim2.fromOffset(12,10),
-                    BackgroundTransparency=0.45,Image=authorId:match("^%d+$") and ("rbxthumb://type=AvatarHeadShot&id="..authorId.."&w=150&h=150") or ""},card)
+                local header=add("Frame",{Name="PostHeader",Size=UDim2.new(1,0,0,36),BackgroundTransparency=1,LayoutOrder=1},card)
+                local avatar=add("ImageLabel",{Name="AuthorAvatar",Size=UDim2.fromOffset(36,36),Position=UDim2.fromOffset(0,0),
+                    BackgroundTransparency=0.45,Image=authorId:match("^%d+$") and ("rbxthumb://type=AvatarHeadShot&id="..authorId.."&w=150&h=150") or ""},header)
                 add("UICorner",{CornerRadius=UDim.new(1,0)},avatar);style(avatar,"card")
-                local authorLabel=add("TextLabel",{Name="AuthorName",Size=UDim2.new(1,-64,0,32),Position=UDim2.fromOffset(52,10),
+                local authorLabel=add("TextLabel",{Name="AuthorName",Size=UDim2.new(1,-46,1,0),Position=UDim2.fromOffset(46,0),
                     BackgroundTransparency=1,Text="@"..authorName,RichText=false,TextTruncate=Enum.TextTruncate.AtEnd,
-                    TextColor3=Color3.fromRGB(240,240,245),Font=Enum.Font.GothamBold,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left},card)
+                    TextColor3=Color3.fromRGB(240,240,245),Font=Enum.Font.GothamBold,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left},header)
                 style(authorLabel,"text")
+                local titleLabel=add("TextLabel",{Name="PostTitle",Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,LayoutOrder=2,
+                    BackgroundTransparency=1,Text=tostring(post.title or ""),RichText=false,TextWrapped=true,
+                    TextColor3=Color3.fromRGB(255,255,255),Font=Enum.Font.GothamBold,TextSize=15,TextXAlignment=Enum.TextXAlignment.Left},card)
+                style(titleLabel,"text")
+                local detailLabel=add("TextLabel",{Name="PostDescription",Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,LayoutOrder=3,
+                    BackgroundTransparency=1,Text=tostring(post.description or ""),Visible=tostring(post.description or "")~="",RichText=false,TextWrapped=true,
+                    TextYAlignment=Enum.TextYAlignment.Top,TextColor3=Color3.fromRGB(225,225,232),
+                    Font=Enum.Font.Gotham,TextSize=14,TextXAlignment=Enum.TextXAlignment.Left},card)
+                style(detailLabel,"text")
                 if hasImage then
-                    local thumb=add("ImageLabel",{Name="PostImage",Size=UDim2.new(1,-24,0,150),Position=UDim2.fromOffset(12,54),
+                    local thumb=add("ImageLabel",{Name="PostImage",Size=UDim2.new(1,0,0,170),LayoutOrder=4,
                         BackgroundColor3=Color3.fromRGB(55,53,65),BackgroundTransparency=0.35,Image="",ScaleType=Enum.ScaleType.Crop},card)
-                    add("UICorner",{CornerRadius=UDim.new(0,8)},thumb);style(thumb,"card")
-                    if imageValue:match("^%d+$") then
-                        thumb.Image="rbxassetid://"..imageValue
-                    elseif type(opts.resolveImage) == "function" then
+                    add("UICorner",{CornerRadius=UDim.new(0,9)},thumb);style(thumb,"card")
+                    if imageValue:match("^%d+$") then thumb.Image="rbxassetid://"..imageValue
+                    elseif type(opts.resolveImage)=="function" then
                         task.spawn(function()
                             local imageOk,resolved=pcall(opts.resolveImage,imageValue)
                             if imageOk and type(resolved)=="string" and thumb.Parent then thumb.Image=resolved end
                         end)
                     end
                 end
-                local titleLabel=add("TextLabel",{Size=UDim2.new(1,-112,0,24),Position=UDim2.fromOffset(12,contentY),
-                    BackgroundTransparency=1,Text=tostring(post.title or ""),RichText=false,
-                    TextColor3=Color3.fromRGB(255,255,255),Font=Enum.Font.GothamBold,TextSize=14,
-                    TextTruncate=Enum.TextTruncate.AtEnd,TextXAlignment=Enum.TextXAlignment.Left},card)
-                style(titleLabel,"text")
-                local detailLabel=add("TextLabel",{Size=UDim2.new(1,-112,0,50),Position=UDim2.fromOffset(12,contentY+25),
-                    BackgroundTransparency=1,Text=tostring(post.description or ""),RichText=false,TextWrapped=true,
-                    TextYAlignment=Enum.TextYAlignment.Top,TextColor3=Color3.fromRGB(198,198,207),
-                    Font=Enum.Font.Gotham,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left},card)
-                style(detailLabel,"dim")
                 searchableCards[#searchableCards+1]={card=card,text=string.lower(tostring(post.title or "").." "..tostring(post.description or "").." "..authorName)}
                 local isCode=post.category=="toggle" and type(post.data)=="table" and type(post.data.action)=="table" and post.data.action.type=="code"
-                local apply=button(isCode and "Ver código" or (post.category=="other" and "Ver" or "Aplicar"),card)
-                apply.Size=UDim2.fromOffset(78,42)
-                apply.Position=UDim2.new(1,-88,0,contentY+20)
-                apply.MouseButton1Click:Connect(function()
-                    if post.category=="other" then status.Text=tostring(post.title or "").." — "..tostring(post.description or "");return end
-                    if isCode then
-                        if type(opts.inspectToggle)~="function" then status.Text="Código no disponible.";return end
-                        local okInspect,safe=pcall(opts.inspectToggle,post.data)
-                        if not okInspect or not safe or not safe.action or type(safe.action.code)~="string" then status.Text="Código inválido.";return end
-                        codeViewer.Text=safe.action.code;codeViewer.Visible=true;copyCode.Visible=true;hideCode.Visible=true
-                        status.Text="Revisá el código antes de usarlo. El autor no está verificado."
-                        return
-                    end
-                    if type(opts.apply) ~= "function" then status.Text="Aplicar todavía no está disponible."; return end
-                    local okApply,result,reason=pcall(opts.apply,post.category,post.data,post.title)
-                    status.Text=okApply and result ~= false and "Aplicado." or (okApply and type(reason)=="string" and reason or "No se pudo aplicar.")
-                end)
-                if adminKey and type(post.id)=="string" and post.id:match("^[%da-fA-F%-]+$") and #post.id==36 then
-                    apply.Size=UDim2.fromOffset(78,34)
-                    apply.Position=UDim2.new(1,-88,0,contentY)
-                    local remove=button("Eliminar",card)
-                    remove.Size=UDim2.fromOffset(78,34)
-                    remove.Position=UDim2.new(1,-88,0,contentY+40)
+                local canDelete=adminKey and type(post.id)=="string" and post.id:match("^[%da-fA-F%-]+$") and #post.id==36
+                local actionRow
+                if post.category~="other" or canDelete then
+                    actionRow=add("Frame",{Name="PostActions",Size=UDim2.new(1,0,0,40),BackgroundTransparency=1,LayoutOrder=5},card)
+                end
+                if post.category~="other" then
+                    local apply=button(isCode and "Ver código" or "Aplicar",actionRow)
+                    apply.Size=UDim2.new(canDelete and 0.5 or 1,canDelete and -4 or 0,1,0)
+                    apply.MouseButton1Click:Connect(function()
+                        if isCode then
+                            if type(opts.inspectToggle)~="function" then status.Text="Código no disponible.";return end
+                            local okInspect,safe=pcall(opts.inspectToggle,post.data)
+                            if not okInspect or not safe or not safe.action or type(safe.action.code)~="string" then status.Text="Código inválido.";return end
+                            codeViewer.Text=safe.action.code;codeViewer.Visible=true;copyCode.Visible=true;hideCode.Visible=true
+                            status.Text="Revisá el código antes de usarlo. El autor no está verificado."
+                            return
+                        end
+                        if type(opts.apply)~="function" then status.Text="Aplicar todavía no está disponible.";return end
+                        local okApply,result,reason=pcall(opts.apply,post.category,post.data,post.title)
+                        status.Text=okApply and result~=false and (type(reason)=="string" and reason or "Aplicado.") or (okApply and type(reason)=="string" and reason or "No se pudo aplicar.")
+                    end)
+                end
+                if canDelete then
+                    local remove=button("Eliminar",actionRow)
+                    remove.Size=UDim2.new(post.category=="other" and 1 or 0.5,post.category=="other" and 0 or -4,1,0)
+                    remove.Position=UDim2.new(post.category=="other" and 0 or 0.5,post.category=="other" and 0 or 4,0,0)
                     local confirmDelete=false
                     remove.MouseButton1Click:Connect(function()
                         if busy or not adminKey then return end
@@ -391,6 +403,7 @@ return function(window, opts)
         if busy then return end
         category=category=="theme" and "config" or (category=="config" and "toggle" or (category=="toggle" and "other" or "theme"))
         selectCategory.Text=category=="theme" and "Categoría: Temas" or (category=="config" and "Categoría: Configuraciones" or (category=="toggle" and "Categoría: Toggles" or "Categoría: Otros"))
+        statsGroupButton.Visible=category=="config"
         modeButton.Visible=category=="toggle";builtinButton.Visible=category=="toggle" and mode=="builtin";codeBox.Visible=category=="toggle" and mode=="code"
         codeViewer.Text="";codeViewer.Visible=false;copyCode.Visible=false;hideCode.Visible=false
     end)
@@ -400,8 +413,11 @@ return function(window, opts)
         if type(opts.capture) ~= "function" then status.Text="Publicar todavía no está disponible."; return end
         if name.Text:match("^%s*$") then status.Text="Escribí un nombre."; return end
         local action=mode=="visual" and {type="visual"} or (mode=="builtin" and {type="builtin",id=selectedBuiltin} or {type="code",code=codeBox.Text})
+        if category=="config" then action={stats=true,group=statsGroup} end
         local ok,data,reason=pcall(opts.capture,category,action)
         if not ok or type(data) ~= "table" then status.Text=ok and type(reason)=="string" and reason or "No se pudieron leer los ajustes."; return end
+        local encodedOk,encoded=pcall(function() return http:JSONEncode(data) end)
+        if not encodedOk or #encoded>15000 then status.Text="La selección es demasiado grande para publicar.";return end
         local body={title=name.Text,description=description.Text,author=player.Name,authorId=tostring(player.UserId),
             category=category,image=image.Text,data=data}
         busy=true

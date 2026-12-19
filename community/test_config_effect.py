@@ -16,7 +16,21 @@ assert(win.CurrentTextEffect=="Ocean", "publicaciones anteriores conservan efect
 assert(not adapter.apply({version=1,size="Large",iconLayout="Carousel",effect="not_valid"}))
 assert(not adapter.apply({version=1,size="Large",iconLayout="Carousel",effect="FireEffect"}))
 assert(win.LibrarySizeMode=="Small" and win.TabIconLayout=="Original" and win.CurrentTextEffect=="Ocean")
-print("OK: efectos, publicaciones anteriores y reversión de configuración")
+local one,two,third=12,22,7
+win._GlobalOptionRegistry={
+ {Kind="Slider",Id="Move::Speed",GetValue=function()return one end,SetValue=function(v)one=v end,Min=0,Max=30},
+ {Kind="Slider",Id="Move::Speed",GetValue=function()return two end,SetValue=function(v)two=v end,Min=0,Max=40},
+ {Kind="Slider",Id="Extra::Size",GetValue=function()return third end,SetValue=function(v)third=v end,Min=0,Max=10},
+ {Kind="Toggle",Id="Move::Private",GetValue=function()return true end,SetValue=function()end}}
+local groups=adapter.groups();assert(#groups==2 and groups[1]=="Move" and groups[2]=="Extra")
+local stats=assert(adapter.capture({stats=true,group="Move"}))
+assert(stats.kind=="stats" and stats.sliders["Move::Speed"]==12 and stats.sliders["Move::Speed#2"]==22 and stats.sliders["Extra::Size"]==nil)
+one=0;two=0;assert(adapter.apply(stats));assert(one==12 and two==22 and third==7)
+local ok,msg=adapter.apply({kind="stats",version=1,sliders={["Move::Speed"]=999,["Missing::Speed"]=10}})
+assert(ok and one==30 and msg:find("omitido",1,true))
+assert(not adapter.apply({kind="stats",version=1,sliders={["Other::X"]=10}}))
+assert(not adapter.capture({stats=true,group="Inexistente"}))
+print("OK: estadísticas por pestaña, duplicados, límites y compatibilidad anterior")
 '''
 lib=ctypes.CDLL("liblua5.4.so.0");lib.luaL_newstate.restype=ctypes.c_void_p
 lib.luaL_openlibs.argtypes=[ctypes.c_void_p]

@@ -18,7 +18,9 @@ local page=Instance.new("Frame");page.Parent=Instance.new("Frame");page.Visible=
 attach({CreateTab=function()return {Page=page}end},{apiUrl="https://test",request=function(r)requests[#requests+1]=r;return {StatusCode=200,Body="ok"}end})
 local function named(name) local r={};for _,o in ipairs(all) do if o.Name==name and not o.dead then r[#r+1]=o end end;return r end
 local cards=named("CommunityPost");local images=named("PostImage");local avatars=named("AuthorAvatar");local authors=named("AuthorName")
-assert(#cards==2 and cards[1].Size[4]==140 and cards[2].Size[4]==298)
+assert(#cards==2 and cards[1].AutomaticSize==Enum.AutomaticSize.Y and cards[2].AutomaticSize==Enum.AutomaticSize.Y)
+assert(#named("PostActions")==0, "las publicaciones de texto no muestran botones innecesarios")
+local descriptions=named("PostDescription");assert(descriptions[1].Size[2]==0 and descriptions[1].AutomaticSize==Enum.AutomaticSize.Y)
 assert(#images==1 and images[1].Image=="rbxassetid://999")
 assert(#avatars==2 and avatars[1].Image:find("id=123",1,true) and authors[1].Text=="@Alma")
 local search=named("CommunitySearch")[1];search.Text="nico";search:fire("Text")

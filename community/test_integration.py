@@ -53,6 +53,8 @@ end
 local root=Instance.new("Frame");root.Parent=Instance.new("Frame")
 local window={CreateTab=function() return {Page=root} end}
 window.LibrarySizeMode="Large";window.TabIconLayout="Carousel"
+local slider=27
+window._GlobalOptionRegistry={{Kind="Slider",Id="Move::Speed",GetValue=function()return slider end,SetValue=function(v)slider=v end,Min=0,Max=100}}
 function window:SetLibraryVersion(v) self.LibrarySizeMode=v and "Large" or "Small" end
 function window:SetTabIconLayout(v) self.TabIconLayout=v end
 host.window=window
@@ -78,14 +80,17 @@ local found=false
 for _,o in ipairs(all) do if not o.dead and o.ClassName=="ImageLabel" and type(o.Image)=="string" and o.Image:match("^asset:") then found=true end end
 assert(found,"portada GitHub resuelta")
 find("TextButton","Categoría: Temas").click()
+local groupButton=assert(find("TextButton","Compartir ajustes: Todas las pestañas"));assert(groupButton.Visible)
+groupButton.click();assert(groupButton.Text=="Compartir ajustes: Move")
 find("TextBox","Nombre de la publicación").Text="Mi configuración"
 find("TextButton","Publicar").click()
-assert(records[2].data.size=="Large" and records[2].data.iconLayout=="Carousel")
+assert(records[2].data.kind=="stats" and records[2].data.sliders["Move::Speed"]==27)
+slider=2
 window.LibrarySizeMode="Small";window.TabIconLayout="Original"
 local last
 for _,o in ipairs(all) do if not o.dead and o.ClassName=="TextButton" and o.Text=="Aplicar" then last=o end end
 assert(last);last.click()
-assert(window.LibrarySizeMode=="Large" and window.TabIconLayout=="Carousel")
+assert(slider==27 and window.LibrarySizeMode=="Small" and window.TabIconLayout=="Original")
 local c=makeConfig(window)
 assert(not c.apply({version=1,size="Bad",iconLayout="Original"}))
 print("OK: publicación y aplicación de temas y ajustes, portada GitHub (simulado)")

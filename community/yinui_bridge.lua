@@ -28,6 +28,7 @@ return function(deps)
         bindNavIcon = deps.bindNavIcon,
         resolveImage = resolve,
         listBuiltins = deps.listBuiltins,
+        configGroups = config and config.groups or nil,
         inspectToggle = function(data)
             if not toggle then return nil end
             return toggle.inspect(data)
@@ -35,7 +36,7 @@ return function(deps)
         capture = function(category, action)
             if category == "other" then return {kind="other",version=1} end
             if category == "toggle" and toggle then return toggle.capture(action) end
-            if category == "config" and config then return config.capture() end
+            if category == "config" and config then return config.capture(action) end
             if category ~= "theme" then return nil, "Compartir configuraciones todavía no está disponible" end
             return adapter.capture(category)
         end,

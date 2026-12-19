@@ -1,4 +1,77 @@
-) if Window._RefreshCommunityThemes then Window._RefreshCommunityThemes() end end,
+(type(deps.makeThemeAdapter) == "function", "Falta adaptador de temas")
+    assert(type(deps.makeImageResolver) == "function", "Falta resolutor de imágenes")
+    assert(type(deps.createTab) == "function", "Falta interfaz de Comunidad")
+    assert(type(deps.request) == "function", "El ejecutor no admite HTTP")
+    assert(type(deps.apiUrl) == "string" and deps.apiUrl ~= "", "Falta URL de Comunidad")
+    for _, name in ipairs({"getCurrentTheme", "themeExists", "installTheme", "activateTheme", "removeTheme"}) do
+        assert(type(deps[name]) == "function", "Falta función de temas: " .. name)
+    end
+    local adapter = deps.makeThemeAdapter({
+        getCurrentTheme = deps.getCurrentTheme,
+        themeExists = deps.themeExists,
+        installTheme = deps.installTheme,
+        activateTheme = deps.activateTheme,
+        removeTheme = deps.removeTheme,
+    })
+    local resolve = deps.makeImageResolver(deps.request)
+    local config = type(deps.makeConfigAdapter) == "function" and deps.makeConfigAdapter(deps.window) or nil
+    local toggle = type(deps.makeToggleAdapter)=="function" and type(deps.toggleHost)=="table" and deps.makeToggleAdapter(deps.toggleHost) or nil
+    local options = {
+        apiUrl = deps.apiUrl,
+        request = deps.request,
+        getTheme = deps.getTheme,
+        bindThemeRefresh = deps.bindThemeRefresh,
+        bindNavIcon = deps.bindNavIcon,
+        resolveImage = resolve,
+        listBuiltins = deps.listBuiltins,
+        configGroups = config and config.groups or nil,
+        inspectToggle = function(data)
+            if not toggle then return nil end
+            return toggle.inspect(data)
+        end,
+        capture = function(category, action)
+            if category == "other" then return {kind="other",version=1} end
+            if category == "toggle" and toggle then return toggle.capture(action) end
+            if category == "config" and config then return config.capture(action) end
+            if category ~= "theme" then return nil, "Compartir configuraciones todavía no está disponible" end
+            return adapter.capture(category)
+        end,
+        apply = function(category, data, title)
+            if category == "toggle" and toggle then return toggle.apply(data,title) end
+            if category == "config" and config then return config.apply(data) end
+            if category ~= "theme" then return false, "Aplicar configuraciones todavía no está disponible" end
+            return adapter.apply(category, data)
+        end,
+    }
+    return deps.createTab(deps.window, options)
+end
+
+        end)()
+
+        local settings = type(options.Comunidad) == "table" and options.Comunidad or {}
+        local communityUrl = settings.apiUrl or "https://yin-comunidad-api.pixel-aventura.workers.dev"
+        local httpRequest = settings.request or (syn and syn.request) or (http and http.request) or fluxus_request or http_request or request
+        assert(type(httpRequest) == "function", "El ejecutor no admite HTTP")
+        assert(type(communityUrl) == "string" and communityUrl ~= "", "Falta URL de Comunidad")
+        local persist = function() return false end
+        if type(readfile) == "function" and type(writefile) == "function" and type(isfile) == "function" then
+            persist = makePersist({path=CUSTOM_THEMES_FILE, read=readfile, write=writefile, exists=isfile,
+                encode=function(value) return HttpService:JSONEncode(value) end,
+                snapshot=function() return {Themes=CustomThemes, Order=CustomThemeOrder} end})
+        end
+        local host = makeHooks({
+            customThemes=CustomThemes, customOrder=CustomThemeOrder, palettes=ThemePalettes,
+            backgrounds=ThemeBackgroundImages, videos=ThemeBackgroundVideos,
+            sounds=ThemeClickSounds, icons=ThemeTabIcons,
+            currentName=function() return Window.CurrentTheme end,
+            paletteToArray=colorToArray, applyRuntime=applyCustomThemeToRuntime,
+            clearRuntime=function(name)
+                ThemePalettes[name]=nil; ThemeBackgroundImages[name]=nil; ThemeBackgroundVideos[name]=nil
+                ThemeClickSounds[name]=nil; ThemeTabIcons[name]=nil
+            end,
+            persist=persist,
+            setTheme=function(name) Window:SetTheme(name); return Window.CurrentTheme == name end,
+            refresh=function() if Window._RefreshCommunityThemes then Window._RefreshCommunityThemes() end end,
         })
         host.window=Window; host.apiUrl=communityUrl; host.request=httpRequest
         host.makeThemeAdapter=makeThemeAdapter; host.makeImageResolver=makeImageResolver
