@@ -1235,6 +1235,125 @@
         return true, resultAsset
     end
 
+    -- Buscador de YouTube experimental; se mantiene separado del catálogo existente.
+    do
+        local serviceURL = "https://yin-music-experimento.xonoke9.workers.dev"
+        local ui = {}
+        local seq = 0
+        local busy = false
+        SongSearchBox.Size = UDim2.new(1, -112, 1, 0)
+        ui.open = mk("TextButton", {Parent=SongSearchHolder, Size=UDim2.fromOffset(68,24), Position=UDim2.new(1,-72,0.5,-12), BackgroundColor3=Color3.fromRGB(210,45,45), BorderSizePixel=0, Text="YouTube", TextColor3=Color3.new(1,1,1), TextSize=11, Font=Enum.Font.GothamBold, ZIndex=22})
+        corner(ui.open, 8)
+        ui.overlay = mk("Frame", {Parent=SongsCard, Size=UDim2.new(1,0,1,-70), BackgroundColor3=Color3.fromRGB(16,16,20), BorderSizePixel=0, Visible=false, ClipsDescendants=true, ZIndex=70})
+        corner(ui.overlay, 12)
+        ui.heading = mk("TextLabel", {Parent=ui.overlay, Position=UDim2.fromOffset(12,8), Size=UDim2.new(1,-54,0,25), BackgroundTransparency=1, Text="Buscar en YouTube", TextColor3=spotifyText, TextXAlignment=Enum.TextXAlignment.Left, TextSize=16, Font=Enum.Font.GothamBold, ZIndex=71})
+        ui.close = mk("TextButton", {Parent=ui.overlay, Position=UDim2.new(1,-40,0,7), Size=UDim2.fromOffset(30,28), BackgroundColor3=Color3.fromRGB(40,40,45), BorderSizePixel=0, Text="×", TextColor3=spotifyText, TextSize=22, Font=Enum.Font.GothamBold, ZIndex=72})
+        corner(ui.close, 7)
+        ui.input = mk("TextBox", {Parent=ui.overlay, Position=UDim2.fromOffset(12,40), Size=UDim2.new(1,-92,0,32), BackgroundColor3=Color3.fromRGB(40,40,45), BorderSizePixel=0, PlaceholderText="Canción o artista", PlaceholderColor3=spotifyDim, Text="", ClearTextOnFocus=false, TextColor3=spotifyText, TextSize=13, Font=Enum.Font.Gotham, ZIndex=72})
+        corner(ui.input, 7)
+        ui.search = mk("TextButton", {Parent=ui.overlay, Position=UDim2.new(1,-74,0,40), Size=UDim2.fromOffset(62,32), BackgroundColor3=spotifyGreen, BorderSizePixel=0, Text="Buscar", TextColor3=Color3.new(0,0,0), TextSize=12, Font=Enum.Font.GothamBold, ZIndex=72})
+        corner(ui.search, 7)
+        ui.status = mk("TextLabel", {Parent=ui.overlay, Position=UDim2.fromOffset(12,76), Size=UDim2.new(1,-24,0,25), BackgroundTransparency=1, Text="Buscá una canción para comenzar.", TextColor3=spotifyDim, TextXAlignment=Enum.TextXAlignment.Left, TextSize=11, Font=Enum.Font.Gotham, ZIndex=72})
+        ui.list = mk("ScrollingFrame", {Parent=ui.overlay, Position=UDim2.fromOffset(12,104), Size=UDim2.new(1,-24,1,-116), BackgroundTransparency=1, BorderSizePixel=0, CanvasSize=UDim2.new(0,0,0,0), AutomaticCanvasSize=Enum.AutomaticSize.Y, ScrollBarThickness=3, ClipsDescendants=true, ZIndex=71})
+        mk("UIListLayout", {Parent=ui.list, Padding=UDim.new(0,6), SortOrder=Enum.SortOrder.LayoutOrder})
+        ui.open.Activated:Connect(function() ui.overlay.Visible=true end)
+        ui.close.Activated:Connect(function() ui.overlay.Visible=false end)
+        local function clearResults()
+            for _, child in ipairs(ui.list:GetChildren()) do
+                if child:IsA("GuiObject") then child:Destroy() end
+            end
+        end
+        local function get(url)
+            return game:HttpGet(url, true)
+        end
+        local function importSong(item)
+            if busy then return end
+            if type(writefile) ~= "function" or type(getcustomasset) ~= "function" then
+                ui.status.Text="Este dispositivo no permite guardar o reproducir archivos locales."
+                return
+            end
+            if (tonumber(item.durationSeconds) or 0)>600 then ui.status.Text="El video supera el límite de 10 minutos." return end
+            local id=tostring(item.id or "")
+            if not id:match("^[%w_-]+$") or #id~=11 then ui.status.Text="Video inválido." return end
+            for _, track in ipairs(SpotifyState.UserSongs) do
+                if track.Id == "yt_"..id then ui.status.Text="Esta canción ya está en Mis canciones." return end
+            end
+            busy=true
+            ui.status.Text="Descargando canción... puede tardar un minuto."
+            task.spawn(function()
+                local ok, err=pcall(function()
+                    local audio=get(serviceURL.."/audio.mp3?id="..id)
+                    local mp3=type(audio)=="string" and #audio>=100 and (audio:sub(1,3)=="ID3" or (audio:byte(1)==255 and audio:byte(2) and audio:byte(2)>=224))
+                    if not mp3 then error("No se pudo descargar el audio. Intentá de nuevo.") end
+                    local file="YinYang_YouTube_"..id..".mp3"
+                    writefile(file,audio)
+                    local coverUrl=tostring(item.thumbnail or "")
+                    local coverName="youtube_"..id..".jpg"
+                    if coverUrl:match("^https://i%.ytimg%.com/") then
+                        local coverOk, cover=pcall(get,coverUrl)
+                        if coverOk and type(cover)=="string" and #cover>100 and cover:byte(1)==255 and cover:byte(2)==216 then
+                            pcall(writefile,"YinYang_Cover_"..coverName,cover)
+                        end
+                    else coverUrl="" end
+                    local track={Id="yt_"..id,Name=tostring(item.title or "Canción"),Artist=tostring(item.channel or ""),Duration=secondsToClock(tonumber(item.durationSeconds) or 0),Cover="",CoverURL=coverUrl,CoverCacheName=coverName,AudioURL=serviceURL.."/audio.mp3?id="..id,CacheName=file,IsUserSong=true}
+                    table.insert(SpotifyState.UserSongs,track)
+                    local saved, saveError=saveUserSongs()
+                    if not saved then table.remove(SpotifyState.UserSongs,#SpotifyState.UserSongs) error(saveError or "No se pudo guardar el catálogo.") end
+                    local normalized=normalizeTrack(track,#SpotifyState.Catalog+1)
+                    if normalized then table.insert(SpotifyState.Catalog,normalized) end
+                    SpotifyState.MySongsView=true
+                    SpotifyState.FavoritesView=false
+                    SpotifyState.CatalogLoaded=true
+                    SongSearchBox.Text=""
+                    refreshSpotifyCatalogMode()
+                end)
+                busy=false
+                if ok then ui.status.Text="Canción guardada en Mis canciones." else ui.status.Text=tostring(err):gsub("^.-:%d+: ","") end
+            end)
+        end
+        local function search()
+            local query=ui.input.Text or ""
+            if #query<2 then ui.status.Text="Escribí al menos dos caracteres." return end
+            seq=seq+1
+            local current=seq
+            clearResults()
+            ui.status.Text="Buscando en YouTube..."
+            task.spawn(function()
+                local ok, data=pcall(function() return HttpService:JSONDecode(get(serviceURL.."/search?q="..HttpService:UrlEncode(query))) end)
+                if current~=seq then return end
+                if not ok or type(data)~="table" or type(data.items)~="table" then ui.status.Text="No se pudo buscar. Intentá más tarde." return end
+                ui.status.Text=tostring(#data.items).." resultados de YouTube. Tocá uno para descargar."
+                for index,item in ipairs(data.items) do
+                    if index>20 then break end
+                    local row=mk("TextButton", {Parent=ui.list, Size=UDim2.new(1,-5,0,68), BackgroundColor3=Color3.fromRGB(35,35,40), BorderSizePixel=0, Text="", LayoutOrder=index, AutoButtonColor=false, ZIndex=72})
+                    corner(row,8)
+                    local img=mk("ImageLabel", {Parent=row, Position=UDim2.fromOffset(6,6), Size=UDim2.fromOffset(72,56), BackgroundColor3=Color3.fromRGB(50,50,55), BorderSizePixel=0, Image="", ScaleType=Enum.ScaleType.Crop, ZIndex=73})
+                    corner(img,6)
+                    mk("TextLabel", {Parent=row, Position=UDim2.fromOffset(85,5), Size=UDim2.new(1,-92,0,34), BackgroundTransparency=1, Text=tostring(item.title or ""), TextColor3=spotifyText, TextSize=12, Font=Enum.Font.GothamBold, TextWrapped=true, TextXAlignment=Enum.TextXAlignment.Left, TextYAlignment=Enum.TextYAlignment.Top, ZIndex=73})
+                    mk("TextLabel", {Parent=row, Position=UDim2.fromOffset(85,42), Size=UDim2.new(1,-92,0,20), BackgroundTransparency=1, Text=tostring(item.channel or "").." • "..secondsToClock(tonumber(item.durationSeconds) or 0), TextColor3=spotifyDim, TextSize=11, Font=Enum.Font.Gotham, TextTruncate=Enum.TextTruncate.AtEnd, TextXAlignment=Enum.TextXAlignment.Left, ZIndex=73})
+                    row.Activated:Connect(function() importSong(item) end)
+                    task.spawn(function()
+                        local thumb=tostring(item.thumbnail or "")
+                        local id=tostring(item.id or "")
+                        if type(writefile)~="function" or type(getcustomasset)~="function" or not id:match("^[%w_-]+$") or #id~=11 or not thumb:match("^https://i%.ytimg%.com/") then return end
+                        local path="YinYang_Cover_youtube_"..id..".jpg"
+                        local success, image=pcall(function()
+                            if not (type(isfile)=="function" and isfile(path)) then
+                                local bytes=get(thumb)
+                                if type(bytes)~="string" or #bytes<100 or bytes:byte(1)~=255 or bytes:byte(2)~=216 then return "" end
+                                writefile(path,bytes)
+                            end
+                            return getcustomasset(path)
+                        end)
+                        if success and img.Parent and current==seq then img.Image=image end
+                    end)
+                end
+            end)
+        end
+        ui.search.Activated:Connect(search)
+        ui.input.FocusLost:Connect(function(enterPressed) if enterPressed then search() end end)
+    end
+
     local CoverAssetResolvedCache = {}
 
     -- PORTADAS EN SEGUNDO PLANO (pedido de Nick: "Spotify da lag al abrir porque carga todo otra vez").
