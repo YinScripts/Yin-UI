@@ -52,11 +52,13 @@ class Handler(BaseHTTPRequestHandler):
                 output = str(Path(folder) / 'audio.%(ext)s')
                 command = ['yt-dlp', '--ignore-config', '--no-playlist', '--no-progress', '--no-warnings', '--no-cache-dir', '--js-runtimes', 'node', '--match-filter', 'duration <= 600 & !is_live', '--max-filesize', '30M', '-f', 'bestaudio', '-x', '--audio-format', 'mp3', '--audio-quality', '5', '-o', output, '--', 'https://www.youtube.com/watch?v=' + video]
                 try:
-                    result = subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=150, check=False)
+                    result = subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, timeout=150, check=False)
                 except subprocess.TimeoutExpired:
                     return self.error_json(504, 'conversion_timeout')
                 audio = Path(folder) / 'audio.mp3'
                 if result.returncode != 0 or not audio.is_file():
+                    diagnostic = re.sub(r'https?://\\S+', '[url]', result.stderr or '')[-1600:]
+                    print('conversion_failed:', diagnostic, flush=True)
                     return self.error_json(502, 'audio_unavailable')
                 size = audio.stat().st_size
                 if size < 100 or size > MAX_BYTES:
