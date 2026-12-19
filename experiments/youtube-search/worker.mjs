@@ -40,6 +40,7 @@ export default {
           return new Response(JSON.stringify({error:code}), {status:code === 'busy' ? 503 : result.status === 429 ? 429 : 502, headers});
         }
         const headers = new Headers({'content-type':'audio/mpeg','cache-control':'no-store','x-content-type-options':'nosniff'});
+        headers.set('content-disposition', `attachment; filename="youtube-${id}.mp3"`);
         if (result.headers.has('content-length')) headers.set('content-length',result.headers.get('content-length'));
         return new Response(result.body, {status:200,headers});
       } catch { return reply({error:'audio_unavailable'},502); }
