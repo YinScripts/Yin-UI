@@ -38,7 +38,7 @@ function validate(body) {
   const author = cleanText(body.author, 32), authorId = cleanText(String(body.authorId ?? ""), 20);
   const image = cleanText(body.image ?? "", 500), category = body.category;
   if (!title || description === null || !author || !/^\d{1,20}$/.test(authorId || "") ||
-      image === null || !validImage(image) || !["theme", "config", "toggle"].includes(category)) return null;
+      image === null || !validImage(image) || !["theme", "config", "toggle", "other"].includes(category)) return null;
   if (!body.data || typeof body.data !== "object" || Array.isArray(body.data)) return null;
   if (category === "toggle") {
     const d = body.data, a = d.action;
@@ -48,10 +48,12 @@ function validate(body) {
     } else if (a.type === "code") {
       if (typeof a.code !== "string" || a.code.length < 1 || a.code.length > 8000 || a.code.includes("\u0000")) return null;
     } else if (a.type !== "visual") return null;
-  } else if (body.data.kind === "toggle") return null;
+  } else if (category === "other") {
+    if (body.data.kind !== "other" || body.data.version !== 1) return null;
+  } else if (body.data.kind === "toggle" || body.data.kind === "other") return null;
   const data = JSON.stringify(body.data);
   if (new TextEncoder().encode(data).length > 16000) return null;
-  return { title, description, author, authorId, image, category: category === "toggle" ? "config" : category, data };
+  return { title, description, author, authorId, image, category: (category === "toggle" || category === "other") ? "config" : category, data };
 }
 async function equalSecret(a, b) {
   if (!a || !b) return false;
@@ -86,17 +88,17 @@ export default {
     if (url.pathname === "/health" && request.method === "GET") return json({ ok: true, version: 1 });
     if (url.pathname === "/posts" && request.method === "GET") {
       const category = url.searchParams.get("category");
-      if (category && !["theme", "config", "toggle"].includes(category)) return fail(400, "Categoría inválida");
+      if (category && !["theme", "config", "toggle", "other"].includes(category)) return fail(400, "Categoría inválida");
       const before = url.searchParams.get("before") || "9007199254740991";
       if (!/^\d{1,16}$/.test(before)) return fail(400, "Cursor inválido");
       const limit = Math.max(1, Math.min(30, Number(url.searchParams.get("limit")) || 20));
-      const extra = category === "config" ? " AND json_extract(payload, '$.kind') IS NOT 'toggle'"
-        : category === "toggle" ? " AND json_extract(payload, '$.kind') = 'toggle'" : "";
+      const extra = category === "config" ? " AND json_extract(payload, '$.kind') IS NOT 'toggle' AND json_extract(payload, '$.kind') IS NOT 'other'"
+        : category === "toggle" ? " AND json_extract(payload, '$.kind') = 'toggle'" : category === "other" ? " AND json_extract(payload, '$.kind') = 'other'" : "";
       const sql = category
         ? "SELECT seq, id, title, description, author, author_id AS authorId, category, image, payload, created_at AS createdAt FROM posts WHERE seq < ? AND category = ?" + extra + " ORDER BY seq DESC LIMIT ?"
         : "SELECT seq, id, title, description, author, author_id AS authorId, category, image, payload, created_at AS createdAt FROM posts WHERE seq < ? ORDER BY seq DESC LIMIT ?";
-      const rows = (await (category ? env.DB.prepare(sql).bind(before, category === "toggle" ? "config" : category, limit) : env.DB.prepare(sql).bind(before, limit)).all()).results;
-      return json({ posts: rows.map(({ payload, ...row }) => { const data=JSON.parse(payload);return { ...row, category:row.category === "config" && data.kind === "toggle" ? "toggle" : row.category, data }; }), nextCursor: rows.length === limit ? String(rows[rows.length - 1].seq) : null });
+      const rows = (await (category ? env.DB.prepare(sql).bind(before, (category === "toggle" || category === "other") ? "config" : category, limit) : env.DB.prepare(sql).bind(before, limit)).all()).results;
+      return json({ posts: rows.map(({ payload, ...row }) => { const data=JSON.parse(payload);return { ...row, category:row.category === "config" && (data.kind === "toggle" || data.kind === "other") ? data.kind : row.category, data }; }), nextCursor: rows.length === limit ? String(rows[rows.length - 1].seq) : null });
     }
     if (url.pathname === "/posts" && request.method === "POST") {
       let parsed;

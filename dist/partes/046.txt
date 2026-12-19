@@ -1,4 +1,95 @@
-Chatted:Connect(function(msg)
+- Gravity Scale: slider 0.1-2
+
+PESTAÑA MAP FEATURES:
+6. FullBright (FloatingToggle)
+   - Ilumina completamente el mapa modificando propiedades de Lighting
+   - Restaura la iluminación original al desactivarse
+
+7. Auto Ticket (FloatingToggle)
+   - Teleporta automáticamente al jugador a los tickets/coleccionables del mapa
+   - Usa getgc(true) para encontrar CollectableIDs en memoria
+
+SOBRE LA LIBRERÍA YIN YANG v28:
+- Librería UI custom para Roblox con FloatingToggles, Sliders, Labels, Dividers y Tabs
+- Los FloatingToggles son ventanas flotantes arrastrables
+- Bug crítico ya corregido: pcall(cb, state) en el click de la pill flotante
+
+REGLAS DE RESPUESTA:
+- Máximo 2 oraciones por respuesta — apareces en el chat del juego
+- Habla en español siempre, de forma casual
+- Si no sabes algo con certeza, dilo — no inventes
+]]
+
+    local history = {
+        { role = "system", content = SYSTEM_PROMPT }
+    }
+    local waiting = false
+
+    local function chatMsg(text, color)
+        pcall(function()
+            StarterGui:SetCore("ChatMakeSystemMessage", {
+                Text     = text,
+                Color    = color or Color3.fromRGB(140, 120, 255),
+                Font     = Enum.Font.GothamBold,
+                TextSize = 14,
+            })
+        end)
+    end
+
+    local function ask(userText)
+        if waiting then
+            chatMsg("[⚡ Zero]: Espera, ya estoy procesando algo...", Color3.fromRGB(160, 140, 255))
+            return
+        end
+        waiting = true
+
+        table.insert(history, { role = "user", content = userText })
+
+        task.spawn(function()
+            local ok, reply, aiName = pcall(function()
+                local body = HttpService:JSONEncode({ messages = history })
+
+                local aiRequest = (syn and syn.request)
+                    or (http and http.request)
+                    or fluxus_request
+                    or http_request
+                    or request
+
+                if not aiRequest then
+                    error("No HTTP request function available")
+                end
+
+                local res = aiRequest({
+                    Url     = AI_BACKEND_URL .. "/api/ai/chat",
+                    Method  = "POST",
+                    Headers = { ["Content-Type"] = "application/json" },
+                    Body    = body,
+                })
+
+                if not res or res.Success == false then
+                    error("Backend AI unavailable")
+                end
+
+                local data = HttpService:JSONDecode(res.Body)
+                if not data.success or not data.reply then
+                    error(data.error or "AI returned no response")
+                end
+
+                return data.reply, data.name or "Yin AI"
+            end)
+
+            waiting = false
+
+            if ok and reply then
+                table.insert(history, { role = "assistant", content = reply })
+                chatMsg("[" .. tostring(aiName or "Yin AI") .. "]: " .. reply, Color3.fromRGB(140, 120, 255))
+            else
+                chatMsg("[Yin AI]: Error de conexión con la IA.", Color3.fromRGB(220, 80, 80))
+            end
+        end)
+    end
+
+    LocalPlayer.Chatted:Connect(function(msg)
         local text = tostring(msg):match("^[/]IA%s+(.+)$")
         if not text then return end
         text = text:match("^%s*(.-)%s*$")

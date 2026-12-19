@@ -30,6 +30,7 @@ return function(deps)
             return toggle.inspect(data)
         end,
         capture = function(category, action)
+            if category == "other" then return {kind="other",version=1} end
             if category == "toggle" and toggle then return toggle.capture(action) end
             if category == "config" and config then return config.capture() end
             if category ~= "theme" then return nil, "Compartir configuraciones todavía no está disponible" end

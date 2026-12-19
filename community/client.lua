@@ -6,7 +6,7 @@ return function(window, opts)
     assert(type(opts.apiUrl) == "string" and opts.apiUrl ~= "", "Falta URL de Comunidad")
     local player = game:GetService("Players").LocalPlayer
     local http = game:GetService("HttpService")
-    local tab = window:CreateTab("Comunidad", "Community", "rbxassetid://82910060656954")
+    local tab = window:CreateTab("Comu", "Community", "rbxassetid://82910060656954")
     local page = tab.Page
     local root = Instance.new("Frame")
     root.Name = "YinCommunity"
@@ -57,6 +57,8 @@ return function(window, opts)
     label("Compartí temas y configuraciones con otros jugadores.",32)
     local status=label("Preparando comunidad...",32)
     local category="theme"
+    local filter="all"
+    local composing=false
     local selectCategory=button("Categoría: Temas")
     local name=textbox("Nombre de la publicación",60)
     local description=textbox("Descripción",240)
@@ -86,6 +88,23 @@ return function(window, opts)
     add("UIListLayout",{Padding=UDim.new(0,8),SortOrder=Enum.SortOrder.LayoutOrder},cards)
     local loadMore=button("Cargar más")
     loadMore.Visible=false
+    -- El feed ocupa la parte superior; el formulario se muestra únicamente desde +.
+    cards.LayoutOrder=5;loadMore.LayoutOrder=6
+    selectCategory.LayoutOrder=101;name.LayoutOrder=102;description.LayoutOrder=103;image.LayoutOrder=104
+    modeButton.LayoutOrder=105;builtinButton.LayoutOrder=106;codeBox.LayoutOrder=107
+    publish.LayoutOrder=108;refresh.LayoutOrder=4;adminToggle.LayoutOrder=7;adminBox.LayoutOrder=8;adminSubmit.LayoutOrder=9
+    codeViewer.LayoutOrder=10;copyCode.LayoutOrder=11;hideCode.LayoutOrder=12
+    local cancel=button("Volver al feed");cancel.LayoutOrder=109
+    local function showComposer(value)
+        composing=value
+        selectCategory.Visible=value;name.Visible=value;description.Visible=value;image.Visible=value;publish.Visible=value;cancel.Visible=value
+        modeButton.Visible=value and category=="toggle"
+        builtinButton.Visible=value and category=="toggle" and mode=="builtin"
+        codeBox.Visible=value and category=="toggle" and mode=="code"
+        cards.Visible=not value;refresh.Visible=not value;adminToggle.Visible=not value
+        if value then loadMore.Visible=false;adminBox.Visible=false;adminSubmit.Visible=false end
+    end
+    showComposer(false)
     local busy=false
     local adminKey=nil
     local nextCursor=nil
@@ -124,8 +143,8 @@ return function(window, opts)
     local function showPosts(append)
         if busy then return end
         if append and not nextCursor then return end
-        local path="/posts?category="..category
-        if append then path=path.."&before="..nextCursor end
+        local path=filter=="all" and "/posts" or "/posts?category="..filter
+        if append then path=path..(filter=="all" and "?" or "&").."before="..nextCursor end
         if not append then nextCursor=nil;loadMore.Visible=false;clearCards() end
         busy=true
         status.Text="Cargando publicaciones..."
@@ -141,10 +160,10 @@ return function(window, opts)
             loadMore.Visible=nextCursor~=nil
             status.Text=#res.posts == 0 and "Todavía no hay publicaciones." or tostring(#res.posts).." publicaciones"
             for _,post in ipairs(res.posts) do
-                local card=add("Frame",{Size=UDim2.new(1,0,0,104),BackgroundColor3=Color3.fromRGB(39,38,48),
+                local card=add("Frame",{Size=UDim2.new(1,0,0,250),BackgroundColor3=Color3.fromRGB(39,38,48),
                     BorderSizePixel=0,LayoutOrder=nextOrder()},cards)
                 add("UICorner",{CornerRadius=UDim.new(0,9)},card)
-                local thumb=add("ImageLabel",{Size=UDim2.fromOffset(72,72),Position=UDim2.fromOffset(8,16),
+                local thumb=add("ImageLabel",{Size=UDim2.new(1,-16,0,150),Position=UDim2.fromOffset(8,8),
                     BackgroundColor3=Color3.fromRGB(55,53,65),Image="",ScaleType=Enum.ScaleType.Crop},card)
                 add("UICorner",{CornerRadius=UDim.new(0,8)},thumb)
                 local imageValue=tostring(post.image or "")
@@ -156,19 +175,20 @@ return function(window, opts)
                         if imageOk and type(resolved)=="string" and thumb.Parent then thumb.Image=resolved end
                     end)
                 end
-                add("TextLabel",{Size=UDim2.new(1,-180,0,26),Position=UDim2.fromOffset(88,6),
+                add("TextLabel",{Size=UDim2.new(1,-112,0,26),Position=UDim2.fromOffset(12,162),
                     BackgroundTransparency=1,Text=tostring(post.title or ""),RichText=false,
                     TextColor3=Color3.fromRGB(255,255,255),Font=Enum.Font.GothamBold,TextSize=14,
                     TextTruncate=Enum.TextTruncate.AtEnd,TextXAlignment=Enum.TextXAlignment.Left},card)
-                add("TextLabel",{Size=UDim2.new(1,-180,0,54),Position=UDim2.fromOffset(88,34),
+                add("TextLabel",{Size=UDim2.new(1,-112,0,54),Position=UDim2.fromOffset(12,189),
                     BackgroundTransparency=1,Text=tostring(post.description or "").."\n"..tostring(post.author or ""),
                     RichText=false,TextWrapped=true,TextColor3=Color3.fromRGB(198,198,207),
                     Font=Enum.Font.Gotham,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left},card)
                 local isCode=post.category=="toggle" and type(post.data)=="table" and type(post.data.action)=="table" and post.data.action.type=="code"
-                local apply=button(isCode and "Ver código" or "Aplicar",card)
+                local apply=button(isCode and "Ver código" or (post.category=="other" and "Ver" or "Aplicar"),card)
                 apply.Size=UDim2.fromOffset(78,42)
-                apply.Position=UDim2.new(1,-88,0.5,-21)
+                apply.Position=UDim2.new(1,-88,0,187)
                 apply.MouseButton1Click:Connect(function()
+                    if post.category=="other" then status.Text=tostring(post.title or "").." — "..tostring(post.description or "");return end
                     if isCode then
                         if type(opts.inspectToggle)~="function" then status.Text="Código no disponible.";return end
                         local okInspect,safe=pcall(opts.inspectToggle,post.data)
@@ -183,10 +203,10 @@ return function(window, opts)
                 end)
                 if adminKey and type(post.id)=="string" and post.id:match("^[%da-fA-F%-]+$") and #post.id==36 then
                     apply.Size=UDim2.fromOffset(78,34)
-                    apply.Position=UDim2.new(1,-88,0,12)
+                    apply.Position=UDim2.new(1,-88,0,166)
                     local remove=button("Eliminar",card)
                     remove.Size=UDim2.fromOffset(78,34)
-                    remove.Position=UDim2.new(1,-88,0,58)
+                    remove.Position=UDim2.new(1,-88,0,207)
                     local confirmDelete=false
                     remove.MouseButton1Click:Connect(function()
                         if busy or not adminKey then return end
@@ -218,6 +238,26 @@ return function(window, opts)
         end)
     end
     loadMore.MouseButton1Click:Connect(function() showPosts(true) end)
+    cancel.MouseButton1Click:Connect(function()showComposer(false);showPosts()end)
+    -- Barra fija en el contenedor de la página, visible solo en esta pestaña.
+    local nav=Instance.new("Frame")
+    nav.Name="YinCommunityNavigation";nav.Size=UDim2.new(1,0,0,52);nav.Position=UDim2.new(0,0,1,-52)
+    nav.BackgroundColor3=Color3.fromRGB(22,20,30);nav.BorderSizePixel=0;nav.ZIndex=30;nav.Parent=page.Parent
+    local function syncNav()nav.Visible=page.Visible end
+    page:GetPropertyChangedSignal("Visible"):Connect(syncNav);syncNav()
+    page.Size=UDim2.new(1,0,1,-58)
+    local categories={{"Temas","theme"},{"Ajustes","config"},{"+","compose"},{"Toggles","toggle"},{"Otros","other"}}
+    for i,item in ipairs(categories) do
+        local b=Instance.new("TextButton");b.Name="CommunityNav"..i;b.Size=UDim2.new(.2,-2,1,-8);b.Position=UDim2.new((i-1)*.2,1,0,4)
+        b.BackgroundColor3=item[2]=="compose" and Color3.fromRGB(158,72,210) or Color3.fromRGB(38,35,48)
+        b.Text=item[1];b.TextColor3=Color3.fromRGB(255,255,255);b.Font=Enum.Font.GothamBold;b.TextSize=item[2]=="compose" and 26 or 12;b.ZIndex=31;b.Parent=nav
+        local c=Instance.new("UICorner");c.CornerRadius=UDim.new(0,10);c.Parent=b
+        b.MouseButton1Click:Connect(function()
+            if busy then return end
+            if item[2]=="compose" then showComposer(true);return end
+            filter=filter==item[2] and "all" or item[2];showComposer(false);showPosts()
+        end)
+    end
     adminToggle.MouseButton1Click:Connect(function()
         if adminKey then
             adminKey=nil; adminBox.Text=""; adminBox.Visible=false; adminSubmit.Visible=false
@@ -238,11 +278,10 @@ return function(window, opts)
     end)
     selectCategory.MouseButton1Click:Connect(function()
         if busy then return end
-        category=category=="theme" and "config" or (category=="config" and "toggle" or "theme")
-        selectCategory.Text=category=="theme" and "Categoría: Temas" or (category=="config" and "Categoría: Configuraciones" or "Categoría: Toggles")
+        category=category=="theme" and "config" or (category=="config" and "toggle" or (category=="toggle" and "other" or "theme"))
+        selectCategory.Text=category=="theme" and "Categoría: Temas" or (category=="config" and "Categoría: Configuraciones" or (category=="toggle" and "Categoría: Toggles" or "Categoría: Otros"))
         modeButton.Visible=category=="toggle";builtinButton.Visible=category=="toggle" and mode=="builtin";codeBox.Visible=category=="toggle" and mode=="code"
         codeViewer.Text="";codeViewer.Visible=false;copyCode.Visible=false;hideCode.Visible=false
-        showPosts()
     end)
     refresh.MouseButton1Click:Connect(function() showPosts() end)
     publish.MouseButton1Click:Connect(function()
@@ -261,7 +300,7 @@ return function(window, opts)
             if not root.Parent then return end
             busy=false
             status.Text=success and "Publicado." or "No se pudo publicar. Revisá los datos."
-            if success then showPosts() end
+            if success then filter=category;showComposer(false);showPosts() end
         end)
     end)
     showPosts()

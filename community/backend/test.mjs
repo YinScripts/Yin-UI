@@ -27,7 +27,7 @@ const db = { prepare(sql) { return { bind(...args) { return {
     const category=sql.includes("category = ?") ? args[1] : null;
     const limit=Number(args[args.length-1]);
     return {results:posts.filter(p=>p.seq < Number(args[0]) && (!category || p.category===category))
-      .filter(p => !sql.includes("json_extract") || (sql.includes("IS NOT 'toggle'") ? JSON.parse(p.payload).kind !== "toggle" : JSON.parse(p.payload).kind === "toggle"))
+      .filter(p => !sql.includes("json_extract") || (sql.includes("IS NOT 'toggle'") ? !["toggle","other"].includes(JSON.parse(p.payload).kind) : JSON.parse(p.payload).kind === (sql.includes("= 'other'") ? "other" : "toggle")))
       .slice().reverse().slice(0,limit)};
   }
 }; } }; } };
@@ -56,4 +56,8 @@ r=await request("/posts",{method:"POST",headers:{"cf-connecting-ip":"192.0.2.4"}
 r=await request("/posts",{method:"POST",body:JSON.stringify({...toggle,category:"config"})});assert.equal(r.status,400);
 r=await request("/posts",{method:"POST",headers:{"cf-connecting-ip":"192.0.2.5"},body:JSON.stringify({...toggle,data:{...toggle.data,design:[]}})});assert.equal(r.status,201);
 r=await request("/posts",{method:"POST",body:JSON.stringify({...toggle,data:{...toggle.data,design:[1]}})});assert.equal(r.status,400);
+const other={...good,category:"other",data:{kind:"other",version:1}};
+r=await request("/posts",{method:"POST",headers:{"cf-connecting-ip":"192.0.2.6"},body:JSON.stringify(other)});assert.equal(r.status,201);
+r=await request("/posts?category=other");let otherPosts=await r.json();assert.equal(otherPosts.posts.length,1);assert.equal(otherPosts.posts[0].category,"other");
+r=await request("/posts?category=config");assert.equal((await r.json()).posts.length,0);
 console.log("OK: publicaciones, filtros, límites y toggles como datos");

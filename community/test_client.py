@@ -38,7 +38,7 @@ test += r'''
 local root=Instance.new("Frame")
 local parent=Instance.new("Frame")
 root.Parent=parent
-local window={CreateTab=function(_,es,en) assert(es=="Comunidad"); return {Page=root} end}
+local window={CreateTab=function(_,es,en) assert(es=="Comu"); return {Page=root} end}
 local requests={}
 local applied
 local opts={apiUrl="https://test",request=function(req)
@@ -63,7 +63,7 @@ local box=find("TextBox","Nombre de la publicación"); assert(box); box.Text="Nu
 local publish=find("TextButton","Publicar"); assert(publish and publish.click); publish.click()
 assert(#requests==3 and requests[2].Method=="POST" and sent.body.title=="Nuevo")
 local category=find("TextButton","Categoría: Temas"); category.click()
-assert(requests[#requests].Url:find("category=config",1,true))
+assert(category.Text=="Categoría: Configuraciones")
 find("TextButton","Administración").click()
 local secret=find("TextBox","Clave de administración");secret.Text="clave-prueba"
 find("TextButton","Usar clave").click()

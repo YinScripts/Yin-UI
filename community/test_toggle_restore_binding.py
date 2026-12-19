@@ -47,7 +47,7 @@ local function find(class,text)
  for _,o in ipairs(all)do if not o.dead and o.ClassName==class and (o.Text==text or o.PlaceholderText==text)then return o end end
 end
 posts={{title="Salto",category="toggle",data={kind="toggle",version=1,design={},action={type="builtin",id="Move::Jump"}}}}
-find("TextButton","Categoría: Temas").click();find("TextButton","Categoría: Configuraciones").click()
+find("TextButton","Toggles").click()
 local apply
 for i=#all,1,-1 do local o=all[i];if not o.dead and o.ClassName=="TextButton" and o.Text=="Aplicar" then apply=o;break end end
 assert(apply);apply.click();assert(#controls==1 and isfile("yin_yang_community_toggles.json"),"se instaló y guardó")
