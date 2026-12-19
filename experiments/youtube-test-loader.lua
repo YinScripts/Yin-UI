@@ -1,5 +1,5 @@
 -- Experimental: loads a pinned test build, without changing the normal loader or cache.
-local base = 'https://raw.githubusercontent.com/YinScripts/Yin-UI/1f8706a8c43a7889043dd35986d5151b6b96670e/dist/partes/'
+local base = 'https://raw.githubusercontent.com/YinScripts/Yin-UI/6a9e098e3271a60340bf465963d8f23e218b212b/dist/partes/'
 local parts, nextIndex, completed, firstError = {}, 1, 0, nil
 for _ = 1, 6 do
     task.spawn(function()
