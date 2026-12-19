@@ -8,6 +8,7 @@ modules = [
     ("makeImageResolver", "github_images.lua"),
     ("makeConfigAdapter", "config_adapter.lua"),
     ("makeToggleAdapter", "toggle_adapter.lua"),
+    ("makeToggleStore", "toggle_store.lua"),
     ("makeHooks", "yinui_theme_hooks.lua"),
     ("makePersist", "verified_theme_persist.lua"),
     ("attachBridge", "yinui_bridge.lua"),
@@ -47,15 +48,16 @@ parts.append(r'''
         host.makeConfigAdapter=makeConfigAdapter; host.createTab=makeCommunityTab
         host.makeToggleAdapter=makeToggleAdapter
         local studio=FloatingPillV5.Studio
+        local installed
         local function findBuiltin(id)
             for _,entry in ipairs(Window._GlobalOptionRegistry or {}) do
-                if entry.Id==id and entry.Kind=="Toggle" and type(entry.GetValue)=="function" and type(entry.SetValue)=="function" then return entry end
+                if entry.Tab~=Window.CommunityTab and entry.Id==id and entry.Kind=="Toggle" and type(entry.GetValue)=="function" and type(entry.SetValue)=="function" then return entry end
             end
         end
         host.listBuiltins=function()
             local result={}
             for _,entry in ipairs(Window._GlobalOptionRegistry or {}) do
-                if entry.Kind=="Toggle" and type(entry.Id)=="string" and type(entry.GetValue)=="function" and type(entry.SetValue)=="function" then
+                if entry.Tab~=Window.CommunityTab and entry.Kind=="Toggle" and type(entry.Id)=="string" and type(entry.GetValue)=="function" and type(entry.SetValue)=="function" then
                     table.insert(result,{id=entry.Id,name=entry.NameSpanish or entry.Id})
                 end
             end
@@ -80,17 +82,61 @@ parts.append(r'''
                 if not save() then studio.Data.Global=previous;return false end
                 studio.ApplyAll()
                 if target then
-                    local ok=pcall(function()
-                        local tab=assert(Window.CommunityTab)
-                        local label=type(title)=="string" and title:sub(1,60) or "Toggle compartido"
-                        tab:CreateFloatingToggle(label,label,target.GetValue(),function(value) target.SetValue(value) end)
-                    end)
-                    if not ok then studio.Data.Global=previous;save();studio.ApplyAll();return false end
+                    local label=type(title)=="string" and title:sub(1,60) or "Toggle compartido"
+                    if not installed or not installed.install(action.id,label) then
+                        studio.Data.Global=previous;save();studio.ApplyAll();return false
+                    end
                 end
                 return true
             end,
         }
         Window.CommunityTab=attachBridge(host)
+        local installPath="yin_yang_community_toggles.json"
+        installed=makeToggleStore({
+            load=function()
+                if type(isfile)~="function" or type(readfile)~="function" or type(writefile)~="function" then return false,{} end
+                local ok,exists=pcall(isfile,installPath)
+                if not ok then return false,{} end
+                if not exists then return true,{} end
+                local valid,data=pcall(function()return HttpService:JSONDecode(readfile(installPath))end)
+                if not valid or type(data)~="table" or data.Version~=1 or type(data.Items)~="table" then return false,{} end
+                return true,data.Items
+            end,
+            save=function(items)
+                local save=makePersist({path=installPath,read=readfile,write=writefile,exists=isfile,
+                    encode=function(value)return HttpService:JSONEncode(value)end,
+                    snapshot=function()return {Version=1,Items=items}end})
+                return save()
+            end,
+            create=function(id,label)
+                local target=findBuiltin(id)
+                local tab=Window.CommunityTab
+                if not target or not tab or not Window.ScreenGui or not Window.ScreenGui.Parent then return false end
+                local control,removeButton
+                local ok=pcall(function()
+                    control=tab:CreateFloatingToggle(label,label,target.GetValue(),function(value)target.SetValue(value)end)
+                    removeButton=tab:CreateButton("Quitar al reiniciar: "..label,"Remove on restart: "..label,function()
+                        if installed.forget(id,label) and removeButton then removeButton:Destroy() end
+                    end)
+                end)
+                if not ok then
+                    if control and control.Holder then pcall(function()control.Holder:Destroy()end) end
+                    if removeButton then pcall(function()removeButton:Destroy()end) end
+                    return false
+                end
+                return true
+            end,
+        })
+        if type(Window._RegisterGlobalOption)=="function" then
+            local register=Window._RegisterGlobalOption
+            Window._RegisterGlobalOption=function(tab,data)
+                register(tab,data)
+                if tab~=Window.CommunityTab and type(data)=="table" and data.Kind=="Toggle" then
+                    task.defer(function()if installed then installed.restore()end end)
+                end
+            end
+        end
+        installed.restore()
     end)
     if not okCommunity then warn("[Yin Comunidad] " .. tostring(communityError)) end
 end

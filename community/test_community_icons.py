@@ -1,7 +1,9 @@
 import ctypes
 from pathlib import Path
 
-source=Path("repo/src/template/016.txt").read_text()
+source_path=Path("../src/template/016.txt")
+if not source_path.exists(): source_path=Path("repo/src/template/016.txt")
+source=source_path.read_text()
 start=source.index("    function YinIcons.apply(image, name, allowed)")
 end=source.index("    function YinIcons.applyControl",start)
 test=r'''

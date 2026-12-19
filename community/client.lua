@@ -61,11 +61,12 @@ return function(window, opts)
     local modeButton=button("Toggle: solo diseño")
     local builtinButton=button("Función: seleccionar")
     local codeBox=textbox("Código para compartir (revisar antes de usar)",8000)
-    codeBox.MultiLine=true
+    codeBox.MultiLine=true;codeBox.TextWrapped=true;codeBox.Size=UDim2.new(1,0,0,140)
+    codeBox.TextYAlignment=Enum.TextYAlignment.Top
     modeButton.Visible=false;builtinButton.Visible=false;codeBox.Visible=false
     local mode,selectedBuiltin,builtinIndex="visual",nil,0
     local codeViewer=textbox("Código de la publicación",8000)
-    codeViewer.MultiLine=true;codeViewer.TextEditable=false;codeViewer.Size=UDim2.new(1,0,0,140);codeViewer.Visible=false
+    codeViewer.MultiLine=true;codeViewer.TextEditable=false;codeViewer.TextWrapped=true;codeViewer.TextYAlignment=Enum.TextYAlignment.Top;codeViewer.Size=UDim2.new(1,0,0,140);codeViewer.Visible=false
     local copyCode=button("Copiar código")
     copyCode.Visible=false
     local hideCode=button("Cerrar código")
@@ -174,8 +175,8 @@ return function(window, opts)
                         return
                     end
                     if type(opts.apply) ~= "function" then status.Text="Aplicar todavía no está disponible."; return end
-                    local okApply,result=pcall(opts.apply,post.category,post.data,post.title)
-                    status.Text=okApply and result ~= false and "Aplicado." or "No se pudo aplicar."
+                    local okApply,result,reason=pcall(opts.apply,post.category,post.data,post.title)
+                    status.Text=okApply and result ~= false and "Aplicado." or (okApply and type(reason)=="string" and reason or "No se pudo aplicar.")
                 end)
                 if adminKey and type(post.id)=="string" and post.id:match("^[%da-fA-F%-]+$") and #post.id==36 then
                     apply.Size=UDim2.fromOffset(78,34)
@@ -246,8 +247,8 @@ return function(window, opts)
         if type(opts.capture) ~= "function" then status.Text="Publicar todavía no está disponible."; return end
         if name.Text:match("^%s*$") then status.Text="Escribí un nombre."; return end
         local action=mode=="visual" and {type="visual"} or (mode=="builtin" and {type="builtin",id=selectedBuiltin} or {type="code",code=codeBox.Text})
-        local ok,data=pcall(opts.capture,category,action)
-        if not ok or type(data) ~= "table" then status.Text="No se pudieron leer los ajustes."; return end
+        local ok,data,reason=pcall(opts.capture,category,action)
+        if not ok or type(data) ~= "table" then status.Text=ok and type(reason)=="string" and reason or "No se pudieron leer los ajustes."; return end
         local body={title=name.Text,description=description.Text,author=player.Name,authorId=tostring(player.UserId),
             category=category,image=image.Text,data=data}
         busy=true

@@ -65,11 +65,12 @@ return function(window, opts)
     local modeButton=button("Toggle: solo diseño")
     local builtinButton=button("Función: seleccionar")
     local codeBox=textbox("Código para compartir (revisar antes de usar)",8000)
-    codeBox.MultiLine=true
+    codeBox.MultiLine=true;codeBox.TextWrapped=true;codeBox.Size=UDim2.new(1,0,0,140)
+    codeBox.TextYAlignment=Enum.TextYAlignment.Top
     modeButton.Visible=false;builtinButton.Visible=false;codeBox.Visible=false
     local mode,selectedBuiltin,builtinIndex="visual",nil,0
     local codeViewer=textbox("Código de la publicación",8000)
-    codeViewer.MultiLine=true;codeViewer.TextEditable=false;codeViewer.Size=UDim2.new(1,0,0,140);codeViewer.Visible=false
+    codeViewer.MultiLine=true;codeViewer.TextEditable=false;codeViewer.TextWrapped=true;codeViewer.TextYAlignment=Enum.TextYAlignment.Top;codeViewer.Size=UDim2.new(1,0,0,140);codeViewer.Visible=false
     local copyCode=button("Copiar código")
     copyCode.Visible=false
     local hideCode=button("Cerrar código")
@@ -178,8 +179,8 @@ return function(window, opts)
                         return
                     end
                     if type(opts.apply) ~= "function" then status.Text="Aplicar todavía no está disponible."; return end
-                    local okApply,result=pcall(opts.apply,post.category,post.data,post.title)
-                    status.Text=okApply and result ~= false and "Aplicado." or "No se pudo aplicar."
+                    local okApply,result,reason=pcall(opts.apply,post.category,post.data,post.title)
+                    status.Text=okApply and result ~= false and "Aplicado." or (okApply and type(reason)=="string" and reason or "No se pudo aplicar.")
                 end)
                 if adminKey and type(post.id)=="string" and post.id:match("^[%da-fA-F%-]+$") and #post.id==36 then
                     apply.Size=UDim2.fromOffset(78,34)
@@ -250,8 +251,8 @@ return function(window, opts)
         if type(opts.capture) ~= "function" then status.Text="Publicar todavía no está disponible."; return end
         if name.Text:match("^%s*$") then status.Text="Escribí un nombre."; return end
         local action=mode=="visual" and {type="visual"} or (mode=="builtin" and {type="builtin",id=selectedBuiltin} or {type="code",code=codeBox.Text})
-        local ok,data=pcall(opts.capture,category,action)
-        if not ok or type(data) ~= "table" then status.Text="No se pudieron leer los ajustes."; return end
+        local ok,data,reason=pcall(opts.capture,category,action)
+        if not ok or type(data) ~= "table" then status.Text=ok and type(reason)=="string" and reason or "No se pudieron leer los ajustes."; return end
         local body={title=name.Text,description=description.Text,author=player.Name,authorId=tostring(player.UserId),
             category=category,image=image.Text,data=data}
         busy=true
@@ -427,14 +428,21 @@ end
 -- Ajustes visuales portables; no incluye favoritos, teclas ni datos personales.
 return function(window)
     assert(type(window) == "table", "Falta ventana")
+    local effects={Off=true,WhiteCyan=true,WhitePink=true,Rainbow=true,CatRainbow=true,RainbowDarkWhite=true,
+        ErisRainbow=true,ShylfieRainbow=true,SukunaRainbow=true,NeonPulse=true,GoldenShine=true,
+        FireEffect=true,IceBlue=true,PurpleGlow=true,MatrixGreen=true,RainbowFast=true,Sunset=true,
+        Aurora=true,Ocean=true,CottonCandy=true,Lava=true,Galaxy=true,Mint=true,Vaporwave=true,
+        Sakura=true,Toxic=true,Christmas=true,Chrome=true,Electric=true,Heartbeat=true}
     local function valid(data)
         return type(data) == "table" and data.version == 1
             and (data.size == "Small" or data.size == "Large")
             and (data.iconLayout == "Original" or data.iconLayout == "Carousel")
+            and (data.effect == nil or (type(data.effect)=="string" and effects[data.effect]==true))
     end
     return {
         capture = function()
             local data = {version=1, size=window.LibrarySizeMode or "Small", iconLayout=window.TabIconLayout or "Original"}
+            if effects[window.CurrentTextEffect] then data.effect=window.CurrentTextEffect end
             if not valid(data) then return nil, "Ajustes incompatibles" end
             return data
         end,
@@ -443,14 +451,17 @@ return function(window)
             if type(window.SetLibraryVersion) ~= "function" or type(window.SetTabIconLayout) ~= "function" then
                 return false, "Ajustes no disponibles"
             end
-            local oldSize, oldLayout = window.LibrarySizeMode, window.TabIconLayout
+            if data.effect ~= nil and type(window.SetTextEffect) ~= "function" then return false,"Efecto no disponible" end
+            local oldSize, oldLayout, oldEffect = window.LibrarySizeMode, window.TabIconLayout, window.CurrentTextEffect
             local ok = pcall(function()
                 window:SetLibraryVersion(data.size == "Large")
                 window:SetTabIconLayout(data.iconLayout)
+                if data.effect then window:SetTextEffect(data.effect) end
             end)
             if not ok then
                 pcall(window.SetLibraryVersion, window, oldSize == "Large")
                 pcall(window.SetTabIconLayout, window, oldLayout or "Original")
+                if data.effect and effects[oldEffect] then pcall(window.SetTextEffect,window,oldEffect) end
                 return false, "No se pudieron aplicar los ajustes"
             end
             return true
@@ -504,6 +515,78 @@ return function(host)
         return true
     end
     return adapter
+end
+
+        end)()
+        local makeToggleStore = (function()
+-- Solo guarda referencias a funciones existentes; nunca guarda ni ejecuta código.
+return function(host)
+    assert(type(host)=="table" and type(host.load)=="function" and type(host.save)=="function" and type(host.create)=="function")
+    local ok,loaded,items=pcall(host.load)
+    local writable=ok and loaded==true and type(items)=="table"
+    local records,created={},{}
+    local function valid(id,title)
+        return type(id)=="string" and #id>0 and #id<=200 and not id:find("[%c]")
+            and type(title)=="string" and #title>0 and #title<=60 and not title:find("[%c]")
+    end
+    local function same(a,id,title) return a.id==id and a.title==title end
+    local function key(id,title) return id.."\0"..title end
+    if writable then
+        if #items>100 then writable=false end
+        for k in pairs(items) do
+            if type(k)~="number" or k%1~=0 or k<1 or k>#items then writable=false;break end
+        end
+        local seen,titles={},{}
+        for _,v in ipairs(items) do
+            if type(v)~="table" or not valid(v.id,v.title) or seen[key(v.id,v.title)] or titles[v.title] then writable=false;break end
+            seen[key(v.id,v.title)]=true;titles[v.title]=true;records[#records+1]={id=v.id,title=v.title}
+        end
+    end
+    if not writable then records={} end
+    local function save()
+        if not writable then return false end
+        local okSave,result=pcall(host.save,records)
+        return okSave and result==true
+    end
+    local store={}
+    function store.restore()
+        if not writable then return end
+        for _,item in ipairs(records) do
+            local k=key(item.id,item.title)
+            if not created[k] then
+                created[k]=true
+                local made,result=pcall(host.create,item.id,item.title)
+                if not made or result~=true then created[k]=nil end
+            end
+        end
+    end
+    function store.install(id,title)
+        if not writable or not valid(id,title) then return false end
+        for _,item in ipairs(records) do
+            if same(item,id,title) then store.restore();return created[key(id,title)]==true end
+            if item.title==title then return false end
+        end
+        if #records>=100 then return false end
+        records[#records+1]={id=id,title=title}
+        if not save() then table.remove(records);return false end
+        store.restore()
+        if not created[key(id,title)] then
+            table.remove(records);save();return false
+        end
+        return true
+    end
+    function store.forget(id,title)
+        if not writable then return false end
+        for i,item in ipairs(records) do
+            if same(item,id,title) then
+                table.remove(records,i)
+                if not save() then table.insert(records,i,item);return false end
+                return true
+            end
+        end
+        return false
+    end
+    return store
 end
 
         end)()
@@ -712,15 +795,16 @@ end
         host.makeConfigAdapter=makeConfigAdapter; host.createTab=makeCommunityTab
         host.makeToggleAdapter=makeToggleAdapter
         local studio=FloatingPillV5.Studio
+        local installed
         local function findBuiltin(id)
             for _,entry in ipairs(Window._GlobalOptionRegistry or {}) do
-                if entry.Id==id and entry.Kind=="Toggle" and type(entry.GetValue)=="function" and type(entry.SetValue)=="function" then return entry end
+                if entry.Tab~=Window.CommunityTab and entry.Id==id and entry.Kind=="Toggle" and type(entry.GetValue)=="function" and type(entry.SetValue)=="function" then return entry end
             end
         end
         host.listBuiltins=function()
             local result={}
             for _,entry in ipairs(Window._GlobalOptionRegistry or {}) do
-                if entry.Kind=="Toggle" and type(entry.Id)=="string" and type(entry.GetValue)=="function" and type(entry.SetValue)=="function" then
+                if entry.Tab~=Window.CommunityTab and entry.Kind=="Toggle" and type(entry.Id)=="string" and type(entry.GetValue)=="function" and type(entry.SetValue)=="function" then
                     table.insert(result,{id=entry.Id,name=entry.NameSpanish or entry.Id})
                 end
             end
@@ -745,17 +829,61 @@ end
                 if not save() then studio.Data.Global=previous;return false end
                 studio.ApplyAll()
                 if target then
-                    local ok=pcall(function()
-                        local tab=assert(Window.CommunityTab)
-                        local label=type(title)=="string" and title:sub(1,60) or "Toggle compartido"
-                        tab:CreateFloatingToggle(label,label,target.GetValue(),function(value) target.SetValue(value) end)
-                    end)
-                    if not ok then studio.Data.Global=previous;save();studio.ApplyAll();return false end
+                    local label=type(title)=="string" and title:sub(1,60) or "Toggle compartido"
+                    if not installed or not installed.install(action.id,label) then
+                        studio.Data.Global=previous;save();studio.ApplyAll();return false
+                    end
                 end
                 return true
             end,
         }
         Window.CommunityTab=attachBridge(host)
+        local installPath="yin_yang_community_toggles.json"
+        installed=makeToggleStore({
+            load=function()
+                if type(isfile)~="function" or type(readfile)~="function" or type(writefile)~="function" then return false,{} end
+                local ok,exists=pcall(isfile,installPath)
+                if not ok then return false,{} end
+                if not exists then return true,{} end
+                local valid,data=pcall(function()return HttpService:JSONDecode(readfile(installPath))end)
+                if not valid or type(data)~="table" or data.Version~=1 or type(data.Items)~="table" then return false,{} end
+                return true,data.Items
+            end,
+            save=function(items)
+                local save=makePersist({path=installPath,read=readfile,write=writefile,exists=isfile,
+                    encode=function(value)return HttpService:JSONEncode(value)end,
+                    snapshot=function()return {Version=1,Items=items}end})
+                return save()
+            end,
+            create=function(id,label)
+                local target=findBuiltin(id)
+                local tab=Window.CommunityTab
+                if not target or not tab or not Window.ScreenGui or not Window.ScreenGui.Parent then return false end
+                local control,removeButton
+                local ok=pcall(function()
+                    control=tab:CreateFloatingToggle(label,label,target.GetValue(),function(value)target.SetValue(value)end)
+                    removeButton=tab:CreateButton("Quitar al reiniciar: "..label,"Remove on restart: "..label,function()
+                        if installed.forget(id,label) and removeButton then removeButton:Destroy() end
+                    end)
+                end)
+                if not ok then
+                    if control and control.Holder then pcall(function()control.Holder:Destroy()end) end
+                    if removeButton then pcall(function()removeButton:Destroy()end) end
+                    return false
+                end
+                return true
+            end,
+        })
+        if type(Window._RegisterGlobalOption)=="function" then
+            local register=Window._RegisterGlobalOption
+            Window._RegisterGlobalOption=function(tab,data)
+                register(tab,data)
+                if tab~=Window.CommunityTab and type(data)=="table" and data.Kind=="Toggle" then
+                    task.defer(function()if installed then installed.restore()end end)
+                end
+            end
+        end
+        installed.restore()
     end)
     if not okCommunity then warn("[Yin Comunidad] " .. tostring(communityError)) end
 end
