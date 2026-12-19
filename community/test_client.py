@@ -22,7 +22,8 @@ Instance={new=function(class) local x=setmetatable({ClassName=class},objectMeta)
 UDim2={new=function() return {} end,fromOffset=function() return {} end}
 UDim={new=function() return {} end}
 Color3={fromRGB=function() return {} end}
-Enum={AutomaticSize={Y=1},SortOrder={LayoutOrder=1},Font={Gotham=1,GothamBold=2},TextXAlignment={Left=1},TextYAlignment={Top=1,Bottom=2},TextTruncate={AtEnd=1},ScaleType={Crop=1}}
+NumberSequence={new=function(v)return v end};NumberSequenceKeypoint={new=function(...)return {...}end}
+Enum={ApplyStrokeMode={Border=1},AutomaticSize={Y=1},SortOrder={LayoutOrder=1},Font={Gotham=1,GothamBold=2},TextXAlignment={Left=1},TextYAlignment={Top=1,Bottom=2},TextTruncate={AtEnd=1},ScaleType={Crop=1}}
 task={spawn=function(fn) fn() end}
 local sent={}
 local item={id="12345678-1234-1234-1234-123456789abc",title="Tema uno",description="Azul",author="User",category="theme",image="123",data={value=1}}

@@ -1,4 +1,5 @@
-Submit.Visible=false end
+lue
+        if value then loadMore.Visible=false;adminBox.Visible=false;adminSubmit.Visible=false end
     end
     showComposer(false)
     local busy=false
@@ -139,7 +140,7 @@ Submit.Visible=false end
         end)
     end
     loadMore.MouseButton1Click:Connect(function() showPosts(true) end)
-    cancel.MouseButton1Click:Connect(function()showComposer(false);showPosts()end)
+    local resetNavSelection
     -- Barra fija en el contenedor de la página, visible solo en esta pestaña.
     local nav=Instance.new("Frame")
     nav.Name="YinCommunityNavigation";nav.Size=UDim2.new(1,0,0,52);nav.Position=UDim2.new(0,0,1,-52)
@@ -155,13 +156,19 @@ Submit.Visible=false end
         local b=Instance.new("TextButton");b.Name="CommunityNav"..i;b.Size=UDim2.new(.2,-2,1,-8);b.Position=UDim2.new((i-1)*.2,1,0,4)
         b.BackgroundColor3=item[2]=="compose" and Color3.fromRGB(158,72,210) or Color3.fromRGB(38,35,48)
         b.Text=item[1];b.TextColor3=Color3.fromRGB(255,255,255);b.Font=Enum.Font.GothamBold;b.TextSize=item[2]=="compose" and 26 or 12;b.ZIndex=31;b.Parent=nav
-        style(b,item[2]=="compose" and "accent" or "nav")
-        b.BackgroundTransparency=item[2]=="compose" and 0.55 or 1
+        style(b,"nav")
+        b.BackgroundTransparency=1
+        b.AutoButtonColor=false
         local marker=Instance.new("Frame");marker.Name="ActiveMarker";marker.Size=UDim2.new(0,3,0.55,0);marker.Position=UDim2.new(0,3,0.225,0)
         marker.BorderSizePixel=0;marker.Visible=false;marker.ZIndex=32;marker.Parent=b
         style(marker,"marker")
         local markerCorner=Instance.new("UICorner");markerCorner.CornerRadius=UDim.new(1,0);markerCorner.Parent=marker
-        navButtons[#navButtons+1]={button=b,category=item[2],marker=marker}
+        local glow=Instance.new("UIStroke");glow.Thickness=2;glow.Transparency=0.55;glow.Parent=marker;style(glow,"accentstroke")
+        local outline=Instance.new("UIStroke");outline.Name="YYActiveStroke";outline.Thickness=1;outline.Transparency=0.45
+        outline.ApplyStrokeMode=Enum.ApplyStrokeMode.Border;outline.Enabled=false;outline.Parent=b;style(outline,"accentstroke")
+        local outlineFade=Instance.new("UIGradient");outlineFade.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0),NumberSequenceKeypoint.new(1,0.85)});outlineFade.Parent=outline
+        local fade=Instance.new("UIGradient");fade.Name="YYActiveGrad";fade.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0),NumberSequenceKeypoint.new(0.7,0.25),NumberSequenceKeypoint.new(1,0.6)});fade.Enabled=false;fade.Parent=b
+        navButtons[#navButtons+1]={button=b,category=item[2],marker=marker,outline=outline,fade=fade}
         local c=Instance.new("UICorner");c.CornerRadius=UDim.new(0,10);c.Parent=b
         if item[2]~="compose" and type(opts.bindNavIcon)=="function" then
             local icon=Instance.new("ImageLabel");icon.Name="CommunityIcon";icon.Size=UDim2.fromOffset(20,20);icon.Position=UDim2.new(.5,-10,0,2)
@@ -172,19 +179,26 @@ Submit.Visible=false end
         end
         b.MouseButton1Click:Connect(function()
             if busy then return end
-            if item[2]=="compose" then showComposer(true);return end
-            filter=filter==item[2] and "all" or item[2]
+            if item[2]~="compose" then filter=filter==item[2] and "all" or item[2] end
             for _,entry in ipairs(navButtons) do
-                local selected=entry.category==filter
-                style(entry.button,entry.category=="compose" and "accent" or (selected and "navactive" or "nav"))
-                entry.button.BackgroundTransparency=entry.category=="compose" and 0.55 or (selected and 0.72 or 1)
-                entry.marker.Visible=selected
+                local selected=entry.category==item[2] and (item[2]=="compose" or filter==item[2])
+                style(entry.button,selected and "navactive" or "nav")
+                entry.button.BackgroundTransparency=selected and 0 or 1
+                entry.marker.Visible=selected;entry.outline.Enabled=selected;entry.fade.Enabled=selected
                 local ok,t=pcall(opts.getTheme or function()return nil end)
                 if ok and t and t.Accent then entry.marker.BackgroundColor3=t.Accent end
             end
-            showComposer(false);showPosts()
+            if item[2]=="compose" then showComposer(true) else showComposer(false);showPosts() end
         end)
     end
+    resetNavSelection=function()
+        filter="all"
+        for _,entry in ipairs(navButtons) do
+            style(entry.button,"nav");entry.button.BackgroundTransparency=1
+            entry.marker.Visible=false;entry.outline.Enabled=false;entry.fade.Enabled=false
+        end
+    end
+    cancel.MouseButton1Click:Connect(function() resetNavSelection();showComposer(false);showPosts() end)
     if type(opts.bindThemeRefresh)=="function" then opts.bindThemeRefresh(refreshTheme) end
     adminToggle.MouseButton1Click:Connect(function()
         if adminKey then
@@ -806,25 +820,4 @@ end
         host.listBuiltins=function()
             local result={}
             for _,entry in ipairs(Window._GlobalOptionRegistry or {}) do
-                if entry.Tab~=Window.CommunityTab and entry.Kind=="Toggle" and type(entry.Id)=="string" and type(entry.GetValue)=="function" and type(entry.SetValue)=="function" then
-                    table.insert(result,{id=entry.Id,name=entry.NameSpanish or entry.Id})
-                end
-            end
-            return result
-        end
-        host.toggleHost={
-            sanitizeDesign=function(data)
-                if type(data)~="table" then return nil end
-                return studio.Sanitize(data,false)
-            end,
-            captureDesign=function() return studio.Copy(studio.Data.Global) end,
-            hasBuiltin=function(id) return findBuiltin(id)~=nil end,
-            applyDesign=function(design,action,title)
-                if type(readfile)~="function" or type(writefile)~="function" or type(isfile)~="function" then return false end
-                local target=action.type=="builtin" and findBuiltin(action.id) or nil
-                if action.type=="builtin" and not target then return false end
-                local save=makePersist({path=studio.File,read=readfile,write=writefile,exists=isfile,
-                    encode=function(value) return HttpService:JSONEncode(value) end,
-                    snapshot=function() return {Version=1,Global=studio.Data.Global,Overrides=studio.Data.Overrides} end})
-                local previous=studio.Copy(studio.Data.Global)
-         
+                if entry.Tab~=Window.CommunityTab and entry.Kind=="Toggle" and type(entry.Id)=="string" and type(entry.GetValue)=="function" and type(entry.S
