@@ -4,6 +4,8 @@ import os
 import re
 import tempfile
 import threading
+import time
+import io
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -26,7 +28,23 @@ def extract_audio(video, path, opener=None):
                           'format': 'mp3', 'response': 'file'}).encode()
     req = Request(SAMPLECUT_API, data=payload, method='POST',
                   headers={'Content-Type': 'application/json', 'X-Client-Name': 'Yin-UI'})
-    with opener.open(req, timeout=220) as response:
+    for attempt in range(3):
+        try:
+            response = opener.open(req, timeout=220)
+            break
+        except HTTPError as error:
+            payload = error.read(4096)
+            try:
+                details = json.loads(payload).get('error', {})
+            except (ValueError, AttributeError):
+                details = {}
+            retry_header = error.headers.get('Retry-After', '')
+            delay = int(retry_header) if retry_header.isdigit() else 0
+            if details.get('code') == 'busy' and details.get('retryable') is True and 0 < delay <= 20 and attempt < 2:
+                time.sleep(delay)
+                continue
+            raise HTTPError(error.url, error.code, error.reason, error.headers, io.BytesIO(payload)) from None
+    with response:
         content_type = response.headers.get('Content-Type', '').split(';')[0].strip().lower()
         if response.status != 200 or content_type not in ('audio/mpeg', 'audio/mp3'):
             raise ValueError('invalid_provider_response')
