@@ -62,6 +62,18 @@ return function(window, opts)
     local name=textbox("Nombre de la publicación",60)
     local description=textbox("Descripción",240)
     local image=textbox("Imagen: ID de Roblox o enlace directo de GitHub",500)
+    local modeButton=button("Toggle: solo diseño")
+    local builtinButton=button("Función: seleccionar")
+    local codeBox=textbox("Código para compartir (revisar antes de usar)",8000)
+    codeBox.MultiLine=true
+    modeButton.Visible=false;builtinButton.Visible=false;codeBox.Visible=false
+    local mode,selectedBuiltin,builtinIndex="visual",nil,0
+    local codeViewer=textbox("Código de la publicación",8000)
+    codeViewer.MultiLine=true;codeViewer.TextEditable=false;codeViewer.Size=UDim2.new(1,0,0,140);codeViewer.Visible=false
+    local copyCode=button("Copiar código")
+    copyCode.Visible=false
+    local hideCode=button("Cerrar código")
+    hideCode.Visible=false
     local publish=button("Publicar")
     local refresh=button("Actualizar publicaciones")
     local adminToggle=button("Administración")
@@ -90,6 +102,25 @@ return function(window, opts)
     local function clearCards()
         for _,child in ipairs(cards:GetChildren()) do if child:IsA("GuiObject") then child:Destroy() end end
     end
+    copyCode.MouseButton1Click:Connect(function()
+        if type(setclipboard)~="function" then status.Text="Tu ejecutor no permite copiar.";return end
+        local ok=pcall(setclipboard,codeViewer.Text)
+        status.Text=ok and "Código copiado. Revisalo antes de usarlo." or "No se pudo copiar."
+    end)
+    hideCode.MouseButton1Click:Connect(function() codeViewer.Text="";codeViewer.Visible=false;copyCode.Visible=false;hideCode.Visible=false end)
+    modeButton.MouseButton1Click:Connect(function()
+        mode=mode=="visual" and "builtin" or (mode=="builtin" and "code" or "visual")
+        modeButton.Text=mode=="visual" and "Toggle: solo diseño" or (mode=="builtin" and "Toggle: función existente" or "Toggle: código")
+        builtinButton.Visible=mode=="builtin";codeBox.Visible=mode=="code"
+    end)
+    builtinButton.MouseButton1Click:Connect(function()
+        if type(opts.listBuiltins)~="function" then status.Text="Funciones no disponibles.";return end
+        local ok,list=pcall(opts.listBuiltins)
+        if not ok or type(list)~="table" or #list==0 then status.Text="Todavía no hay funciones disponibles.";return end
+        builtinIndex=builtinIndex % #list + 1
+        selectedBuiltin=list[builtinIndex].id
+        builtinButton.Text="Función: "..tostring(list[builtinIndex].name or selectedBuiltin)
+    end)
     local function showPosts(append)
         if busy then return end
         if append and not nextCursor then return end
@@ -133,12 +164,21 @@ return function(window, opts)
                     BackgroundTransparency=1,Text=tostring(post.description or "").."\n"..tostring(post.author or ""),
                     RichText=false,TextWrapped=true,TextColor3=Color3.fromRGB(198,198,207),
                     Font=Enum.Font.Gotham,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left},card)
-                local apply=button("Aplicar",card)
+                local isCode=post.category=="toggle" and type(post.data)=="table" and type(post.data.action)=="table" and post.data.action.type=="code"
+                local apply=button(isCode and "Ver código" or "Aplicar",card)
                 apply.Size=UDim2.fromOffset(78,42)
                 apply.Position=UDim2.new(1,-88,0.5,-21)
                 apply.MouseButton1Click:Connect(function()
+                    if isCode then
+                        if type(opts.inspectToggle)~="function" then status.Text="Código no disponible.";return end
+                        local okInspect,safe=pcall(opts.inspectToggle,post.data)
+                        if not okInspect or not safe or not safe.action or type(safe.action.code)~="string" then status.Text="Código inválido.";return end
+                        codeViewer.Text=safe.action.code;codeViewer.Visible=true;copyCode.Visible=true;hideCode.Visible=true
+                        status.Text="Revisá el código antes de usarlo. El autor no está verificado."
+                        return
+                    end
                     if type(opts.apply) ~= "function" then status.Text="Aplicar todavía no está disponible."; return end
-                    local okApply,result=pcall(opts.apply,post.category,post.data)
+                    local okApply,result=pcall(opts.apply,post.category,post.data,post.title)
                     status.Text=okApply and result ~= false and "Aplicado." or "No se pudo aplicar."
                 end)
                 if adminKey and type(post.id)=="string" and post.id:match("^[%da-fA-F%-]+$") and #post.id==36 then
@@ -198,8 +238,10 @@ return function(window, opts)
     end)
     selectCategory.MouseButton1Click:Connect(function()
         if busy then return end
-        category=category=="theme" and "config" or "theme"
-        selectCategory.Text=category=="theme" and "Categoría: Temas" or "Categoría: Configuraciones"
+        category=category=="theme" and "config" or (category=="config" and "toggle" or "theme")
+        selectCategory.Text=category=="theme" and "Categoría: Temas" or (category=="config" and "Categoría: Configuraciones" or "Categoría: Toggles")
+        modeButton.Visible=category=="toggle";builtinButton.Visible=category=="toggle" and mode=="builtin";codeBox.Visible=category=="toggle" and mode=="code"
+        codeViewer.Text="";codeViewer.Visible=false;copyCode.Visible=false;hideCode.Visible=false
         showPosts()
     end)
     refresh.MouseButton1Click:Connect(function() showPosts() end)
@@ -207,7 +249,8 @@ return function(window, opts)
         if busy then return end
         if type(opts.capture) ~= "function" then status.Text="Publicar todavía no está disponible."; return end
         if name.Text:match("^%s*$") then status.Text="Escribí un nombre."; return end
-        local ok,data=pcall(opts.capture,category)
+        local action=mode=="visual" and {type="visual"} or (mode=="builtin" and {type="builtin",id=selectedBuiltin} or {type="code",code=codeBox.Text})
+        local ok,data=pcall(opts.capture,category,action)
         if not ok or type(data) ~= "table" then status.Text="No se pudieron leer los ajustes."; return end
         local body={title=name.Text,description=description.Text,author=player.Name,authorId=tostring(player.UserId),
             category=category,image=image.Text,data=data}
@@ -416,6 +459,54 @@ return function(window)
 end
 
         end)()
+        local makeToggleAdapter = (function()
+-- Los toggles compartidos son datos; el código nunca se ejecuta al importarlos.
+return function(host)
+    assert(type(host)=="table" and type(host.sanitizeDesign)=="function", "Falta adaptador de diseño")
+    local function clean(data)
+        if type(data)~="table" or data.kind~="toggle" or data.version~=1 or type(data.action)~="table" then
+            return nil, "Toggle incompatible"
+        end
+        local ok,design=pcall(host.sanitizeDesign,data.design)
+        if not ok or type(design)~="table" then return nil, "Diseño inválido" end
+        local action=data.action
+        if action.type=="visual" then
+            return {kind="toggle",version=1,design=design,action={type="visual"}}
+        elseif action.type=="builtin" then
+            if type(action.id)~="string" or #action.id<1 or #action.id>200 or action.id:find("[%c]") then return nil,"Función inválida" end
+            return {kind="toggle",version=1,design=design,action={type="builtin",id=action.id}}
+        elseif action.type=="code" then
+            if type(action.code)~="string" or #action.code<1 or #action.code>8000 or action.code:find("%z") then return nil,"Código inválido" end
+            return {kind="toggle",version=1,design=design,action={type="code",code=action.code}}
+        end
+        return nil,"Función desconocida"
+    end
+    local adapter={}
+    function adapter.capture(action)
+        if type(host.captureDesign)~="function" then return nil,"Diseño no disponible" end
+        local ok,design=pcall(host.captureDesign)
+        if not ok then return nil,"No se pudo leer el diseño" end
+        return clean({kind="toggle",version=1,design=design,action=action})
+    end
+    function adapter.inspect(data)
+        return clean(data)
+    end
+    function adapter.apply(data,title)
+        local value,err=clean(data)
+        if not value then return false,err end
+        if value.action.type=="code" then return false,"Revisá y copiá el código antes de usarlo" end
+        if value.action.type=="builtin" and (type(host.hasBuiltin)~="function" or not host.hasBuiltin(value.action.id)) then
+            return false,"Esta función no está disponible"
+        end
+        if type(host.applyDesign)~="function" then return false,"Diseño no disponible" end
+        local ok,result=pcall(host.applyDesign,value.design,value.action,title)
+        if not ok or result~=true then return false,"No se pudo instalar" end
+        return true
+    end
+    return adapter
+end
+
+        end)()
         local makeHooks = (function()
 -- Conecta el registro privado de Yin-UI al adaptador de temas.
 -- La integración debe aportar persistencia con confirmación de escritura.
@@ -563,16 +654,24 @@ return function(deps)
     })
     local resolve = deps.makeImageResolver(deps.request)
     local config = type(deps.makeConfigAdapter) == "function" and deps.makeConfigAdapter(deps.window) or nil
+    local toggle = type(deps.makeToggleAdapter)=="function" and type(deps.toggleHost)=="table" and deps.makeToggleAdapter(deps.toggleHost) or nil
     local options = {
         apiUrl = deps.apiUrl,
         request = deps.request,
         resolveImage = resolve,
-        capture = function(category)
+        listBuiltins = deps.listBuiltins,
+        inspectToggle = function(data)
+            if not toggle then return nil end
+            return toggle.inspect(data)
+        end,
+        capture = function(category, action)
+            if category == "toggle" and toggle then return toggle.capture(action) end
             if category == "config" and config then return config.capture() end
             if category ~= "theme" then return nil, "Compartir configuraciones todavía no está disponible" end
             return adapter.capture(category)
         end,
-        apply = function(category, data)
+        apply = function(category, data, title)
+            if category == "toggle" and toggle then return toggle.apply(data,title) end
             if category == "config" and config then return config.apply(data) end
             if category ~= "theme" then return false, "Aplicar configuraciones todavía no está disponible" end
             return adapter.apply(category, data)
@@ -611,6 +710,51 @@ end
         host.window=Window; host.apiUrl=communityUrl; host.request=httpRequest
         host.makeThemeAdapter=makeThemeAdapter; host.makeImageResolver=makeImageResolver
         host.makeConfigAdapter=makeConfigAdapter; host.createTab=makeCommunityTab
+        host.makeToggleAdapter=makeToggleAdapter
+        local studio=FloatingPillV5.Studio
+        local function findBuiltin(id)
+            for _,entry in ipairs(Window._GlobalOptionRegistry or {}) do
+                if entry.Id==id and entry.Kind=="Toggle" and type(entry.GetValue)=="function" and type(entry.SetValue)=="function" then return entry end
+            end
+        end
+        host.listBuiltins=function()
+            local result={}
+            for _,entry in ipairs(Window._GlobalOptionRegistry or {}) do
+                if entry.Kind=="Toggle" and type(entry.Id)=="string" and type(entry.GetValue)=="function" and type(entry.SetValue)=="function" then
+                    table.insert(result,{id=entry.Id,name=entry.NameSpanish or entry.Id})
+                end
+            end
+            return result
+        end
+        host.toggleHost={
+            sanitizeDesign=function(data)
+                if type(data)~="table" then return nil end
+                return studio.Sanitize(data,false)
+            end,
+            captureDesign=function() return studio.Copy(studio.Data.Global) end,
+            hasBuiltin=function(id) return findBuiltin(id)~=nil end,
+            applyDesign=function(design,action,title)
+                if type(readfile)~="function" or type(writefile)~="function" or type(isfile)~="function" then return false end
+                local target=action.type=="builtin" and findBuiltin(action.id) or nil
+                if action.type=="builtin" and not target then return false end
+                local save=makePersist({path=studio.File,read=readfile,write=writefile,exists=isfile,
+                    encode=function(value) return HttpService:JSONEncode(value) end,
+                    snapshot=function() return {Version=1,Global=studio.Data.Global,Overrides=studio.Data.Overrides} end})
+                local previous=studio.Copy(studio.Data.Global)
+                studio.Data.Global=studio.Sanitize(design,false)
+                if not save() then studio.Data.Global=previous;return false end
+                studio.ApplyAll()
+                if target then
+                    local ok=pcall(function()
+                        local tab=assert(Window.CommunityTab)
+                        local label=type(title)=="string" and title:sub(1,60) or "Toggle compartido"
+                        tab:CreateFloatingToggle(label,label,target.GetValue(),function(value) target.SetValue(value) end)
+                    end)
+                    if not ok then studio.Data.Global=previous;save();studio.ApplyAll();return false end
+                end
+                return true
+            end,
+        }
         Window.CommunityTab=attachBridge(host)
     end)
     if not okCommunity then warn("[Yin Comunidad] " .. tostring(communityError)) end

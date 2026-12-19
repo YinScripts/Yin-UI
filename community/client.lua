@@ -58,6 +58,18 @@ return function(window, opts)
     local name=textbox("Nombre de la publicación",60)
     local description=textbox("Descripción",240)
     local image=textbox("Imagen: ID de Roblox o enlace directo de GitHub",500)
+    local modeButton=button("Toggle: solo diseño")
+    local builtinButton=button("Función: seleccionar")
+    local codeBox=textbox("Código para compartir (revisar antes de usar)",8000)
+    codeBox.MultiLine=true
+    modeButton.Visible=false;builtinButton.Visible=false;codeBox.Visible=false
+    local mode,selectedBuiltin,builtinIndex="visual",nil,0
+    local codeViewer=textbox("Código de la publicación",8000)
+    codeViewer.MultiLine=true;codeViewer.TextEditable=false;codeViewer.Size=UDim2.new(1,0,0,140);codeViewer.Visible=false
+    local copyCode=button("Copiar código")
+    copyCode.Visible=false
+    local hideCode=button("Cerrar código")
+    hideCode.Visible=false
     local publish=button("Publicar")
     local refresh=button("Actualizar publicaciones")
     local adminToggle=button("Administración")
@@ -86,6 +98,25 @@ return function(window, opts)
     local function clearCards()
         for _,child in ipairs(cards:GetChildren()) do if child:IsA("GuiObject") then child:Destroy() end end
     end
+    copyCode.MouseButton1Click:Connect(function()
+        if type(setclipboard)~="function" then status.Text="Tu ejecutor no permite copiar.";return end
+        local ok=pcall(setclipboard,codeViewer.Text)
+        status.Text=ok and "Código copiado. Revisalo antes de usarlo." or "No se pudo copiar."
+    end)
+    hideCode.MouseButton1Click:Connect(function() codeViewer.Text="";codeViewer.Visible=false;copyCode.Visible=false;hideCode.Visible=false end)
+    modeButton.MouseButton1Click:Connect(function()
+        mode=mode=="visual" and "builtin" or (mode=="builtin" and "code" or "visual")
+        modeButton.Text=mode=="visual" and "Toggle: solo diseño" or (mode=="builtin" and "Toggle: función existente" or "Toggle: código")
+        builtinButton.Visible=mode=="builtin";codeBox.Visible=mode=="code"
+    end)
+    builtinButton.MouseButton1Click:Connect(function()
+        if type(opts.listBuiltins)~="function" then status.Text="Funciones no disponibles.";return end
+        local ok,list=pcall(opts.listBuiltins)
+        if not ok or type(list)~="table" or #list==0 then status.Text="Todavía no hay funciones disponibles.";return end
+        builtinIndex=builtinIndex % #list + 1
+        selectedBuiltin=list[builtinIndex].id
+        builtinButton.Text="Función: "..tostring(list[builtinIndex].name or selectedBuiltin)
+    end)
     local function showPosts(append)
         if busy then return end
         if append and not nextCursor then return end
@@ -129,12 +160,21 @@ return function(window, opts)
                     BackgroundTransparency=1,Text=tostring(post.description or "").."\n"..tostring(post.author or ""),
                     RichText=false,TextWrapped=true,TextColor3=Color3.fromRGB(198,198,207),
                     Font=Enum.Font.Gotham,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left},card)
-                local apply=button("Aplicar",card)
+                local isCode=post.category=="toggle" and type(post.data)=="table" and type(post.data.action)=="table" and post.data.action.type=="code"
+                local apply=button(isCode and "Ver código" or "Aplicar",card)
                 apply.Size=UDim2.fromOffset(78,42)
                 apply.Position=UDim2.new(1,-88,0.5,-21)
                 apply.MouseButton1Click:Connect(function()
+                    if isCode then
+                        if type(opts.inspectToggle)~="function" then status.Text="Código no disponible.";return end
+                        local okInspect,safe=pcall(opts.inspectToggle,post.data)
+                        if not okInspect or not safe or not safe.action or type(safe.action.code)~="string" then status.Text="Código inválido.";return end
+                        codeViewer.Text=safe.action.code;codeViewer.Visible=true;copyCode.Visible=true;hideCode.Visible=true
+                        status.Text="Revisá el código antes de usarlo. El autor no está verificado."
+                        return
+                    end
                     if type(opts.apply) ~= "function" then status.Text="Aplicar todavía no está disponible."; return end
-                    local okApply,result=pcall(opts.apply,post.category,post.data)
+                    local okApply,result=pcall(opts.apply,post.category,post.data,post.title)
                     status.Text=okApply and result ~= false and "Aplicado." or "No se pudo aplicar."
                 end)
                 if adminKey and type(post.id)=="string" and post.id:match("^[%da-fA-F%-]+$") and #post.id==36 then
@@ -194,8 +234,10 @@ return function(window, opts)
     end)
     selectCategory.MouseButton1Click:Connect(function()
         if busy then return end
-        category=category=="theme" and "config" or "theme"
-        selectCategory.Text=category=="theme" and "Categoría: Temas" or "Categoría: Configuraciones"
+        category=category=="theme" and "config" or (category=="config" and "toggle" or "theme")
+        selectCategory.Text=category=="theme" and "Categoría: Temas" or (category=="config" and "Categoría: Configuraciones" or "Categoría: Toggles")
+        modeButton.Visible=category=="toggle";builtinButton.Visible=category=="toggle" and mode=="builtin";codeBox.Visible=category=="toggle" and mode=="code"
+        codeViewer.Text="";codeViewer.Visible=false;copyCode.Visible=false;hideCode.Visible=false
         showPosts()
     end)
     refresh.MouseButton1Click:Connect(function() showPosts() end)
@@ -203,7 +245,8 @@ return function(window, opts)
         if busy then return end
         if type(opts.capture) ~= "function" then status.Text="Publicar todavía no está disponible."; return end
         if name.Text:match("^%s*$") then status.Text="Escribí un nombre."; return end
-        local ok,data=pcall(opts.capture,category)
+        local action=mode=="visual" and {type="visual"} or (mode=="builtin" and {type="builtin",id=selectedBuiltin} or {type="code",code=codeBox.Text})
+        local ok,data=pcall(opts.capture,category,action)
         if not ok or type(data) ~= "table" then status.Text="No se pudieron leer los ajustes."; return end
         local body={title=name.Text,description=description.Text,author=player.Name,authorId=tostring(player.UserId),
             category=category,image=image.Text,data=data}

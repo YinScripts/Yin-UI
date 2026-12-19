@@ -7,6 +7,7 @@ modules = [
     ("makeThemeAdapter", "theme_adapter.lua"),
     ("makeImageResolver", "github_images.lua"),
     ("makeConfigAdapter", "config_adapter.lua"),
+    ("makeToggleAdapter", "toggle_adapter.lua"),
     ("makeHooks", "yinui_theme_hooks.lua"),
     ("makePersist", "verified_theme_persist.lua"),
     ("attachBridge", "yinui_bridge.lua"),
@@ -44,6 +45,51 @@ parts.append(r'''
         host.window=Window; host.apiUrl=communityUrl; host.request=httpRequest
         host.makeThemeAdapter=makeThemeAdapter; host.makeImageResolver=makeImageResolver
         host.makeConfigAdapter=makeConfigAdapter; host.createTab=makeCommunityTab
+        host.makeToggleAdapter=makeToggleAdapter
+        local studio=FloatingPillV5.Studio
+        local function findBuiltin(id)
+            for _,entry in ipairs(Window._GlobalOptionRegistry or {}) do
+                if entry.Id==id and entry.Kind=="Toggle" and type(entry.GetValue)=="function" and type(entry.SetValue)=="function" then return entry end
+            end
+        end
+        host.listBuiltins=function()
+            local result={}
+            for _,entry in ipairs(Window._GlobalOptionRegistry or {}) do
+                if entry.Kind=="Toggle" and type(entry.Id)=="string" and type(entry.GetValue)=="function" and type(entry.SetValue)=="function" then
+                    table.insert(result,{id=entry.Id,name=entry.NameSpanish or entry.Id})
+                end
+            end
+            return result
+        end
+        host.toggleHost={
+            sanitizeDesign=function(data)
+                if type(data)~="table" then return nil end
+                return studio.Sanitize(data,false)
+            end,
+            captureDesign=function() return studio.Copy(studio.Data.Global) end,
+            hasBuiltin=function(id) return findBuiltin(id)~=nil end,
+            applyDesign=function(design,action,title)
+                if type(readfile)~="function" or type(writefile)~="function" or type(isfile)~="function" then return false end
+                local target=action.type=="builtin" and findBuiltin(action.id) or nil
+                if action.type=="builtin" and not target then return false end
+                local save=makePersist({path=studio.File,read=readfile,write=writefile,exists=isfile,
+                    encode=function(value) return HttpService:JSONEncode(value) end,
+                    snapshot=function() return {Version=1,Global=studio.Data.Global,Overrides=studio.Data.Overrides} end})
+                local previous=studio.Copy(studio.Data.Global)
+                studio.Data.Global=studio.Sanitize(design,false)
+                if not save() then studio.Data.Global=previous;return false end
+                studio.ApplyAll()
+                if target then
+                    local ok=pcall(function()
+                        local tab=assert(Window.CommunityTab)
+                        local label=type(title)=="string" and title:sub(1,60) or "Toggle compartido"
+                        tab:CreateFloatingToggle(label,label,target.GetValue(),function(value) target.SetValue(value) end)
+                    end)
+                    if not ok then studio.Data.Global=previous;save();studio.ApplyAll();return false end
+                end
+                return true
+            end,
+        }
         Window.CommunityTab=attachBridge(host)
     end)
     if not okCommunity then warn("[Yin Comunidad] " .. tostring(communityError)) end

@@ -29,7 +29,7 @@ return function(host)
     function adapter.inspect(data)
         return clean(data)
     end
-    function adapter.apply(data)
+    function adapter.apply(data,title)
         local value,err=clean(data)
         if not value then return false,err end
         if value.action.type=="code" then return false,"Revisá y copiá el código antes de usarlo" end
@@ -37,7 +37,7 @@ return function(host)
             return false,"Esta función no está disponible"
         end
         if type(host.applyDesign)~="function" then return false,"Diseño no disponible" end
-        local ok,result=pcall(host.applyDesign,value.design,value.action)
+        local ok,result=pcall(host.applyDesign,value.design,value.action,title)
         if not ok or result~=true then return false,"No se pudo instalar" end
         return true
     end

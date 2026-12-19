@@ -19,16 +19,24 @@ return function(deps)
     })
     local resolve = deps.makeImageResolver(deps.request)
     local config = type(deps.makeConfigAdapter) == "function" and deps.makeConfigAdapter(deps.window) or nil
+    local toggle = type(deps.makeToggleAdapter)=="function" and type(deps.toggleHost)=="table" and deps.makeToggleAdapter(deps.toggleHost) or nil
     local options = {
         apiUrl = deps.apiUrl,
         request = deps.request,
         resolveImage = resolve,
-        capture = function(category)
+        listBuiltins = deps.listBuiltins,
+        inspectToggle = function(data)
+            if not toggle then return nil end
+            return toggle.inspect(data)
+        end,
+        capture = function(category, action)
+            if category == "toggle" and toggle then return toggle.capture(action) end
             if category == "config" and config then return config.capture() end
             if category ~= "theme" then return nil, "Compartir configuraciones todavía no está disponible" end
             return adapter.capture(category)
         end,
-        apply = function(category, data)
+        apply = function(category, data, title)
+            if category == "toggle" and toggle then return toggle.apply(data,title) end
             if category == "config" and config then return config.apply(data) end
             if category ~= "theme" then return false, "Aplicar configuraciones todavía no está disponible" end
             return adapter.apply(category, data)

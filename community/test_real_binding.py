@@ -25,6 +25,8 @@ local keys={"Background","Secondary","AccentOff","Text","TextDim","Stroke","Acce
 local colors={} for _,key in ipairs(keys) do colors[key]={5,50,100} end
 local ThemePalettes={Senju=colors}
 local ThemeBackgroundImages,ThemeBackgroundVideos,ThemeClickSounds,ThemeTabIcons={},{},{},{}
+local FloatingPillV5={Studio={File="float",Data={Global={},Overrides={}},Sanitize=function(d)return d end,
+ Copy=function(d)local t={} for k,v in pairs(d) do t[k]=v end return t end,ApplyAll=function()end}}
 local CUSTOM_THEMES_FILE="themes"
 local function colorToArray(value) return {value[1],value[2],value[3]} end
 local function applyCustomThemeToRuntime(name,data) ThemePalettes[name]=data.Palette;return true end
