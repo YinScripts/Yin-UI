@@ -1,4 +1,219 @@
-hname) == value
+        if action.type=="visual" then
+            return {kind="toggle",version=1,design=design,action={type="visual"}}
+        elseif action.type=="builtin" then
+            if type(action.id)~="string" or #action.id<1 or #action.id>200 or action.id:find("[%c]") then return nil,"Función inválida" end
+            return {kind="toggle",version=1,design=design,action={type="builtin",id=action.id}}
+        elseif action.type=="code" then
+            if type(action.code)~="string" or #action.code<1 or #action.code>8000 or action.code:find("%z") then return nil,"Código inválido" end
+            return {kind="toggle",version=1,design=design,action={type="code",code=action.code}}
+        end
+        return nil,"Función desconocida"
+    end
+    local adapter={}
+    function adapter.capture(action)
+        if type(host.captureDesign)~="function" then return nil,"Diseño no disponible" end
+        local ok,design=pcall(host.captureDesign)
+        if not ok then return nil,"No se pudo leer el diseño" end
+        return clean({kind="toggle",version=1,design=design,action=action})
+    end
+    function adapter.inspect(data)
+        return clean(data)
+    end
+    function adapter.apply(data,title)
+        local value,err=clean(data)
+        if not value then return false,err end
+        if value.action.type=="code" then return false,"Revisá y copiá el código antes de usarlo" end
+        if value.action.type=="builtin" and (type(host.hasBuiltin)~="function" or not host.hasBuiltin(value.action.id)) then
+            return false,"Esta función no está disponible"
+        end
+        if type(host.applyDesign)~="function" then return false,"Diseño no disponible" end
+        local ok,result=pcall(host.applyDesign,value.design,value.action,title)
+        if not ok or result~=true then return false,"No se pudo instalar" end
+        return true
+    end
+    return adapter
+end
+
+        end)()
+        local makeToggleStore = (function()
+-- Solo guarda referencias a funciones existentes; nunca guarda ni ejecuta código.
+return function(host)
+    assert(type(host)=="table" and type(host.load)=="function" and type(host.save)=="function" and type(host.create)=="function")
+    local ok,loaded,items=pcall(host.load)
+    local writable=ok and loaded==true and type(items)=="table"
+    local records,created={},{}
+    local function valid(id,title)
+        return type(id)=="string" and #id>0 and #id<=200 and not id:find("[%c]")
+            and type(title)=="string" and #title>0 and #title<=60 and not title:find("[%c]")
+    end
+    local function same(a,id,title) return a.id==id and a.title==title end
+    local function key(id,title) return id.."\0"..title end
+    if writable then
+        if #items>100 then writable=false end
+        for k in pairs(items) do
+            if type(k)~="number" or k%1~=0 or k<1 or k>#items then writable=false;break end
+        end
+        local seen,titles={},{}
+        for _,v in ipairs(items) do
+            if type(v)~="table" or not valid(v.id,v.title) or seen[key(v.id,v.title)] or titles[v.title] then writable=false;break end
+            seen[key(v.id,v.title)]=true;titles[v.title]=true;records[#records+1]={id=v.id,title=v.title}
+        end
+    end
+    if not writable then records={} end
+    local function save()
+        if not writable then return false end
+        local okSave,result=pcall(host.save,records)
+        return okSave and result==true
+    end
+    local store={}
+    function store.restore()
+        if not writable then return end
+        for _,item in ipairs(records) do
+            local k=key(item.id,item.title)
+            if not created[k] then
+                created[k]=true
+                local made,result=pcall(host.create,item.id,item.title)
+                if not made or result~=true then created[k]=nil end
+            end
+        end
+    end
+    function store.install(id,title)
+        if not writable or not valid(id,title) then return false end
+        for _,item in ipairs(records) do
+            if same(item,id,title) then store.restore();return created[key(id,title)]==true end
+            if item.title==title then return false end
+        end
+        if #records>=100 then return false end
+        records[#records+1]={id=id,title=title}
+        if not save() then table.remove(records);return false end
+        store.restore()
+        if not created[key(id,title)] then
+            table.remove(records);save();return false
+        end
+        return true
+    end
+    function store.forget(id,title)
+        if not writable then return false end
+        for i,item in ipairs(records) do
+            if same(item,id,title) then
+                table.remove(records,i)
+                if not save() then table.insert(records,i,item);return false end
+                return true
+            end
+        end
+        return false
+    end
+    return store
+end
+
+        end)()
+        local makeHooks = (function()
+-- Conecta el registro privado de Yin-UI al adaptador de temas.
+-- La integración debe aportar persistencia con confirmación de escritura.
+return function(runtime)
+    assert(type(runtime) == "table", "Falta registro de Yin-UI")
+    for _, name in ipairs({"currentName", "paletteToArray", "applyRuntime", "clearRuntime", "persist", "setTheme"}) do
+        assert(type(runtime[name]) == "function", "Falta función: " .. name)
+    end
+    assert(type(runtime.customThemes) == "table" and type(runtime.customOrder) == "table", "Falta registro de temas personalizados")
+    assert(type(runtime.palettes) == "table", "Faltan paletas")
+    local keys = {"Background", "Secondary", "AccentOff", "Text", "TextDim", "Stroke", "Accent", "ToggleOn"}
+    local function removeOrder(name)
+        for i = #runtime.customOrder, 1, -1 do
+            if runtime.customOrder[i] == name then table.remove(runtime.customOrder, i) end
+        end
+    end
+    local function refresh()
+        if type(runtime.refresh) == "function" then pcall(runtime.refresh) end
+    end
+    local host = {}
+    function host.getCurrentTheme()
+        local name = runtime.currentName()
+        if type(name) ~= "string" then return nil, nil end
+        local custom = runtime.customThemes[name]
+        if custom then return name, custom end
+        local source = runtime.palettes[name]
+        if type(source) ~= "table" then return nil, nil end
+        local out = {}
+        for _, key in ipairs(keys) do
+            local ok, value = pcall(runtime.paletteToArray, source[key])
+            if not ok or type(value) ~= "table" then return nil, nil end
+            out[key] = value
+        end
+        local background = type(runtime.backgrounds) == "table" and runtime.backgrounds[name] or ""
+        local video = type(runtime.videos) == "table" and runtime.videos[name] or nil
+        local sound = type(runtime.sounds) == "table" and runtime.sounds[name] or ""
+        local icons = type(runtime.icons) == "table" and runtime.icons[name] or nil
+        return name, {Palette=out, Background=background or "", Sound=sound or "",
+            Video=type(video) == "table" and video.Id or "",
+            VideoLooped=type(video) ~= "table" or video.Looped ~= false,
+            VideoVolume=type(video) == "table" and video.Volume or 0,
+            TabIcons=icons}
+    end
+    function host.themeExists(name)
+        return runtime.customThemes[name] ~= nil or runtime.palettes[name] ~= nil
+    end
+    function host.installTheme(name, data)
+        if host.themeExists(name) then return false end
+        local applied, result = pcall(runtime.applyRuntime, name, data)
+        if not applied or result ~= true then pcall(runtime.clearRuntime, name); return false end
+        runtime.customThemes[name] = data
+        table.insert(runtime.customOrder, name)
+        local saved, persisted = pcall(runtime.persist)
+        if not saved or persisted ~= true then
+            runtime.customThemes[name] = nil
+            removeOrder(name)
+            pcall(runtime.clearRuntime, name)
+            return false
+        end
+        refresh()
+        return true
+    end
+    function host.activateTheme(name)
+        local ok, result = pcall(runtime.setTheme, name)
+        return ok and result ~= false
+    end
+    function host.removeTheme(name)
+        local previous = runtime.customThemes[name]
+        if previous == nil then return false end
+        local position
+        for i, value in ipairs(runtime.customOrder) do if value == name then position = i; break end end
+        runtime.customThemes[name] = nil
+        removeOrder(name)
+        pcall(runtime.clearRuntime, name)
+        local ok, saved = pcall(runtime.persist)
+        if not ok or saved ~= true then
+            runtime.customThemes[name] = previous
+            table.insert(runtime.customOrder, position or (#runtime.customOrder + 1), name)
+            pcall(runtime.applyRuntime, name, previous)
+            refresh()
+            return false
+        end
+        refresh()
+        return true
+    end
+    return host
+end
+
+        end)()
+        local makePersist = (function()
+-- Confirma escritura y lectura; conserva una copia previa antes de reemplazarla.
+-- Las funciones se inyectan desde Yin-UI para poder comprobar su disponibilidad.
+return function(io)
+    assert(type(io) == "table" and type(io.path) == "string", "Falta ruta")
+    for _, key in ipairs({"encode", "read", "write", "exists", "snapshot"}) do
+        assert(type(io[key]) == "function", "Falta función: " .. key)
+    end
+    local path = io.path
+    local backup = path .. ".comunidad.bak"
+    local function read(pathname)
+        local ok, value = pcall(io.read, pathname)
+        if ok and type(value) == "string" then return value end
+        return nil
+    end
+    local function writeChecked(pathname, value)
+        local ok = pcall(io.write, pathname, value)
+        return ok and read(pathname) == value
     end
     return function()
         local encoded, data = pcall(function() return io.encode(io.snapshot()) end)
