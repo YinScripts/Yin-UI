@@ -88,10 +88,11 @@ return function(window, opts)
         end)
         return box
     end
-    label("Comunidad",30).Font=Enum.Font.GothamBold
-    label("Compartí temas y configuraciones con otros jugadores.",32)
-    local status=label("Preparando comunidad...",32)
-    status.BackgroundTransparency=0.15;add("UICorner",{CornerRadius=UDim.new(0,8)},status);style(status,"notice")
+    local toolbar=add("Frame",{Name="CommunityToolbar",Size=UDim2.new(1,0,0,44),BackgroundTransparency=1,LayoutOrder=1})
+    local search=textbox("Buscar en publicaciones cargadas",80)
+    search.Name="CommunitySearch";search.Parent=toolbar;search.Size=UDim2.new(1,-106,1,0);search.Position=UDim2.fromOffset(0,0)
+    local status=label("Preparando comunidad...",20)
+    status.Name="CommunityStatus";status.LayoutOrder=2;status.TextSize=12;style(status,"dim")
     local category="theme"
     local filter="all"
     local composing=false
@@ -113,7 +114,8 @@ return function(window, opts)
     local hideCode=button("Cerrar código")
     hideCode.Visible=false
     local publish=button("Publicar")
-    local refresh=button("Actualizar publicaciones")
+    local refresh=button("↻  Actualizar",toolbar)
+    refresh.Name="CommunityRefresh";refresh.Size=UDim2.fromOffset(98,44);refresh.Position=UDim2.new(1,-98,0,0);refresh.TextSize=12
     local adminToggle=button("Administración")
     local adminBox=textbox("Clave de administración",200)
     adminBox.Visible=false
@@ -125,10 +127,10 @@ return function(window, opts)
     local loadMore=button("Cargar más")
     loadMore.Visible=false
     -- El feed ocupa la parte superior; el formulario se muestra únicamente desde +.
-    cards.LayoutOrder=5;loadMore.LayoutOrder=6
+    cards.LayoutOrder=3;loadMore.LayoutOrder=4
     selectCategory.LayoutOrder=101;name.LayoutOrder=102;description.LayoutOrder=103;image.LayoutOrder=104
     modeButton.LayoutOrder=105;builtinButton.LayoutOrder=106;codeBox.LayoutOrder=107
-    publish.LayoutOrder=108;refresh.LayoutOrder=4;adminToggle.LayoutOrder=7;adminBox.LayoutOrder=8;adminSubmit.LayoutOrder=9
+    publish.LayoutOrder=108;adminToggle.LayoutOrder=7;adminBox.LayoutOrder=8;adminSubmit.LayoutOrder=9
     codeViewer.LayoutOrder=10;copyCode.LayoutOrder=11;hideCode.LayoutOrder=12
     local cancel=button("Volver al feed");cancel.LayoutOrder=109
     local function showComposer(value)
@@ -137,7 +139,7 @@ return function(window, opts)
         modeButton.Visible=value and category=="toggle"
         builtinButton.Visible=value and category=="toggle" and mode=="builtin"
         codeBox.Visible=value and category=="toggle" and mode=="code"
-        cards.Visible=not value;refresh.Visible=not value;adminToggle.Visible=not value
+        cards.Visible=not value;toolbar.Visible=not value;adminToggle.Visible=not value
         if value then loadMore.Visible=false;adminBox.Visible=false;adminSubmit.Visible=false end
     end
     showComposer(false)
@@ -154,7 +156,24 @@ return function(window, opts)
         if code < 200 or code >= 300 then error("HTTP "..tostring(code)) end
         return http:JSONDecode(response.Body or "")
     end
+    local searchableCards={}
+    local function filterCards()
+        local query=string.lower(search.Text or ""):match("^%s*(.-)%s*$")
+        local visible=0
+        for _,entry in ipairs(searchableCards) do
+            local matches=query=="" or string.find(entry.text,query,1,true)~=nil
+            entry.card.Visible=matches
+            if matches then visible=visible+1 end
+        end
+        if query~="" then
+            status.Text=tostring(visible).." resultados en publicaciones cargadas"
+        else
+            status.Text=#searchableCards==0 and "Todavía no hay publicaciones." or tostring(#searchableCards).." publicaciones cargadas"
+        end
+    end
+    search:GetPropertyChangedSignal("Text"):Connect(filterCards)
     local function clearCards()
+        searchableCards={}
         for _,child in ipairs(cards:GetChildren()) do if child:IsA("GuiObject") then child:Destroy() end end
     end
     copyCode.MouseButton1Click:Connect(function()
@@ -196,38 +215,52 @@ return function(window, opts)
             loadMore.Visible=nextCursor~=nil
             status.Text=#res.posts == 0 and "Todavía no hay publicaciones." or tostring(#res.posts).." publicaciones"
             for _,post in ipairs(res.posts) do
-                local card=add("Frame",{Size=UDim2.new(1,0,0,250),BackgroundColor3=Color3.fromRGB(39,38,48),
-                    BorderSizePixel=0,LayoutOrder=nextOrder()},cards)
-                add("UICorner",{CornerRadius=UDim.new(0,9)},card)
+                local imageValue=tostring(post.image or ""):match("^%s*(.-)%s*$")
+                local hasImage=imageValue~=""
+                local contentY=hasImage and 212 or 54
+                local cardHeight=hasImage and 298 or 140
+                local card=add("Frame",{Name="CommunityPost",Size=UDim2.new(1,0,0,cardHeight),BackgroundColor3=Color3.fromRGB(39,38,48),
+                    BackgroundTransparency=0.27,BorderSizePixel=0,LayoutOrder=nextOrder()},cards)
+                add("UICorner",{CornerRadius=UDim.new(0,11)},card)
                 style(card,"card")
-                local cardLine=add("UIStroke",{Thickness=1,Transparency=0.45},card);style(cardLine,"stroke")
-                local thumb=add("ImageLabel",{Size=UDim2.new(1,-16,0,150),Position=UDim2.fromOffset(8,8),
-                    BackgroundColor3=Color3.fromRGB(55,53,65),Image="",ScaleType=Enum.ScaleType.Crop},card)
-                add("UICorner",{CornerRadius=UDim.new(0,8)},thumb)
-                style(thumb,"card")
-                local imageValue=tostring(post.image or "")
-                if imageValue:match("^%d+$") then
-                    thumb.Image="rbxassetid://"..imageValue
-                elseif imageValue ~= "" and type(opts.resolveImage) == "function" then
-                    task.spawn(function()
-                        local imageOk, resolved=pcall(opts.resolveImage,imageValue)
-                        if imageOk and type(resolved)=="string" and thumb.Parent then thumb.Image=resolved end
-                    end)
+                local cardLine=add("UIStroke",{Thickness=1,Transparency=0.60},card);style(cardLine,"stroke")
+                local authorId=tostring(post.authorId or "")
+                local authorName=tostring(post.author or "Desconocido")
+                local avatar=add("ImageLabel",{Name="AuthorAvatar",Size=UDim2.fromOffset(32,32),Position=UDim2.fromOffset(12,10),
+                    BackgroundTransparency=0.45,Image=authorId:match("^%d+$") and ("rbxthumb://type=AvatarHeadShot&id="..authorId.."&w=150&h=150") or ""},card)
+                add("UICorner",{CornerRadius=UDim.new(1,0)},avatar);style(avatar,"card")
+                local authorLabel=add("TextLabel",{Name="AuthorName",Size=UDim2.new(1,-64,0,32),Position=UDim2.fromOffset(52,10),
+                    BackgroundTransparency=1,Text="@"..authorName,RichText=false,TextTruncate=Enum.TextTruncate.AtEnd,
+                    TextColor3=Color3.fromRGB(240,240,245),Font=Enum.Font.GothamBold,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left},card)
+                style(authorLabel,"text")
+                if hasImage then
+                    local thumb=add("ImageLabel",{Name="PostImage",Size=UDim2.new(1,-24,0,150),Position=UDim2.fromOffset(12,54),
+                        BackgroundColor3=Color3.fromRGB(55,53,65),BackgroundTransparency=0.35,Image="",ScaleType=Enum.ScaleType.Crop},card)
+                    add("UICorner",{CornerRadius=UDim.new(0,8)},thumb);style(thumb,"card")
+                    if imageValue:match("^%d+$") then
+                        thumb.Image="rbxassetid://"..imageValue
+                    elseif type(opts.resolveImage) == "function" then
+                        task.spawn(function()
+                            local imageOk,resolved=pcall(opts.resolveImage,imageValue)
+                            if imageOk and type(resolved)=="string" and thumb.Parent then thumb.Image=resolved end
+                        end)
+                    end
                 end
-                local titleLabel=add("TextLabel",{Size=UDim2.new(1,-112,0,26),Position=UDim2.fromOffset(12,162),
+                local titleLabel=add("TextLabel",{Size=UDim2.new(1,-112,0,24),Position=UDim2.fromOffset(12,contentY),
                     BackgroundTransparency=1,Text=tostring(post.title or ""),RichText=false,
                     TextColor3=Color3.fromRGB(255,255,255),Font=Enum.Font.GothamBold,TextSize=14,
                     TextTruncate=Enum.TextTruncate.AtEnd,TextXAlignment=Enum.TextXAlignment.Left},card)
                 style(titleLabel,"text")
-                local detailLabel=add("TextLabel",{Size=UDim2.new(1,-112,0,54),Position=UDim2.fromOffset(12,189),
-                    BackgroundTransparency=1,Text=tostring(post.description or "").."\n"..tostring(post.author or ""),
-                    RichText=false,TextWrapped=true,TextColor3=Color3.fromRGB(198,198,207),
+                local detailLabel=add("TextLabel",{Size=UDim2.new(1,-112,0,50),Position=UDim2.fromOffset(12,contentY+25),
+                    BackgroundTransparency=1,Text=tostring(post.description or ""),RichText=false,TextWrapped=true,
+                    TextYAlignment=Enum.TextYAlignment.Top,TextColor3=Color3.fromRGB(198,198,207),
                     Font=Enum.Font.Gotham,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left},card)
                 style(detailLabel,"dim")
+                searchableCards[#searchableCards+1]={card=card,text=string.lower(tostring(post.title or "").." "..tostring(post.description or "").." "..authorName)}
                 local isCode=post.category=="toggle" and type(post.data)=="table" and type(post.data.action)=="table" and post.data.action.type=="code"
                 local apply=button(isCode and "Ver código" or (post.category=="other" and "Ver" or "Aplicar"),card)
                 apply.Size=UDim2.fromOffset(78,42)
-                apply.Position=UDim2.new(1,-88,0,187)
+                apply.Position=UDim2.new(1,-88,0,contentY+20)
                 apply.MouseButton1Click:Connect(function()
                     if post.category=="other" then status.Text=tostring(post.title or "").." — "..tostring(post.description or "");return end
                     if isCode then
@@ -244,10 +277,10 @@ return function(window, opts)
                 end)
                 if adminKey and type(post.id)=="string" and post.id:match("^[%da-fA-F%-]+$") and #post.id==36 then
                     apply.Size=UDim2.fromOffset(78,34)
-                    apply.Position=UDim2.new(1,-88,0,166)
+                    apply.Position=UDim2.new(1,-88,0,contentY)
                     local remove=button("Eliminar",card)
                     remove.Size=UDim2.fromOffset(78,34)
-                    remove.Position=UDim2.new(1,-88,0,207)
+                    remove.Position=UDim2.new(1,-88,0,contentY+40)
                     local confirmDelete=false
                     remove.MouseButton1Click:Connect(function()
                         if busy or not adminKey then return end
@@ -275,6 +308,7 @@ return function(window, opts)
                     end)
                 end
             end
+            filterCards()
             busy=false
         end)
     end
