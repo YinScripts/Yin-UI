@@ -17,7 +17,26 @@ export default {
     const url = new URL(request.url);
     if (request.method !== 'GET') return reply({error:'method_not_allowed'},405);
     if (url.pathname === '/health') return reply({ok:true});
-    if (url.pathname !== '/search') return reply({error:'not_found'},404);
+    if (url.pathname !== '/search' && url.pathname !== '/audio.mp3') return reply({error:'not_found'},404);
+    if (!env.LIMITER) return reply({error:'not_configured'},503);
+    const client = request.headers.get('CF-Connecting-IP');
+    if (!client) return reply({error:'client_unavailable'},403);
+    const {success} = await env.LIMITER.limit({key:client});
+    if (!success) return reply({error:'rate_limited'},429);
+    if (url.pathname === '/audio.mp3') {
+      const id = url.searchParams.get('id') || '';
+      if (!/^[A-Za-z0-9_-]{11}$/.test(id)) return reply({error:'invalid_video_id'},400);
+      if (!env.BACKEND_TOKEN || !env.BACKEND_URL) return reply({error:'not_configured'},503);
+      try {
+        const endpoint = new URL('/audio.mp3', env.BACKEND_URL);
+        endpoint.searchParams.set('id', id);
+        const result = await fetch(endpoint, {headers:{Authorization:'Bearer '+env.BACKEND_TOKEN}});
+        if (!result.ok) return reply({error: result.status === 429 ? 'busy' : 'audio_unavailable'}, result.status === 429 ? 429 : 502);
+        const headers = new Headers({'content-type':'audio/mpeg','cache-control':'no-store','x-content-type-options':'nosniff'});
+        if (result.headers.has('content-length')) headers.set('content-length',result.headers.get('content-length'));
+        return new Response(result.body, {status:200,headers});
+      } catch { return reply({error:'audio_unavailable'},502); }
+    }
     const query = (url.searchParams.get('q') || '').trim();
     if (query.length < 2 || query.length > 150) return reply({error:'invalid_query'},400);
     if (!env.YOUTUBE_API_KEY) return reply({error:'not_configured'},503);
