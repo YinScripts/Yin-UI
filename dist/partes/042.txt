@@ -1,4 +1,289 @@
-  SpotifyState.BlockSwipe = true
+       return
+            end
+            lastFire = now
+
+            local ok, err = pcall(callback)
+            if not ok then
+                warn("[YinYang Spotify] Row tap failed: " .. tostring(err))
+            end
+        end
+
+        if guiObject:IsA("GuiButton") then
+            track(guiObject.Activated:Connect(fireOnce))
+            track(guiObject.MouseButton1Click:Connect(fireOnce))
+            track(guiObject.TouchTap:Connect(fireOnce))
+            return
+        end
+
+        local activeInput = nil
+        local startPosition = nil
+        local moved = false
+        local threshold = 14
+
+        track(guiObject.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                activeInput = input
+                startPosition = input.Position
+                moved = false
+            end
+        end))
+
+        track(UserInputService.InputChanged:Connect(function(input)
+            if activeInput and input == activeInput and startPosition then
+                local delta = input.Position - startPosition
+                if delta.Magnitude > threshold then
+                    moved = true
+                end
+            end
+        end))
+
+        track(UserInputService.InputEnded:Connect(function(input)
+            if activeInput and input == activeInput then
+                if not moved then
+                    fireOnce()
+                end
+                activeInput = nil
+                startPosition = nil
+                moved = false
+            end
+        end))
+    end
+
+    local PM = {
+        WIDTH = 284,
+        SPEEDS = {0.5, 0.75, 1, 1.25, 1.5, 2},
+        TIMERS = {0, 5, 15, 30, 60},
+        chips = {},
+        timerChips = {},
+        switches = {},
+    }
+
+    PM.Panel = mk("Frame", {
+        Parent = NowPlayingCard,
+        Size = UDim2.fromOffset(PM.WIDTH, 360),
+        AnchorPoint = Vector2.new(1, 0),
+        Position = UDim2.new(1, -12, 0, 34),
+        BackgroundColor3 = Color3.fromRGB(24, 24, 24),
+        BackgroundTransparency = 0,
+        BorderSizePixel = 0,
+        Visible = false,
+        Active = true,
+        ClipsDescendants = true,
+        ZIndex = 40,
+    })
+    corner(PM.Panel, 14)
+    stroke(PM.Panel, Color3.fromRGB(255, 255, 255), 1, 0.88)
+    PM.Scale = mk("UIScale", {Parent = PM.Panel, Scale = 1})
+
+    PM.Head = mk("Frame", {
+        Parent = PM.Panel,
+        Size = UDim2.new(1, 0, 0, 48),
+        BackgroundTransparency = 1,
+        ZIndex = 41,
+    })
+    mk("TextLabel", {
+        Parent = PM.Head,
+        Size = UDim2.new(1, -60, 1, 0),
+        Position = UDim2.new(0, 16, 0, 0),
+        BackgroundTransparency = 1,
+        Text = "Ajustes de reproducción",
+        TextColor3 = Color3.fromRGB(255, 255, 255),
+        Font = Enum.Font.GothamBlack,
+        TextSize = 15,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 42,
+    })
+    local SettingsClose = mk("TextButton", {
+        Parent = PM.Head,
+        Size = UDim2.fromOffset(28, 28),
+        AnchorPoint = Vector2.new(1, 0.5),
+        Position = UDim2.new(1, -12, 0.5, 0),
+        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+        BackgroundTransparency = 0.9,
+        Text = "×",
+        TextColor3 = Color3.fromRGB(230, 230, 230),
+        Font = Enum.Font.GothamBold,
+        TextSize = 18,
+        AutoButtonColor = false,
+        ZIndex = 42,
+    })
+    corner(SettingsClose, 999)
+    mk("Frame", {
+        Parent = PM.Panel,
+        Size = UDim2.new(1, 0, 0, 1),
+        Position = UDim2.new(0, 0, 0, 48),
+        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+        BackgroundTransparency = 0.92,
+        BorderSizePixel = 0,
+        ZIndex = 41,
+    })
+
+    PM.Body = mk("ScrollingFrame", {
+        Parent = PM.Panel,
+        Size = UDim2.new(1, 0, 1, -49),
+        Position = UDim2.new(0, 0, 0, 49),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        CanvasSize = UDim2.new(0, 0, 0, 0),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        ScrollingDirection = Enum.ScrollingDirection.Y,
+        ScrollBarThickness = 2,
+        ScrollBarImageColor3 = Color3.fromRGB(120, 120, 120),
+        ZIndex = 41,
+    })
+    PM.BodyLayout = mk("UIListLayout", {
+        Parent = PM.Body,
+        Padding = UDim.new(0, 4),
+        SortOrder = Enum.SortOrder.LayoutOrder,
+    })
+    mk("UIPadding", {
+        Parent = PM.Body,
+        PaddingTop = UDim.new(0, 10),
+        PaddingBottom = UDim.new(0, 14),
+        PaddingLeft = UDim.new(0, 16),
+        PaddingRight = UDim.new(0, 16),
+    })
+
+    PM.section = function(order, height)
+        return mk("Frame", {
+            Parent = PM.Body,
+            Size = UDim2.new(1, 0, 0, height),
+            BackgroundTransparency = 1,
+            LayoutOrder = order,
+            ZIndex = 42,
+        })
+    end
+    PM.label = function(parent, text, y)
+        local english = ({
+            ["Volumen"] = "Volume",
+            ["Velocidad"] = "Speed",
+            ["Temporizador de apagado"] = "Sleep timer",
+        })[text] or text
+        local label = mk("TextLabel", {
+            Parent = parent,
+            Size = UDim2.new(1, -90, 0, 18),
+            Position = UDim2.new(0, 0, 0, y or 0),
+            BackgroundTransparency = 1,
+            Text = GetText(text, english),
+            TextColor3 = Color3.fromRGB(235, 235, 235),
+            Font = Enum.Font.GothamBold,
+            TextSize = 13,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            ZIndex = 43,
+        })
+        label:SetAttribute("TextSpanish", text)
+        label:SetAttribute("TextEnglish", english)
+        return label
+    end
+    PM.valueLabel = function(parent, y)
+        return mk("TextLabel", {
+            Parent = parent,
+            Size = UDim2.fromOffset(90, 18),
+            AnchorPoint = Vector2.new(1, 0),
+            Position = UDim2.new(1, 0, 0, y or 0),
+            BackgroundTransparency = 1,
+            Text = "",
+            TextColor3 = spotifyGreen,
+            Font = Enum.Font.GothamBold,
+            TextSize = 12,
+            TextXAlignment = Enum.TextXAlignment.Right,
+            ZIndex = 43,
+        })
+    end
+    PM.divider = function(order)
+        local holder = PM.section(order, 13)
+        mk("Frame", {
+            Parent = holder,
+            Size = UDim2.new(1, 0, 0, 1),
+            Position = UDim2.new(0, 0, 0.5, 0),
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            BackgroundTransparency = 0.92,
+            BorderSizePixel = 0,
+            ZIndex = 43,
+        })
+    end
+    PM.chip = function(parent, text)
+        local chip = mk("TextButton", {
+            Parent = parent,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            BackgroundTransparency = 0.92,
+            BorderSizePixel = 0,
+            Text = text,
+            TextColor3 = Color3.fromRGB(235, 235, 235),
+            Font = Enum.Font.GothamBold,
+            TextSize = 11,
+            AutoButtonColor = false,
+            ZIndex = 44,
+        })
+        corner(chip, 999)
+        return chip
+    end
+    PM.paintChip = function(chip, on)
+        chip.BackgroundColor3 = on and spotifyGreen or Color3.fromRGB(255, 255, 255)
+        chip.BackgroundTransparency = on and 0 or 0.92
+        chip.TextColor3 = on and Color3.fromRGB(0, 0, 0) or Color3.fromRGB(235, 235, 235)
+    end
+
+    local function applyPlaybackVolume(value)
+        SpotifyState.PlaybackVolume = clamp(value, 0, 1)
+        if SpotifyState.CurrentSound then pcall(function() SpotifyState.CurrentSound.Volume = SpotifyState.PlaybackVolume end) end
+        refreshSpotifyPlaybackMenu(); refreshSpotifyFloatingPlayer()
+    end
+    local function applyPlaybackSpeed(value)
+        SpotifyState.PlaybackSpeed = clamp(value, 0.50, 2)
+        if SpotifyState.CurrentSound then pcall(function() SpotifyState.CurrentSound.PlaybackSpeed = SpotifyState.PlaybackSpeed end) end
+        refreshSpotifyPlaybackMenu(); refreshSpotifyFloatingPlayer()
+    end
+
+    PM.VolumeBox = PM.section(1, 52)
+    PM.label(PM.VolumeBox, "Volumen", 0)
+    PM.VolumeValue = PM.valueLabel(PM.VolumeBox, 0)
+    PM.VolumeTrack = mk("Frame", {
+        Parent = PM.VolumeBox,
+        Size = UDim2.new(1, -14, 0, 4),
+        Position = UDim2.new(0, 7, 0, 34),
+        BackgroundColor3 = Color3.fromRGB(77, 77, 77),
+        BorderSizePixel = 0,
+        ZIndex = 43,
+    })
+    corner(PM.VolumeTrack, 999)
+    PM.VolumeFill = mk("Frame", {
+        Parent = PM.VolumeTrack,
+        Size = UDim2.new(0.75, 0, 1, 0),
+        BackgroundColor3 = spotifyGreen,
+        BorderSizePixel = 0,
+        ZIndex = 44,
+    })
+    corner(PM.VolumeFill, 999)
+    PM.VolumeKnob = mk("Frame", {
+        Parent = PM.VolumeTrack,
+        Size = UDim2.fromOffset(14, 14),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.new(0.75, 0, 0.5, 0),
+        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+        BorderSizePixel = 0,
+        ZIndex = 45,
+    })
+    corner(PM.VolumeKnob, 999)
+    PM.VolumeHit = mk("TextButton", {
+        Parent = PM.VolumeBox,
+        Size = UDim2.new(1, 0, 0, 30),
+        Position = UDim2.new(0, 0, 0, 21),
+        BackgroundTransparency = 1,
+        Text = "",
+        AutoButtonColor = false,
+        ZIndex = 46,
+    })
+    PM.volumeFromX = function(x)
+        local pos, size = PM.VolumeTrack.AbsolutePosition.X, PM.VolumeTrack.AbsoluteSize.X
+        if size <= 0 then return end
+        local pct = clamp((x - pos) / size, 0, 1)
+        applyPlaybackVolume(math.floor(pct * 100 + 0.5) / 100)
+    end
+    track(PM.VolumeHit.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            PM.dragInput = input
+            SpotifyState.BlockSwipe = true
             PM.Body.ScrollingEnabled = false
             PM.volumeFromX(input.Position.X)
         end
@@ -658,255 +943,4 @@
             BackgroundColor3 = Color3.fromRGB(255, 255, 255),
             BackgroundTransparency = 1,
             Text = "",
-            AutoButtonColor = false,
-            ZIndex = 526,
-        })
-        corner(button, 999)
-        local icon = mk("ImageLabel", {
-            Parent = button,
-            Size = UDim2.fromOffset(iconSize, iconSize),
-            AnchorPoint = Vector2.new(0.5, 0.5),
-            Position = UDim2.new(0.5, 0, 0.5, 0),
-            BackgroundTransparency = 1,
-            Image = image,
-            ImageColor3 = Color3.fromRGB(255, 255, 255),
-            ScaleType = Enum.ScaleType.Fit,
-            Rotation = rotation or 0,
-            ZIndex = 527,
-        })
-        return button, icon
-    end
-
-    FP.applyMode = function()
-        if not FloatingPlayer then return end
-        local size = FP.mini and FP.MINI or FP.EXPANDED
-        TweenService:Create(FloatingPlayer, TweenInfo.new(0.22, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Size = UDim2.fromOffset(size.X, size.Y)}):Play()
-        FP.Corner.CornerRadius = UDim.new(0, FP.mini and 24 or 18)
-        FloatingPlayer.BackgroundTransparency = FP.mini and 1 or 0
-        FP.Backdrop.Visible = not FP.mini
-        FP.Shade.Visible = not FP.mini
-        FP.Outline.Enabled = not FP.mini
-        FP.Full.Visible = not FP.mini
-        FP.Disc.Visible = FP.mini
-        FP.Ring.Enabled = FP.mini
-    end
-
-    local function createFloatingPlayer()
-        if FloatingPlayer and FloatingPlayer.Parent then return end
-        FloatingPlayer = mk("Frame", {
-            Parent = Window.ScreenGui,
-            Size = UDim2.fromOffset(FP.EXPANDED.X, FP.EXPANDED.Y),
-            Position = UDim2.new(0.5, -math.floor(FP.EXPANDED.X / 2), 1, -(FP.EXPANDED.Y + 24)),
-            BackgroundColor3 = Color3.fromRGB(14, 14, 16),
-            BackgroundTransparency = 0,
-            BorderSizePixel = 0,
-            ClipsDescendants = true,
-            Visible = SpotifyState.FloatingPlayerVisible,
-            Active = true,
-            ZIndex = 520,
-        })
-        FP.Corner = mk("UICorner", {Parent = FloatingPlayer, CornerRadius = UDim.new(0, 18)})
-        FP.Outline = stroke(FloatingPlayer, Color3.fromRGB(255, 255, 255), 1, 0.86)
-        FP.Ring = mk("UIStroke", {Parent = FloatingPlayer, Color = spotifyGreen, Thickness = 2, Transparency = 0.05, Enabled = false})
-
-        FP.Backdrop = mk("ImageLabel", {
-            Parent = FloatingPlayer,
-            Size = UDim2.new(1, 0, 1, 0),
-            AnchorPoint = Vector2.new(0.5, 0.5),
-            Position = UDim2.new(0.5, 0, 0.5, 0),
-            BackgroundTransparency = 1,
-            Image = "",
-            ImageTransparency = 0.62,
-            ScaleType = Enum.ScaleType.Crop,
-            ZIndex = 521,
-        })
-        mk("UICorner", {Parent = FP.Backdrop, CornerRadius = UDim.new(0, 18)})
-        FP.Shade = mk("Frame", {
-            Parent = FloatingPlayer,
-            Size = UDim2.new(1, 0, 1, 0),
-            BackgroundColor3 = Color3.fromRGB(0, 0, 0),
-            BorderSizePixel = 0,
-            ZIndex = 522,
-        })
-        mk("UICorner", {Parent = FP.Shade, CornerRadius = UDim.new(0, 18)})
-        mk("UIGradient", {
-            Parent = FP.Shade,
-            Transparency = NumberSequence.new({
-                NumberSequenceKeypoint.new(0, 0.2),
-                NumberSequenceKeypoint.new(1, 0.5),
-            }),
-        })
-
-        FP.Drag = mk("TextButton", {
-            Parent = FloatingPlayer,
-            Size = UDim2.new(1, 0, 1, 0),
-            BackgroundTransparency = 1,
-            Text = "",
-            AutoButtonColor = false,
-            ZIndex = 523,
-        })
-
-        FP.Full = mk("Frame", {
-            Parent = FloatingPlayer,
-            Size = UDim2.fromOffset(FP.EXPANDED.X, FP.EXPANDED.Y),
-            BackgroundTransparency = 1,
-            ZIndex = 524,
-        })
-        FP.Cover = mk("ImageLabel", {
-            Parent = FP.Full,
-            Size = UDim2.fromOffset(76, 76),
-            Position = UDim2.new(0, 12, 0, 12),
-            BackgroundColor3 = Color3.fromRGB(30, 30, 30),
-            BorderSizePixel = 0,
-            Image = "",
-            ScaleType = Enum.ScaleType.Crop,
-            ZIndex = 525,
-        })
-        corner(FP.Cover, 10)
-        stroke(FP.Cover, Color3.fromRGB(255, 255, 255), 1, 0.8)
-        FP.Fallback = mk("TextLabel", {
-            Parent = FP.Cover,
-            Size = UDim2.new(1, 0, 1, 0),
-            BackgroundTransparency = 1,
-            Text = "♪",
-            TextColor3 = spotifyGreen,
-            Font = Enum.Font.GothamBlack,
-            TextSize = 26,
-            ZIndex = 526,
-        })
-        FP.Title = mk("TextLabel", {
-            Parent = FP.Full,
-            Size = UDim2.new(1, -164, 0, 18),
-            Position = UDim2.new(0, 100, 0, 12),
-            BackgroundTransparency = 1,
-            Text = GetText("Selecciona una canción", "Select a song"),
-            TextColor3 = Color3.fromRGB(255, 255, 255),
-            Font = Enum.Font.GothamBlack,
-            TextSize = 14,
-            TextXAlignment = Enum.TextXAlignment.Left,
-            TextTruncate = Enum.TextTruncate.AtEnd,
-            ZIndex = 525,
-        })
-        FP.Artist = mk("TextLabel", {
-            Parent = FP.Full,
-            Size = UDim2.new(1, -164, 0, 14),
-            Position = UDim2.new(0, 100, 0, 31),
-            BackgroundTransparency = 1,
-            Text = "Spotify",
-            TextColor3 = Color3.fromRGB(200, 200, 200),
-            Font = Enum.Font.GothamMedium,
-            TextSize = 11,
-            TextXAlignment = Enum.TextXAlignment.Left,
-            TextTruncate = Enum.TextTruncate.AtEnd,
-            ZIndex = 525,
-        })
-
-        local controls = mk("Frame", {
-            Parent = FP.Full,
-            Size = UDim2.fromOffset(170, 38),
-            Position = UDim2.new(0, 96, 0, 50),
-            BackgroundTransparency = 1,
-            ZIndex = 525,
-        })
-        FP.LikeBtn, FP.LikeIcon = FP.iconButton(controls, asset(89748414415617), 32, 18, 0)
-        FP.LikeBtn.Position = UDim2.new(0, 0, 0.5, -16)
-        local prevBtn = FP.iconButton(controls, asset(70466132711334), 34, 18, 38, 180)
-        prevBtn.Position = UDim2.new(0, 38, 0.5, -17)
-        FP.PlayBtn, FP.PlayIcon = FP.iconButton(controls, asset(135609604299893), 38, 16, 78)
-        FP.PlayBtn.Position = UDim2.new(0, 78, 0.5, -19)
-        FP.PlayBtn.BackgroundTransparency = 0
-        FP.PlayIcon.ImageColor3 = Color3.fromRGB(0, 0, 0)
-        local nextBtn = FP.iconButton(controls, asset(124844823753990), 34, 18, 122)
-        nextBtn.Position = UDim2.new(0, 122, 0.5, -17)
-
-        FP.Time = mk("TextLabel", {
-            Parent = FP.Full,
-            Size = UDim2.fromOffset(70, 14),
-            AnchorPoint = Vector2.new(1, 0),
-            Position = UDim2.new(1, -12, 0, 62),
-            BackgroundTransparency = 1,
-            Text = "0:00",
-            TextColor3 = Color3.fromRGB(220, 220, 220),
-            Font = Enum.Font.GothamBold,
-            TextSize = 11,
-            TextXAlignment = Enum.TextXAlignment.Right,
-            ZIndex = 525,
-        })
-        local barBack = mk("Frame", {
-            Parent = FP.Full,
-            Size = UDim2.new(1, -24, 0, 4),
-            Position = UDim2.new(0, 12, 1, -12),
-            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-            BackgroundTransparency = 0.75,
-            BorderSizePixel = 0,
-            ZIndex = 525,
-        })
-        corner(barBack, 999)
-        FP.Bar = mk("Frame", {
-            Parent = barBack,
-            Size = UDim2.new(0, 0, 1, 0),
-            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-            BorderSizePixel = 0,
-            ZIndex = 526,
-        })
-        corner(FP.Bar, 999)
-        local seekHit = mk("TextButton", {
-            Parent = FP.Full,
-            Size = UDim2.new(1, -24, 0, 18),
-            Position = UDim2.new(0, 12, 1, -19),
-            BackgroundTransparency = 1,
-            Text = "",
-            AutoButtonColor = false,
-            ZIndex = 527,
-        })
-
-        local closeBtn = FP.iconButton(FP.Full, "", 24, 0, 0)
-        closeBtn.Position = UDim2.new(1, -32, 0, 8)
-        closeBtn.BackgroundTransparency = 0.88
-        closeBtn.Text = "×"
-        closeBtn.TextColor3 = Color3.fromRGB(235, 235, 235)
-        closeBtn.Font = Enum.Font.GothamBold
-        closeBtn.TextSize = 15
-        local miniBtn = FP.iconButton(FP.Full, "", 24, 0, 0)
-        miniBtn.Position = UDim2.new(1, -60, 0, 8)
-        miniBtn.BackgroundTransparency = 0.88
-        miniBtn.Text = "–"
-        miniBtn.TextColor3 = Color3.fromRGB(235, 235, 235)
-        miniBtn.Font = Enum.Font.GothamBold
-        miniBtn.TextSize = 15
-
-        FP.Disc = mk("ImageLabel", {
-            Parent = FloatingPlayer,
-            Size = UDim2.new(1, -4, 1, -4),
-            AnchorPoint = Vector2.new(0.5, 0.5),
-            Position = UDim2.new(0.5, 0, 0.5, 0),
-            BackgroundColor3 = Color3.fromRGB(30, 30, 30),
-            BorderSizePixel = 0,
-            Image = "",
-            ScaleType = Enum.ScaleType.Crop,
-            Visible = false,
-            ZIndex = 524,
-        })
-        corner(FP.Disc, 999)
-        FP.Ring.Parent = FP.Disc
-        local hole = mk("Frame", {
-            Parent = FP.Disc,
-            Size = UDim2.fromOffset(8, 8),
-            AnchorPoint = Vector2.new(0.5, 0.5),
-            Position = UDim2.new(0.5, 0, 0.5, 0),
-            BackgroundColor3 = Color3.fromRGB(14, 14, 16),
-            BorderSizePixel = 0,
-            ZIndex = 525,
-        })
-        corner(hole, 999)
-
-        bindRowTap(closeBtn, function() setFloatingVisible(false) end)
-        bindRowTap(miniBtn, function()
-            FP.mini = true
-            FP.applyMode()
-        end)
-        bindRowTap(FP.LikeBtn, function()
-            if SpotifyState.Catalog[SpotifyState.SelectedIndex] then toggleTrackLike(SpotifyState.SelectedIndex) end
-        end)
-        bindRowTap(prevBtn, previousTrack)
-        bindRowTap(
+            Au
