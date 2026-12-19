@@ -36,7 +36,7 @@ export default {
           try { const body = await result.json(); if (['busy','rate_limited','platform_blocked','deadline_exceeded','audio_too_large'].includes(body?.error)) code = body.error; } catch {}
           const headers = new Headers(HEADERS);
           const wait = result.headers.get('retry-after');
-          if (wait && /^\\d+$/.test(wait)) headers.set('retry-after', wait);
+          if (wait && /^[0-9]+$/.test(wait)) headers.set('retry-after', wait);
           return new Response(JSON.stringify({error:code}), {status:code === 'busy' ? 503 : result.status === 429 ? 429 : 502, headers});
         }
         const headers = new Headers({'content-type':'audio/mpeg','cache-control':'no-store','x-content-type-options':'nosniff'});
