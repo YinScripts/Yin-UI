@@ -17,3 +17,9 @@ CREATE TABLE IF NOT EXISTS publish_limits (
   count INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS publish_limits_window ON publish_limits(window_start);
+
+CREATE TABLE IF NOT EXISTS post_likes (
+  post_id TEXT NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL,
+  PRIMARY KEY (post_id, user_id)
+);

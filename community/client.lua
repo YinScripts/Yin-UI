@@ -115,11 +115,6 @@ return function(window, opts)
     local publish=button("Publicar")
     local refresh=button("↻  Actualizar",toolbar)
     refresh.Name="CommunityRefresh";refresh.Size=UDim2.fromOffset(98,44);refresh.Position=UDim2.new(1,-98,0,0);refresh.TextSize=12
-    local adminToggle=button("Administración")
-    local adminBox=textbox("Clave de administración",200)
-    adminBox.Visible=false
-    local adminSubmit=button("Usar clave")
-    adminSubmit.Visible=false
     local cards=add("Frame",{Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,
         BackgroundTransparency=1,LayoutOrder=nextOrder()})
     add("UIListLayout",{Padding=UDim.new(0,8),SortOrder=Enum.SortOrder.LayoutOrder},cards)
@@ -129,7 +124,7 @@ return function(window, opts)
     cards.LayoutOrder=3;loadMore.LayoutOrder=4
     selectCategory.LayoutOrder=101;name.LayoutOrder=102;description.LayoutOrder=103;image.LayoutOrder=104
     statsGroupButton.LayoutOrder=105;modeButton.LayoutOrder=105;builtinButton.LayoutOrder=106;codeBox.LayoutOrder=107
-    publish.LayoutOrder=108;adminToggle.LayoutOrder=7;adminBox.LayoutOrder=8;adminSubmit.LayoutOrder=9
+    publish.LayoutOrder=108
     codeViewer.LayoutOrder=10;copyCode.LayoutOrder=11;hideCode.LayoutOrder=12
     local cancel=button("Volver al feed");cancel.LayoutOrder=109
     local function showComposer(value)
@@ -139,15 +134,15 @@ return function(window, opts)
         modeButton.Visible=value and category=="toggle"
         builtinButton.Visible=value and category=="toggle" and mode=="builtin"
         codeBox.Visible=value and category=="toggle" and mode=="code"
-        cards.Visible=not value;toolbar.Visible=not value;adminToggle.Visible=not value
-        if value then loadMore.Visible=false;adminBox.Visible=false;adminSubmit.Visible=false end
+        cards.Visible=not value;toolbar.Visible=not value
+        if value then loadMore.Visible=false end
     end
     showComposer(false)
     local busy=false
     local adminKey=nil
     local nextCursor=nil
     local function call(method,path,body,secret)
-        local config={Url=opts.apiUrl..path,Method=method,Headers={["Content-Type"]="application/json"}}
+        local config={Url=opts.apiUrl..path,Method=method,Headers={["Content-Type"]="application/json",["X-Yin-User-Id"]=tostring(player.UserId)}}
         if body then config.Body=http:JSONEncode(body) end
         if secret then config.Headers.Authorization="Bearer "..secret end
         local response=opts.request(config)
@@ -225,8 +220,8 @@ return function(window, opts)
                 local imageValue=tostring(post.image or ""):match("^%s*(.-)%s*$")
                 local hasImage=imageValue~=""
                 local card=add("Frame",{Name="CommunityPost",Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,
-                    BackgroundColor3=Color3.fromRGB(39,38,48),BackgroundTransparency=0.27,BorderSizePixel=0,LayoutOrder=nextOrder()},cards)
-                add("UICorner",{CornerRadius=UDim.new(0,12)},card);style(card,"card")
+                    BackgroundColor3=Color3.fromRGB(0,0,0),BackgroundTransparency=0,BorderSizePixel=0,LayoutOrder=nextOrder()},cards)
+                add("UICorner",{CornerRadius=UDim.new(0,12)},card)
                 local cardLine=add("UIStroke",{Thickness=1,Transparency=0.60},card);style(cardLine,"stroke")
                 add("UIPadding",{PaddingTop=UDim.new(0,12),PaddingBottom=UDim.new(0,12),PaddingLeft=UDim.new(0,14),PaddingRight=UDim.new(0,14)},card)
                 add("UIListLayout",{Padding=UDim.new(0,8),SortOrder=Enum.SortOrder.LayoutOrder},card)
@@ -239,16 +234,16 @@ return function(window, opts)
                 local authorLabel=add("TextLabel",{Name="AuthorName",Size=UDim2.new(1,-46,1,0),Position=UDim2.fromOffset(46,0),
                     BackgroundTransparency=1,Text="@"..authorName,RichText=false,TextTruncate=Enum.TextTruncate.AtEnd,
                     TextColor3=Color3.fromRGB(240,240,245),Font=Enum.Font.GothamBold,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left},header)
-                style(authorLabel,"text")
+
                 local titleLabel=add("TextLabel",{Name="PostTitle",Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,LayoutOrder=2,
                     BackgroundTransparency=1,Text=tostring(post.title or ""),RichText=false,TextWrapped=true,
                     TextColor3=Color3.fromRGB(255,255,255),Font=Enum.Font.GothamBold,TextSize=15,TextXAlignment=Enum.TextXAlignment.Left},card)
-                style(titleLabel,"text")
+
                 local detailLabel=add("TextLabel",{Name="PostDescription",Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,LayoutOrder=3,
                     BackgroundTransparency=1,Text=tostring(post.description or ""),Visible=tostring(post.description or "")~="",RichText=false,TextWrapped=true,
                     TextYAlignment=Enum.TextYAlignment.Top,TextColor3=Color3.fromRGB(225,225,232),
                     Font=Enum.Font.Gotham,TextSize=14,TextXAlignment=Enum.TextXAlignment.Left},card)
-                style(detailLabel,"text")
+
                 if hasImage then
                     local thumb=add("ImageLabel",{Name="PostImage",Size=UDim2.new(1,0,0,170),LayoutOrder=4,
                         BackgroundColor3=Color3.fromRGB(55,53,65),BackgroundTransparency=0.35,Image="",ScaleType=Enum.ScaleType.Crop},card)
@@ -264,13 +259,39 @@ return function(window, opts)
                 searchableCards[#searchableCards+1]={card=card,text=string.lower(tostring(post.title or "").." "..tostring(post.description or "").." "..authorName)}
                 local isCode=post.category=="toggle" and type(post.data)=="table" and type(post.data.action)=="table" and post.data.action.type=="code"
                 local canDelete=adminKey and type(post.id)=="string" and post.id:match("^[%da-fA-F%-]+$") and #post.id==36
-                local actionRow
-                if post.category~="other" or canDelete then
-                    actionRow=add("Frame",{Name="PostActions",Size=UDim2.new(1,0,0,40),BackgroundTransparency=1,LayoutOrder=5},card)
+                local actionRow=add("Frame",{Name="PostActions",Size=UDim2.new(1,0,0,40),BackgroundTransparency=1,LayoutOrder=5},card)
+                local likeButton=add("TextButton",{Name="LikeButton",Size=UDim2.fromOffset(88,40),BackgroundTransparency=1,
+                    Text="",AutoButtonColor=true},actionRow)
+                local heart=add("ImageLabel",{Name="LikeHeart",Size=UDim2.fromOffset(22,22),Position=UDim2.fromOffset(2,9),
+                    BackgroundTransparency=1,Image="rbxassetid://116559368303288"},likeButton)
+                local countLabel=add("TextLabel",{Name="LikeCount",Size=UDim2.new(1,-31,1,0),Position=UDim2.fromOffset(31,0),
+                    BackgroundTransparency=1,Text="0",TextColor3=Color3.fromRGB(225,225,225),Font=Enum.Font.GothamBold,
+                    TextSize=13,TextXAlignment=Enum.TextXAlignment.Left},likeButton)
+                local liked=post.liked==true
+                local count=math.max(0,tonumber(post.likes) or 0)
+                local function paintLike()
+                    countLabel.Text=tostring(count)
+                    heart.ImageColor3=liked and Color3.fromRGB(255,78,133) or Color3.fromRGB(200,200,200)
+                    heart.ImageTransparency=liked and 0 or 0.35
                 end
+                paintLike()
+                local likeBusy=false
+                likeButton.MouseButton1Click:Connect(function()
+                    if likeBusy or type(post.id)~="string" or not post.id:match("^[%da-fA-F%-]+$") or #post.id~=36 then return end
+                    likeBusy=true
+                    task.spawn(function()
+                        local ok,result=pcall(call,"PUT","/posts/"..post.id.."/like",{userId=tostring(player.UserId),liked=not liked})
+                        likeBusy=false
+                        if not card.Parent then return end
+                        if ok and type(result)=="table" and type(result.liked)=="boolean" and type(result.likes)=="number" then
+                            liked=result.liked;count=math.max(0,result.likes);paintLike()
+                        else status.Text="No se pudo actualizar el like. Intentá de nuevo." end
+                    end)
+                end)
                 if post.category~="other" then
                     local apply=button(isCode and "Ver código" or "Aplicar",actionRow)
-                    apply.Size=UDim2.new(canDelete and 0.5 or 1,canDelete and -4 or 0,1,0)
+                    apply.Name="PostApply";apply.Size=UDim2.fromOffset(112,38);apply.Position=UDim2.new(1,canDelete and -230 or -112,0,1)
+                    apply.BackgroundTransparency=0.14;apply.TextSize=13;style(apply,"accent")
                     apply.MouseButton1Click:Connect(function()
                         if isCode then
                             if type(opts.inspectToggle)~="function" then status.Text="Código no disponible.";return end
@@ -287,8 +308,8 @@ return function(window, opts)
                 end
                 if canDelete then
                     local remove=button("Eliminar",actionRow)
-                    remove.Size=UDim2.new(post.category=="other" and 1 or 0.5,post.category=="other" and 0 or -4,1,0)
-                    remove.Position=UDim2.new(post.category=="other" and 0 or 0.5,post.category=="other" and 0 or 4,0,0)
+                    remove.Size=UDim2.fromOffset(112,38)
+                    remove.Position=UDim2.new(1,-112,0,1)
                     local confirmDelete=false
                     remove.MouseButton1Click:Connect(function()
                         if busy or not adminKey then return end
@@ -381,24 +402,11 @@ return function(window, opts)
     end
     cancel.MouseButton1Click:Connect(function() resetNavSelection();showComposer(false);showPosts() end)
     if type(opts.bindThemeRefresh)=="function" then opts.bindThemeRefresh(refreshTheme) end
-    adminToggle.MouseButton1Click:Connect(function()
-        if adminKey then
-            adminKey=nil; adminBox.Text=""; adminBox.Visible=false; adminSubmit.Visible=false
-            status.Text="Administración cerrada."
-            showPosts()
-        else
-            adminBox.Visible=not adminBox.Visible
-            adminSubmit.Visible=adminBox.Visible
-        end
-    end)
-    adminSubmit.MouseButton1Click:Connect(function()
-        local value=adminBox.Text
-        adminBox.Text=""
-        if value=="" then status.Text="Escribí la clave de administración."; return end
-        adminKey=value;adminBox.Visible=false;adminSubmit.Visible=false
-        status.Text="Clave cargada; se comprobará al eliminar."
+    -- Administración programática para herramientas del propietario, sin botón público en el feed.
+    function tab:SetCommunityAdminKey(value)
+        adminKey=type(value)=="string" and value~="" and value or nil
         showPosts()
-    end)
+    end
     selectCategory.MouseButton1Click:Connect(function()
         if busy then return end
         category=category=="theme" and "config" or (category=="config" and "toggle" or (category=="toggle" and "other" or "theme"))

@@ -9,17 +9,20 @@ function methods:fire(key) for _,fn in ipairs((self.signals or {})[key] or {}) d
 pre=pre.replace('UDim2={new=function() return {} end,fromOffset=function() return {} end}', 'UDim2={new=function(a,b,c,d) return {a,b,c,d} end,fromOffset=function(a,b) return {0,a,0,b} end}')
 src=Path('client.lua').read_text()
 test=pre+'\nlocal attach=(function()\n'+src+'\nend)()\n'+r'''
-local requests={}
-local posts={{title="Hola",description="Solo texto",author="Alma",authorId="123",image="",category="other",data={}},
+local requests={};local sent
+local posts={{id="12345678-1234-1234-1234-123456789abc",likes=1,liked=false,title="Hola",description="Solo texto",author="Alma",authorId="123",image="",category="other",data={}},
  {title="Paisaje",description="Azul",author="Nico",authorId="456",image="999",category="other",data={}}}
-local http={JSONDecode=function()return {posts=posts}end}
+local http={JSONEncode=function(_,body)sent=body;return "encoded" end,JSONDecode=function(_,body)if body=="like" then return {likes=2,liked=true} end return {posts=posts}end}
 game={GetService=function(_,s)if s=="Players" then return {LocalPlayer={Name="U",UserId=1}}end return http end}
 local page=Instance.new("Frame");page.Parent=Instance.new("Frame");page.Visible=true
-attach({CreateTab=function()return {Page=page}end},{apiUrl="https://test",request=function(r)requests[#requests+1]=r;return {StatusCode=200,Body="ok"}end})
+attach({CreateTab=function()return {Page=page}end},{apiUrl="https://test",request=function(r)requests[#requests+1]=r;return {StatusCode=200,Body=r.Method=="PUT" and "like" or "ok"}end})
 local function named(name) local r={};for _,o in ipairs(all) do if o.Name==name and not o.dead then r[#r+1]=o end end;return r end
 local cards=named("CommunityPost");local images=named("PostImage");local avatars=named("AuthorAvatar");local authors=named("AuthorName")
 assert(#cards==2 and cards[1].AutomaticSize==Enum.AutomaticSize.Y and cards[2].AutomaticSize==Enum.AutomaticSize.Y)
-assert(#named("PostActions")==0, "las publicaciones de texto no muestran botones innecesarios")
+assert(#named("LikeButton")==2 and #named("PostApply")==0, "las publicaciones de texto solo muestran likes")
+assert(cards[1].BackgroundTransparency==0, "el fondo de la publicación es opaco")
+local like=named("LikeButton")[1];local count=named("LikeCount")[1];assert(count.Text=="1")
+like.click();assert(count.Text=="2" and sent.userId=="1" and sent.liked==true and requests[#requests].Method=="PUT")
 local descriptions=named("PostDescription");assert(descriptions[1].Size[2]==0 and descriptions[1].AutomaticSize==Enum.AutomaticSize.Y)
 assert(#images==1 and images[1].Image=="rbxassetid://999")
 assert(#avatars==2 and avatars[1].Image:find("id=123",1,true) and authors[1].Text=="@Alma")

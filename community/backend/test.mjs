@@ -3,9 +3,12 @@ import app from "./worker.mjs";
 
 const posts = [];
 const limits = new Map();
+const likes = new Map();
 const db = { prepare(sql) { return { bind(...args) { return {
   async run() {
     if (sql.startsWith("DELETE FROM publish_limits")) return { meta: { changes: 0 } };
+    if (sql.startsWith("INSERT OR IGNORE INTO post_likes")) { const [u,p]=args; if (posts.some(x=>x.id===p)) { if(!likes.has(p))likes.set(p,new Set());likes.get(p).add(u); } return {meta:{changes:1}}; }
+    if (sql.startsWith("DELETE FROM post_likes")) { likes.get(args[0])?.delete(args[1]);return {meta:{changes:1}}; }
     if (sql.startsWith("INSERT")) {
       const [id,title,description,author,authorId,category,image,payload,createdAt]=args;
       posts.push({seq:posts.length+1,id,title,description,author,authorId,category,image,payload,createdAt});
@@ -16,6 +19,8 @@ const db = { prepare(sql) { return { bind(...args) { return {
     return { meta: { changes: i>=0 ? 1 : 0 } };
   },
   async first() {
+    if (sql.startsWith("SELECT id FROM posts")) return posts.find(p=>p.id===args[0]) || null;
+    if (sql.startsWith("SELECT COUNT(*) AS likes")) { const members=likes.get(args[1]) || new Set();return {likes:members.size,liked:members.has(args[0]) ? 1 : 0}; }
     if (!sql.startsWith("INSERT INTO publish_limits")) throw new Error("unexpected query");
     const [key, now, cutoff] = args;
     let entry = limits.get(key);
@@ -24,6 +29,7 @@ const db = { prepare(sql) { return { bind(...args) { return {
     entry.count++; limits.set(key, entry); return {count:entry.count};
   },
   async all() {
+    if (sql.startsWith("SELECT post_id")) return {results:args.slice(1).filter(id=>likes.has(id) && likes.get(id).size).map(id=>({post_id:id,likes:likes.get(id).size,liked:likes.get(id).has(args[0]) ? 1 : 0}))};
     const category=sql.includes("category = ?") ? args[1] : null;
     const limit=Number(args[args.length-1]);
     return {results:posts.filter(p=>p.seq < Number(args[0]) && (!category || p.category===category))
@@ -38,6 +44,13 @@ const good={title:"Mi tema",description:"Azul",author:"Mousoza",authorId:"954944
 let r=await request("/posts",{method:"POST",body:JSON.stringify(good)});
 assert.equal(r.status,201);const id=(await r.json()).id;assert.ok(id);
 r=await request("/posts");let list=await r.json();assert.equal(list.posts.length,1);assert.deepEqual(list.posts[0].data,good.data);
+r=await request("/posts/"+id+"/like",{method:"PUT",body:JSON.stringify({userId:"123",liked:true})});assert.deepEqual(await r.json(),{likes:1,liked:true});
+r=await request("/posts/"+id+"/like",{method:"PUT",body:JSON.stringify({userId:"123",liked:true})});assert.deepEqual(await r.json(),{likes:1,liked:true});
+r=await request("/posts/"+id+"/like",{method:"PUT",body:JSON.stringify({userId:"456",liked:true})});assert.deepEqual(await r.json(),{likes:2,liked:true});
+r=await request("/posts",{headers:{"x-yin-user-id":"123"}});list=await r.json();assert.equal(list.posts[0].likes,2);assert.equal(list.posts[0].liked,true);
+r=await request("/posts/"+id+"/like",{method:"PUT",body:JSON.stringify({userId:"123",liked:false})});assert.deepEqual(await r.json(),{likes:1,liked:false});
+r=await request("/posts/"+id+"/like",{method:"PUT",body:JSON.stringify({userId:"invalid",liked:true})});assert.equal(r.status,400);
+r=await request("/posts/00000000-0000-0000-0000-000000000000/like",{method:"PUT",body:JSON.stringify({userId:"123",liked:true})});assert.equal(r.status,404);
 r=await request("/posts?category=config");assert.equal((await r.json()).posts.length,0);
 r=await request("/posts",{method:"POST",body:JSON.stringify({...good,image:"http://bad.test/x.png"})});assert.equal(r.status,400);
 r=await request("/posts",{method:"POST",body:JSON.stringify({...good,category:"code"})});assert.equal(r.status,400);

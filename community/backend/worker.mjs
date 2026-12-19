@@ -84,7 +84,7 @@ async function canPublish(request, db) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...JSON_HEADERS, "access-control-allow-methods": "GET, POST, DELETE, OPTIONS", "access-control-allow-headers": "content-type, authorization" } });
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...JSON_HEADERS, "access-control-allow-methods": "GET, POST, PUT, DELETE, OPTIONS", "access-control-allow-headers": "content-type, authorization, x-yin-user-id" } });
     if (url.pathname === "/health" && request.method === "GET") return json({ ok: true, version: 1 });
     if (url.pathname === "/posts" && request.method === "GET") {
       const category = url.searchParams.get("category");
@@ -98,7 +98,16 @@ export default {
         ? "SELECT seq, id, title, description, author, author_id AS authorId, category, image, payload, created_at AS createdAt FROM posts WHERE seq < ? AND category = ?" + extra + " ORDER BY seq DESC LIMIT ?"
         : "SELECT seq, id, title, description, author, author_id AS authorId, category, image, payload, created_at AS createdAt FROM posts WHERE seq < ? ORDER BY seq DESC LIMIT ?";
       const rows = (await (category ? env.DB.prepare(sql).bind(before, (category === "toggle" || category === "other") ? "config" : category, limit) : env.DB.prepare(sql).bind(before, limit)).all()).results;
-      return json({ posts: rows.map(({ payload, ...row }) => { const data=JSON.parse(payload);return { ...row, category:row.category === "config" && (data.kind === "toggle" || data.kind === "other") ? data.kind : row.category, data }; }), nextCursor: rows.length === limit ? String(rows[rows.length - 1].seq) : null });
+      const viewer = request.headers.get("x-yin-user-id") || "";
+      const validViewer = /^\d{1,20}$/.test(viewer) ? viewer : "0";
+      const counts = new Map();
+      if (rows.length) {
+        const placeholders = rows.map(() => "?").join(",");
+        const q = `SELECT post_id, COUNT(*) AS likes, COALESCE(MAX(user_id = ?), 0) AS liked FROM post_likes WHERE post_id IN (${placeholders}) GROUP BY post_id`;
+        const likeRows = (await env.DB.prepare(q).bind(validViewer, ...rows.map(r => r.id)).all()).results;
+        for (const row of likeRows) counts.set(row.post_id, row);
+      }
+      return json({ posts: rows.map(({ payload, ...row }) => { const data=JSON.parse(payload);const info=counts.get(row.id);return { ...row, category:row.category === "config" && (data.kind === "toggle" || data.kind === "other") ? data.kind : row.category, data, likes:info?.likes || 0, liked:info?.liked === 1 }; }), nextCursor: rows.length === limit ? String(rows[rows.length - 1].seq) : null });
     }
     if (url.pathname === "/posts" && request.method === "POST") {
       let parsed;
@@ -110,6 +119,19 @@ export default {
       await env.DB.prepare("INSERT INTO posts (id, title, description, author, author_id, category, image, payload, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .bind(id, post.title, post.description, post.author, post.authorId, post.category, post.image, post.data, createdAt).run();
       return json({ id, createdAt }, 201);
+    }
+    const like = url.pathname.match(/^\/posts\/([0-9a-f-]{36})\/like$/i);
+    if (like && request.method === "PUT") {
+      let body;
+      try { body = JSON.parse(await limitedBody(request, 256)); } catch { return fail(400, "Solicitud inválida"); }
+      const userId = typeof body?.userId === "string" ? body.userId : "";
+      if (!/^\d{1,20}$/.test(userId) || typeof body?.liked !== "boolean") return fail(400, "Like inválido");
+      const exists = await env.DB.prepare("SELECT id FROM posts WHERE id = ?").bind(like[1]).first();
+      if (!exists) return fail(404, "Publicación no encontrada");
+      if (body.liked) await env.DB.prepare("INSERT OR IGNORE INTO post_likes (post_id, user_id) SELECT id, ? FROM posts WHERE id = ?").bind(userId, like[1]).run();
+      else await env.DB.prepare("DELETE FROM post_likes WHERE post_id = ? AND user_id = ?").bind(like[1], userId).run();
+      const count = await env.DB.prepare("SELECT COUNT(*) AS likes, COALESCE(MAX(user_id = ?), 0) AS liked FROM post_likes WHERE post_id = ?").bind(userId, like[1]).first();
+      return json({likes:count.likes, liked:count.liked === 1});
     }
     const item = url.pathname.match(/^\/posts\/([0-9a-f-]{36})$/i);
     if (item && request.method === "DELETE") {
