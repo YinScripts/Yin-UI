@@ -2,28 +2,62 @@ import hmac
 import json
 import os
 import re
-import subprocess
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse, parse_qs
+from urllib.request import Request, build_opener, HTTPRedirectHandler
 
 TOKEN = os.environ.get('BACKEND_TOKEN', '')
 SLOTS = threading.BoundedSemaphore(1)
 VIDEO_ID = re.compile(r'^[A-Za-z0-9_-]{11}$')
 MAX_BYTES = 30 * 1024 * 1024
+SAMPLECUT_API = 'https://api.samplecut.app/v1/downloads'
+
+class NoRedirects(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+def extract_audio(video, path, opener=None):
+    opener = opener or build_opener(NoRedirects())
+    payload = json.dumps({'url': 'https://www.youtube.com/watch?v=' + video,
+                          'format': 'mp3', 'response': 'file'}).encode()
+    req = Request(SAMPLECUT_API, data=payload, method='POST',
+                  headers={'Content-Type': 'application/json', 'X-Client-Name': 'Yin-UI'})
+    with opener.open(req, timeout=220) as response:
+        content_type = response.headers.get('Content-Type', '').split(';')[0].strip().lower()
+        if response.status != 200 or content_type not in ('audio/mpeg', 'audio/mp3'):
+            raise ValueError('invalid_provider_response')
+        written = 0
+        with path.open('wb') as file:
+            while True:
+                chunk = response.read(65536)
+                if not chunk:
+                    break
+                written += len(chunk)
+                if written > MAX_BYTES:
+                    raise ValueError('audio_too_large')
+                file.write(chunk)
+    with path.open('rb') as file:
+        prefix = file.read(3)
+    if written < 100 or not (prefix == b'ID3' or (len(prefix) >= 2 and prefix[0] == 255 and prefix[1] >= 224)):
+        raise ValueError('invalid_audio')
+    return written
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
 
-    def error_json(self, status, code):
+    def error_json(self, status, code, retry_after=None):
         body = json.dumps({'error': code}).encode()
         self.send_response(status)
         self.send_header('Content-Type', 'application/json')
         self.send_header('Cache-Control', 'no-store')
         self.send_header('Content-Length', str(len(body)))
+        if retry_after and retry_after.isdigit():
+            self.send_header('Retry-After', retry_after)
         self.end_headers()
         self.wfile.write(body)
 
@@ -40,7 +74,7 @@ class Handler(BaseHTTPRequestHandler):
         if url.path != '/audio.mp3':
             return self.error_json(404, 'not_found')
         supplied = self.headers.get('Authorization', '')
-        if not TOKEN or not hmac.compare_digest(supplied, 'Bearer ' + TOKEN):
+        if not TOKEN or not hmac.compare_digest(supplied.encode(), ('Bearer ' + TOKEN).encode()):
             return self.error_json(401, 'unauthorized')
         video = parse_qs(url.query).get('id', [''])[0]
         if not VIDEO_ID.fullmatch(video):
@@ -49,20 +83,23 @@ class Handler(BaseHTTPRequestHandler):
             return self.error_json(429, 'busy')
         try:
             with tempfile.TemporaryDirectory(prefix='yin-audio-') as folder:
-                output = str(Path(folder) / 'audio.%(ext)s')
-                command = ['yt-dlp', '--ignore-config', '--no-playlist', '--no-progress', '--no-cache-dir', '--js-runtimes', 'node', '--match-filter', 'duration <= 600 & !is_live', '--max-filesize', '30M', '-f', 'bestaudio', '-x', '--audio-format', 'mp3', '--audio-quality', '5', '-o', output, '--', 'https://www.youtube.com/watch?v=' + video]
-                try:
-                    result = subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, timeout=150, check=False)
-                except subprocess.TimeoutExpired:
-                    return self.error_json(504, 'conversion_timeout')
                 audio = Path(folder) / 'audio.mp3'
-                if result.returncode != 0 or not audio.is_file():
-                    diagnostic = re.sub(r'https?://\\S+', '[url]', result.stderr or '')[-3500:]
-                    print('conversion_failed:', diagnostic, flush=True)
+                try:
+                    size = extract_audio(video, audio)
+                except HTTPError as error:
+                    code = 'provider_error'
+                    try:
+                        data = json.loads(error.read(4096))
+                        code = str(data.get('error', {}).get('code', code))
+                        if not re.fullmatch(r'[a-z_]{1,60}', code):
+                            code = 'provider_error'
+                    except (ValueError, TypeError, AttributeError):
+                        pass
+                    print('samplecut_failed:', error.code, code, flush=True)
+                    return self.error_json(429 if error.code == 429 else 502, code, error.headers.get('Retry-After'))
+                except (URLError, TimeoutError, OSError, ValueError) as error:
+                    print('samplecut_failed:', type(error).__name__, str(error)[:120], flush=True)
                     return self.error_json(502, 'audio_unavailable')
-                size = audio.stat().st_size
-                if size < 100 or size > MAX_BYTES:
-                    return self.error_json(413, 'audio_size_invalid')
                 self.send_response(200)
                 self.send_header('Content-Type', 'audio/mpeg')
                 self.send_header('Content-Length', str(size))
@@ -79,3 +116,4 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == '__main__':
     ThreadingHTTPServer(('0.0.0.0', int(os.environ.get('PORT', '10000'))), Handler).serve_forever()
+
