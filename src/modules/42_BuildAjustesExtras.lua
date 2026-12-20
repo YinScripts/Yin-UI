@@ -536,10 +536,9 @@ local function BuildAjustesExtras(Window, AutoTabAjustes, getSlidersHidden, setS
     end
 
     -- ===== RESTABLECER (20/12, pedido de Nick): borra los archivos guardados y cierra la ventana; al volver a ejecutar
-    -- el script todo arranca como viene de fabrica. Dos botones separados, cada uno se confirma tocando 2 veces.
-    --   Estadisticas = valores de las opciones del script (toggles y sliders: velocidad, salto, etc.). El script que usa la
-    --                  libreria agrega sus archivos en Window.ResetFiles.Stats.
-    --   Configuracion = lo de la libreria: tema, efecto, favoritos, teclas, plataforma, tamaño, nieve, animacion, 3D.
+    -- el script todo arranca como viene de fabrica. Un solo boton (Nick: "solo el que resetea todo"), se confirma tocando
+    -- 2 veces. Borra lo de la libreria (tema, efecto, favoritos, teclas, plataforma, tamaño, nieve, animacion, 3D) y los
+    -- archivos que el script agregue en Window.ResetFiles.Stats (valores de sus toggles y sliders, etc.).
     do
         Window.ResetFiles = Window.ResetFiles or { Stats = {}, Config = {} }
         for _, f in ipairs({ ConfigFile, "Yin_Yang_Snow.txt", "Yin_Yang_TabAnim.txt", "Yin_Yang_3D.txt" }) do
@@ -564,24 +563,23 @@ local function BuildAjustesExtras(Window, AutoTabAjustes, getSlidersHidden, setS
             end
             pendiente = nil
             local borrados = 0
-            for _, f in ipairs(Window.ResetFiles[cual] or {}) do
-                pcall(function()
-                    if type(isfile) == "function" and isfile(f) then
-                        if type(delfile) == "function" then delfile(f) else writefile(f, "") end
-                        borrados = borrados + 1
-                    end
-                end)
+            for _, lista in ipairs({ Window.ResetFiles.Config, Window.ResetFiles.Stats }) do
+                for _, f in ipairs(lista or {}) do
+                    pcall(function()
+                        if type(isfile) == "function" and isfile(f) then
+                            if type(delfile) == "function" then delfile(f) else writefile(f, "") end
+                            borrados = borrados + 1
+                        end
+                    end)
+                end
             end
             setStatus("Listo (" .. borrados .. " archivos). Se cierra la ventana: volvé a ejecutar el script.",
                 "Done (" .. borrados .. " files). The window will close: run the script again.")
             -- se cierra para que nada vuelva a guardar los valores viejos antes de reiniciar
             task.delay(2.5, function() pcall(function() Window:Destroy() end) end)
         end
-        AutoTabAjustes:CreateButton("Restablecer estadísticas (tocá 2 veces)", "Reset stats (tap twice)", function()
-            restablecer("Stats", "las estadísticas", "the stats")
-        end)
-        AutoTabAjustes:CreateButton("Restablecer configuración (tocá 2 veces)", "Reset settings (tap twice)", function()
-            restablecer("Config", "la configuración", "the settings")
+        AutoTabAjustes:CreateButton("Restablecer todo de fábrica (tocá 2 veces)", "Factory reset everything (tap twice)", function()
+            restablecer("Todo", "todo", "everything")
         end)
         seccion("perfiles")
     end
