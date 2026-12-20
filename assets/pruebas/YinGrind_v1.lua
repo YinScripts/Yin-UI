@@ -4,8 +4,9 @@
 -- Usa la misma forma que Yin Yang para mover: DataRegistry "Velocity" (x90) + Constraints BaseMover, dentro de Movement.Update.
 local Players, RS, RunService, WS = game:GetService("Players"), game:GetService("ReplicatedStorage"), game:GetService("RunService"), workspace
 local LP = Players.LocalPlayer
-local G = _G.YinGrindState or {}
-_G.YinGrindState = G
+local ENV = (getgenv and getgenv()) or _G
+local G = ENV.YinGrindState2 or {}
+ENV.YinGrindState2 = G
 G.On = true
 G.MinSpeed, G.Gain, G.Cap, G.JumpUp = 28, 8, 120, 48
 local U = 90
