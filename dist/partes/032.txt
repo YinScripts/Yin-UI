@@ -1,4 +1,18 @@
- local ry = self:_mirrorReflectVector(cf.UpVector, normal)
+ot planePos or not normal or not self.MirrorRig then return end
+        self.MirrorLast = self.MirrorLast or {}
+        local deepest = 4
+        for source, proxy in pairs(self.MirrorProxies) do
+            if source and source.Parent and proxy and proxy.Parent then
+                local cf = source.CFrame
+                local height = (cf.Position - planePos):Dot(normal)
+                local reach = height + source.Size.Magnitude * 0.5
+                if reach > deepest then deepest = reach end
+                -- solo se reubica si el original se movió (lo estático no cuesta nada por frame)
+                if force or self.OilSheen or self.MirrorLast[source] ~= cf then
+                    self.MirrorLast[source] = cf
+                    local position = cf.Position - normal * (2 * height)
+                    local rx = self:_mirrorReflectVector(cf.RightVector, normal)
+                    local ry = self:_mirrorReflectVector(cf.UpVector, normal)
                     local rz = self:_mirrorReflectVector(-cf.LookVector, normal)
                     -- se desvanece apenas con la altura (como un piso pulido real), pero es sólido cerca del suelo
                     local fade = math.clamp((math.max(height, 0) - 10) / 36, 0, 1) * 0.55
@@ -999,30 +1013,4 @@
         end)
     end
 
-    function ShaderRain:SetIntensity(value)
-        self.Intensity = math.clamp(tonumber(value) or self.Intensity, 0.20, 1)
-        self:_syncVisuals()
-    end
-
-    function ShaderRain:SetSoundEnabled(enabled)
-        self.SoundEnabled = enabled == true
-        local sound = self:_ensureSound()
-        if self.Enabled and self.SoundEnabled then
-            pcall(function() sound:Play() end)
-        else
-            pcall(function() sound:Stop() end)
-        end
-    end
-
-    function ShaderRain:SetSoundVolume(value)
-        self.SoundVolume = math.clamp(tonumber(value) or self.SoundVolume, 0, 1)
-        self:_syncVisuals()
-    end
-
-    function ShaderRain:SetRespectShelter(enabled)
-        self.RespectShelter = enabled == true
-    end
-
-    -- ---------- Cielo de lluvia: se nubla y oscurece al prender la lluvia, y vuelve como estaba al apagarla ----------
-    function ShaderRain:_skyPatch()
-        local storm = self.StormEnabled
+    function ShaderRain:SetIntensity(

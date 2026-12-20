@@ -1038,33 +1038,50 @@
     -- que esta encima Glass.Inner (mas transparente) para que las capas no se apilen hasta quedar solidas.
     local GLASS_ROLES = { Background = 1, Secondary = 1, AccentOff = 0.8, PillBackground = 0.8 }
     local glassConn = nil
+    -- v4 (Nick, con imagenes de botones de vidrio): sin humo negro. El vidrio se nota en el BORDE: un contorno blanco
+    -- que brilla fuerte abajo-izquierda y arriba y se apaga en los costados (UIStroke + UIGradient girado), y un
+    -- brillo suave en el relleno, mas claro abajo (UIGradient de transparencia en el propio marco).
+    local function glassRimSeq()
+        return NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.05), NumberSequenceKeypoint.new(0.22, 0.55),
+            NumberSequenceKeypoint.new(0.5, 0.85), NumberSequenceKeypoint.new(0.78, 0.5),
+            NumberSequenceKeypoint.new(1, 0.1),
+        })
+    end
     local function glassDecor(obj, on)
-        local haze, line = obj:FindFirstChild("YYGlassHaze"), obj:FindFirstChild("YYGlassStroke")
+        local rim, sheen = obj:FindFirstChild("YYGlassRim"), obj:FindFirstChild("YYGlassSheen")
         if not on then
-            if haze then haze:Destroy() end
-            if line then line:Destroy() end
+            if rim then rim:Destroy() end
+            if sheen then sheen:Destroy() end
             return
         end
-        if not obj:IsA("Frame") then return end
-        -- la capa de humo no entra en marcos con lista/grilla (la acomodaria como un elemento mas)
-        if not haze and not obj:FindFirstChildWhichIsA("UIGridStyleLayout") then
-            haze = Instance.new("ImageLabel")
-            haze.Name = "YYGlassHaze"
-            haze.Size = UDim2.fromScale(1, 1)
-            haze.BackgroundTransparency = 1
-            haze.Image = ""
-            haze.ImageTransparency = obj == Main and 0.6 or 0.76
-            haze.ScaleType = Enum.ScaleType.Stretch
-            haze.Active = false
-            haze.ZIndex = obj.ZIndex
-            local c = obj:FindFirstChildOfClass("UICorner")
-            if c then local hc = Instance.new("UICorner"); hc.CornerRadius = c.CornerRadius; hc.Parent = haze end
-            haze.Parent = obj
-            YinIcons.get("spotify-glass", function(image) if haze.Parent then haze.Image = image end end)
+        if not (obj:IsA("Frame") or obj:IsA("TextButton") or obj:IsA("ImageButton")) then return end
+        if not rim and (obj == Main or not obj:FindFirstChildOfClass("UIStroke")) then
+            rim = Instance.new("UIStroke")
+            rim.Name = "YYGlassRim"
+            rim.Color = Color3.new(1, 1, 1)
+            rim.Thickness = obj == Main and 2.5 or 1.5
+            rim.Transparency = 0
+            rim.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+            local g = Instance.new("UIGradient")
+            g.Rotation = 120
+            g.Transparency = glassRimSeq()
+            g.Parent = rim
+            rim.Parent = obj
+        end
+        -- solo en marcos: en un boton el degradé tambien aclararia su texto
+        if not sheen and obj:IsA("Frame") and not obj:FindFirstChildOfClass("UIGradient") then
+            sheen = Instance.new("UIGradient")
+            sheen.Name = "YYGlassSheen"
+            sheen.Rotation = 90 -- arriba -> abajo
+            sheen.Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(0.6, 0.2), NumberSequenceKeypoint.new(1, 0),
+            })
+            sheen.Parent = obj
         end
     end
     local function glassOne(obj)
-        if not obj:IsA("GuiObject") or obj.Name == "YYGlassHaze" then return end
+        if not obj:IsA("GuiObject") then return end
         local glass = Theme.Glass
         local role = obj:GetAttribute("ThemeRole")
         local peso = role and GLASS_ROLES[role]
@@ -1100,7 +1117,7 @@
         end
         -- sin el borde de la ventana mientras esta el vidrio (pedido de Nick: "elimina esas lineas de los bordes")
         for _, st in ipairs(Main:GetChildren()) do
-            if st:IsA("UIStroke") then
+            if st:IsA("UIStroke") and st.Name ~= "YYGlassRim" then
                 if Theme.Glass then
                     if st:GetAttribute("YYGlassOn") == nil then st:SetAttribute("YYGlassOn", st.Enabled) end
                     st.Enabled = false
