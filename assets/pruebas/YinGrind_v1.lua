@@ -77,7 +77,8 @@ local function paso(self, dt)
 		if G.cool and os.clock() < G.cool then return end
 		if root.AssemblyLinearVelocity.Y > 8 then return end -- subiendo: todavia no
 		filtro(char)
-		local hit = WS:Raycast(root.Position, Vector3.new(0, -3.6, 0), ray)
+		-- el hitbox de Evade es mas ancho que un riel: con un rayo del centro casi nunca se toca. Se usa un bloque de 2.4 x 2.4
+		local hit = WS:Blockcast(CFrame.new(root.Position), Vector3.new(2.4, .4, 2.4), Vector3.new(0, -3.8, 0), ray)
 		if not hit or hit.Normal.Y < .6 then return end
 		local eje, largo, arriba, alto = ejeRiel(hit.Instance)
 		if not eje then return end
