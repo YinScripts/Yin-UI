@@ -73,8 +73,9 @@ local function LoadThemes()
         if mergedTabIcons then
             ThemeTabIcons[name] = mergedTabIcons
         end
-        if type(theme.WindowIcons) == "table" or type(theme.IconSizes) == "table" or theme.TransparentTabs == true then
-            ThemeExtras[name] = { WindowIcons = theme.WindowIcons, IconSizes = theme.IconSizes, TransparentTabs = theme.TransparentTabs == true }
+        if type(theme.WindowIcons) == "table" or type(theme.IconSizes) == "table" or theme.TransparentTabs == true or type(theme.Glass) == "table" then
+            ThemeExtras[name] = { WindowIcons = theme.WindowIcons, IconSizes = theme.IconSizes, TransparentTabs = theme.TransparentTabs == true,
+                Glass = type(theme.Glass) == "table" and theme.Glass or nil } -- 20/12: modo vidrio (ver applyGlassMode)
         end
         if type(theme.Sprite) == "table" then
             ThemeSprites[name] = theme.Sprite

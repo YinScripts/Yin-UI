@@ -1,4 +1,75 @@
-ctedIndex = index
+ion)
+        SpotifyState.CurrentPausedPosition = 0
+        SpotifyState.IsPlaying = true
+
+        destroyAllSpotifySounds()
+        destroyCurrentSound()
+
+        updatePlayerFromTrack(track, index, "Descargando y reproduciendo...")
+        syncPlaybackUI()
+
+        local okCache, cachedAssetOrErr = ensureTrackCached(track)
+        local soundAsset = okCache and cachedAssetOrErr or track.AudioURL
+
+        local sound = Instance.new("Sound")
+        sound.Name = "YY_Spotify_CurrentSound"
+        sound.SoundId = soundAsset
+        sound.Volume = SpotifyState.PlaybackVolume
+        sound.PlaybackSpeed = SpotifyState.PlaybackSpeed
+        sound.Looped = SpotifyState.IsRepeat
+        sound.Parent = workspace
+
+        SpotifyState.CurrentSound = sound
+
+        SpotifyState.SoundProgressConnection = RunService.Heartbeat:Connect(function()
+            if SpotifyState.CurrentSound == sound then
+                updateProgress(track, sound)
+            end
+        end)
+
+        SpotifyState.SoundEndedConnection = sound.Ended:Connect(function()
+            if SpotifyState.CurrentSound ~= sound then
+                return
+            end
+
+            if SpotifyState.IsRepeat then
+                task.spawn(function()
+                    pcall(function()
+                        sound.TimePosition = 0
+                        sound:Play()
+                        SpotifyState.IsPlaying = true
+                        syncPlaybackUI()
+                    end)
+                end)
+                return
+            end
+
+            local nextIndex = index + 1
+            if nextIndex > #SpotifyState.Catalog then
+                nextIndex = 1
+            end
+            if SpotifyState.FavoriteNeighbor then
+                nextIndex = SpotifyState.FavoriteNeighbor(index, 1) or nextIndex
+            end
+            playTrack(nextIndex)
+        end)
+
+        pcall(function()
+            sound:Play()
+        end)
+
+        SpotifyState.IsPlaying = true
+        updatePlayerFromTrack(track, index, GetText("Reproduciendo", "Playing"))
+        syncPlaybackUI()
+    end
+
+    local function selectTrack(index)
+        local track = SpotifyState.Catalog[index]
+        if not track then
+            return
+        end
+
+        SpotifyState.SelectedIndex = index
         SpotifyState.CurrentTrack = track
         SpotifyState.IsPlaying = SpotifyState.CurrentSound ~= nil and SpotifyState.IsPlaying or false
         updatePlayerFromTrack(track, index, "Seleccionada: " .. track.Name)
@@ -917,35 +988,4 @@ ctedIndex = index
             return button, label, image, glyph
         end
         N.home, N.homeLabel, N.homeIcon, N.homeGlyph = N.button(1, "home", "⌂", "Inicio", "Home")
-        N.search, N.searchLabel, N.searchIcon, N.searchGlyph = N.button(2, "search", "⌕", "Buscar", "Search")
-        N.library, N.libraryLabel, N.libraryIcon, N.libraryGlyph = N.button(3, "music", "♫", "Mis canciones", "My songs")
-        SpotifyState.RefreshCatalogNavigation = function()
-            local homeColor = not SpotifyState.MySongsView and spotifyText or spotifyDim
-            local libraryColor = SpotifyState.MySongsView and spotifyText or spotifyDim
-            N.homeLabel.TextColor3, N.homeIcon.ImageColor3, N.homeGlyph.TextColor3 = homeColor, homeColor, homeColor
-            N.searchLabel.TextColor3, N.searchIcon.ImageColor3, N.searchGlyph.TextColor3 = spotifyDim, spotifyDim, spotifyDim
-            N.libraryLabel.TextColor3, N.libraryIcon.ImageColor3, N.libraryGlyph.TextColor3 = libraryColor, libraryColor, libraryColor
-        end
-        function N.openView(mySongs, focus)
-            if SpotifyState.CloseYouTubeSearch then SpotifyState.CloseYouTubeSearch() end
-            if FavPage.hide then FavPage.hide() end
-            if UserSongForm.Visible then closeUserSongForm() end
-            SpotifyState.FavoritesView = false
-            SpotifyState.MySongsView = mySongs
-            SongSearchBox.Text = ""
-            SongList.CanvasPosition = Vector2.new(0, 0)
-            refreshSpotifyCatalogMode()
-            if focus then pcall(function() SongSearchBox:CaptureFocus() end) end
-        end
-        N.home.Activated:Connect(function() N.openView(false, false) end)
-        N.search.Activated:Connect(function() N.openView(false, true) end)
-        N.library.Activated:Connect(function() N.openView(true, false) end)
-        SpotifyState.RefreshMiniPlayer = function(progress)
-            if N.title.Text ~= PlayerSongTitle.Text then N.title.Text = PlayerSongTitle.Text end
-            if N.artist.Text ~= PlayerSongArtist.Text then N.artist.Text = PlayerSongArtist.Text end
-            if N.cover.Image ~= AlbumArt.Image then N.cover.Image = AlbumArt.Image end
-            local icon = SpotifyState.CurrentSound and SpotifyState.IsPlaying and asset(74873705394436) or asset(135609604299893)
-            if N.play.Image ~= icon then N.play.Image = icon end
-            if progress then
-                local p = math.floor(math.clamp(progress, 0, 1) * 1000 + 0.5) / 1000
-                if p ~= N.lastPr
+        N.search, N.searchLabel, N.searchIcon, N.searchGlyph = N.button(2, "search", "⌕", 

@@ -1030,6 +1030,42 @@
         YinIcons.apply(image, ({ Search="search", Minimize="minimize", Maximize="maximize", Close="close" })[key], hasNoThemedIcon)
     end
 
+    -- 20/12 (tema de cristal, pedido de un usuario): con Theme.Glass las superficies pintadas con el tema (atributo ThemeRole)
+    -- quedan semitransparentes y se ve el juego detras de la ventana, como un vidrio. Guarda la transparencia original en el
+    -- atributo YYGlassOrig y la devuelve al cambiar a un tema sin vidrio. Lo que se crea despues (tarjetas, pestañas) tambien.
+    local GLASS_ROLES = { Background = 1, Secondary = 1, AccentOff = 0.6, PillBackground = 0.6 }
+    local glassConn = nil
+    local function glassOne(obj)
+        if not obj:IsA("GuiObject") then return end
+        local glass = Theme.Glass
+        local role = obj:GetAttribute("ThemeRole")
+        local peso = role and GLASS_ROLES[role]
+        local orig = obj:GetAttribute("YYGlassOrig")
+        if glass and peso then
+            if orig == nil then
+                orig = obj.BackgroundTransparency
+                if orig >= 1 then return end
+                obj:SetAttribute("YYGlassOrig", orig)
+            end
+            obj.BackgroundTransparency = math.max(orig, glass.Alpha * peso)
+        elseif orig ~= nil then
+            obj.BackgroundTransparency = orig
+            obj:SetAttribute("YYGlassOrig", nil)
+        end
+    end
+    local function applyGlassMode()
+        pcall(glassOne, Main)
+        for _, obj in ipairs(Main:GetDescendants()) do pcall(glassOne, obj) end
+        if Theme.Glass and not glassConn then
+            glassConn = Main.DescendantAdded:Connect(function(obj)
+                task.defer(function() if Theme.Glass and obj.Parent then pcall(glassOne, obj) end end)
+            end)
+            track(glassConn)
+        elseif not Theme.Glass and glassConn then
+            glassConn:Disconnect(); glassConn = nil
+        end
+    end
+
     local function applyThemeExtras()
         CatImage.Visible = (Theme.ThemeName == "Dark") and not (Window and Window.CompactNavigation)
         TabListDivider.Visible = false -- v15: sin línea divisoria
@@ -1080,6 +1116,7 @@
             end)
         end
         Boom.Paint()
+        pcall(applyGlassMode)
     end
     applyThemeExtras()
 

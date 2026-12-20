@@ -26,6 +26,9 @@ local function setActiveTheme(name)
     Theme.WindowIcons = extras and extras.WindowIcons or {}
     Theme.IconSizes = extras and extras.IconSizes or {}
     Theme.TransparentTabs = extras and extras.TransparentTabs == true or false
+    -- 20/12 (tema de cristal): Glass = { Alpha = 0..0.9 } vuelve semitransparentes las superficies del tema (se ve el juego detras)
+    local glass = extras and extras.Glass
+    Theme.Glass = (type(glass) == "table" and tonumber(glass.Alpha)) and { Alpha = math.clamp(tonumber(glass.Alpha), 0, 0.9) } or nil
     Theme.FullBackground = (name == "Navidad") -- exclusivo de Navidad: el fondo cubre toda la ventana
     return true
 end

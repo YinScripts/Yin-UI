@@ -1,4 +1,47 @@
-rSongs)
+Url = normalizeDownloadUrl(UserSongURL.Text)
+        local coverUrl = normalizeDownloadUrl(UserSongCover.Text)
+
+        if name == "" or artist == "" or audioUrl == "" then
+            UserSongStatus.TextColor3 = Color3.fromRGB(255, 125, 125)
+            UserSongStatus.Text = GetText("Completá nombre, artista y enlace MP3.", "Enter the song title, artist, and MP3 link.")
+            return
+        end
+        if #name > 100 or #artist > 100 then
+            UserSongStatus.TextColor3 = Color3.fromRGB(255, 125, 125)
+            UserSongStatus.Text = GetText("El nombre y el artista deben tener 100 caracteres o menos.", "Song title and artist must be 100 characters or fewer.")
+            return
+        end
+        if not isDirectMp3Url(audioUrl) then
+            UserSongStatus.TextColor3 = Color3.fromRGB(255, 125, 125)
+            UserSongStatus.Text = GetText("El enlace debe ser HTTPS y terminar en .mp3. Los enlaces de GitHub se convierten automáticamente.", "The link must be HTTPS and end in .mp3. GitHub links are converted automatically.")
+            return
+        end
+        if coverUrl ~= "" and not coverUrl:match("^https://") then
+            UserSongStatus.TextColor3 = Color3.fromRGB(255, 125, 125)
+            UserSongStatus.Text = GetText("La portada debe usar un enlace HTTPS directo.", "The cover must use a direct HTTPS link.")
+            return
+        end
+
+        local slug = (name .. "_" .. artist):lower():gsub("[^%w]+", "_"):gsub("^_+", ""):gsub("_+$", "")
+        if slug == "" then slug = "user_song" end
+        local id = "user_" .. tostring(os.time()) .. "_" .. tostring(math.random(1000, 9999))
+        local track = {
+            Id = id,
+            Name = name,
+            Artist = artist,
+            Duration = "0:00",
+            Cover = "",
+            CoverURL = coverUrl,
+            CoverCacheName = coverUrl ~= "" and (slug .. "_" .. id .. "_cover.jpg") or "",
+            AudioURL = audioUrl,
+            CacheName = "YinYang_UserSong_" .. slug .. "_" .. id .. ".mp3",
+            IsUserSong = true,
+        }
+
+        table.insert(SpotifyState.UserSongs, track)
+        local ok, err = saveUserSongs()
+        if not ok then
+            table.remove(SpotifyState.UserSongs, #SpotifyState.UserSongs)
             UserSongStatus.Text = tostring(err or GetText("No se pudo guardar la canción.", "Could not save the song."))
             return
         end
@@ -916,75 +959,4 @@ rSongs)
 
         SpotifyState.SelectedIndex = index
         SpotifyState.CurrentTrack = track
-        SpotifyState.CurrentTrackSeconds = durationToSeconds(track.Duration)
-        SpotifyState.CurrentPausedPosition = 0
-        SpotifyState.IsPlaying = true
-
-        destroyAllSpotifySounds()
-        destroyCurrentSound()
-
-        updatePlayerFromTrack(track, index, "Descargando y reproduciendo...")
-        syncPlaybackUI()
-
-        local okCache, cachedAssetOrErr = ensureTrackCached(track)
-        local soundAsset = okCache and cachedAssetOrErr or track.AudioURL
-
-        local sound = Instance.new("Sound")
-        sound.Name = "YY_Spotify_CurrentSound"
-        sound.SoundId = soundAsset
-        sound.Volume = SpotifyState.PlaybackVolume
-        sound.PlaybackSpeed = SpotifyState.PlaybackSpeed
-        sound.Looped = SpotifyState.IsRepeat
-        sound.Parent = workspace
-
-        SpotifyState.CurrentSound = sound
-
-        SpotifyState.SoundProgressConnection = RunService.Heartbeat:Connect(function()
-            if SpotifyState.CurrentSound == sound then
-                updateProgress(track, sound)
-            end
-        end)
-
-        SpotifyState.SoundEndedConnection = sound.Ended:Connect(function()
-            if SpotifyState.CurrentSound ~= sound then
-                return
-            end
-
-            if SpotifyState.IsRepeat then
-                task.spawn(function()
-                    pcall(function()
-                        sound.TimePosition = 0
-                        sound:Play()
-                        SpotifyState.IsPlaying = true
-                        syncPlaybackUI()
-                    end)
-                end)
-                return
-            end
-
-            local nextIndex = index + 1
-            if nextIndex > #SpotifyState.Catalog then
-                nextIndex = 1
-            end
-            if SpotifyState.FavoriteNeighbor then
-                nextIndex = SpotifyState.FavoriteNeighbor(index, 1) or nextIndex
-            end
-            playTrack(nextIndex)
-        end)
-
-        pcall(function()
-            sound:Play()
-        end)
-
-        SpotifyState.IsPlaying = true
-        updatePlayerFromTrack(track, index, GetText("Reproduciendo", "Playing"))
-        syncPlaybackUI()
-    end
-
-    local function selectTrack(index)
-        local track = SpotifyState.Catalog[index]
-        if not track then
-            return
-        end
-
-        SpotifyState.Sele
+        SpotifyState.CurrentTrackSeconds = durationToSeconds(track.Durat

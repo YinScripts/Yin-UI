@@ -1,4 +1,39 @@
-dow.SetTabIconLayout, window, oldLayout or "Original")
+ibrarySizeMode or "Small", iconLayout=window.TabIconLayout or "Original"}
+            if effects[window.CurrentTextEffect] then data.effect=window.CurrentTextEffect end
+            if not valid(data) then return nil, "Ajustes incompatibles" end
+            return data
+        end,
+        apply = function(data)
+            if type(data)=="table" and data.kind=="stats" and data.version==1 and type(data.sliders)=="table" then
+                local byId={}
+                for _,item in ipairs(statsMap()) do byId[item.id]=item.entry end
+                local applied,skipped=0,0
+                for id,raw in pairs(data.sliders) do
+                    local entry=byId[id]
+                    local value=type(raw)=="number" and raw or nil
+                    if entry and finite(value) then
+                        local lo,hi=tonumber(entry.Min),tonumber(entry.Max)
+                        if lo and hi then value=math.max(lo,math.min(hi,value)) end
+                        if pcall(entry.SetValue,value) then applied=applied+1 else skipped=skipped+1 end
+                    else skipped=skipped+1 end
+                end
+                if applied==0 then return false,"No hay ajustes compatibles para aplicar." end
+                return true,tostring(applied).." ajuste(s) aplicado(s)"..(skipped>0 and (" · "..skipped.." omitido(s)") or "")
+            end
+            if not valid(data) then return false, "Ajustes incompatibles" end
+            if type(window.SetLibraryVersion) ~= "function" or type(window.SetTabIconLayout) ~= "function" then
+                return false, "Ajustes no disponibles"
+            end
+            if data.effect ~= nil and type(window.SetTextEffect) ~= "function" then return false,"Efecto no disponible" end
+            local oldSize, oldLayout, oldEffect = window.LibrarySizeMode, window.TabIconLayout, window.CurrentTextEffect
+            local ok = pcall(function()
+                window:SetLibraryVersion(data.size == "Large")
+                window:SetTabIconLayout(data.iconLayout)
+                if data.effect then window:SetTextEffect(data.effect) end
+            end)
+            if not ok then
+                pcall(window.SetLibraryVersion, window, oldSize == "Large")
+                pcall(window.SetTabIconLayout, window, oldLayout or "Original")
                 if data.effect and effects[oldEffect] then pcall(window.SetTextEffect,window,oldEffect) end
                 return false, "No se pudieron aplicar los ajustes"
             end
