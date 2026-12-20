@@ -9,6 +9,8 @@ local G = ENV.YinGrindState2 or {}
 ENV.YinGrindState2 = G
 G.On = true
 G.MinSpeed, G.Gain, G.Cap, G.JumpUp = 28, 8, 120, 48
+G.Altura = 3.6 -- alto del HumanoidRootPart sobre el riel (medido parado en Evade: 3.6; con menos el hitbox choca y te empuja al costado)
+G.Lateral = true -- postura de costado (como en skate)
 local U = 90
 local ray = RaycastParams.new(); ray.FilterType = Enum.RaycastFilterType.Exclude; pcall(function() ray.IgnoreWater = true end)
 
@@ -55,10 +57,39 @@ local function fx(root, on)
 	if on and not a.Raspado.IsPlaying then a.Raspado:Play() elseif not on then a.Raspado:Stop() end
 end
 
+-- cartel chico abajo al centro: GRIND, combo, metros y velocidad; y la camara abre un poco el FOV
+local function hud(on)
+	local pg = LP:FindFirstChildOfClass("PlayerGui"); if not pg then return end
+	local g = pg:FindFirstChild("YinGrindHUD")
+	if not g then
+		g = Instance.new("ScreenGui"); g.Name = "YinGrindHUD"; g.ResetOnSpawn = false; g.IgnoreGuiInset = true; g.DisplayOrder = 50; g.Parent = pg
+		local t = Instance.new("TextLabel"); t.Name = "T"; t.AnchorPoint = Vector2.new(.5, 1); t.Position = UDim2.new(.5, 0, .82, 0)
+		t.Size = UDim2.fromOffset(320, 46); t.BackgroundTransparency = 1; t.Font = Enum.Font.GothamBlack; t.TextScaled = true
+		t.TextColor3 = Color3.fromRGB(255, 214, 120); t.TextStrokeTransparency = .35; t.Parent = g
+		local gr = Instance.new("UIGradient", t); gr.Color = ColorSequence.new(Color3.fromRGB(255, 236, 170), Color3.fromRGB(255, 140, 60)); gr.Rotation = 90
+	end
+	local t = g.T
+	if on then
+		t.TextTransparency = 0; t.TextStrokeTransparency = .35
+		t.Text = string.format("GRIND x%d  ·  %d m  ·  %d", G.combo or 1, math.floor((G.recorrido or 0) / 3.57), math.floor(G.speed or 0))
+		G.hudHasta = os.clock() + 1.2
+	elseif G.hudHasta and os.clock() > G.hudHasta then
+		t.TextTransparency = math.min(1, t.TextTransparency + .08); t.TextStrokeTransparency = math.min(1, t.TextStrokeTransparency + .08)
+	end
+	local cam = WS.CurrentCamera
+	if cam then
+		G.fovBase = G.fovBase or cam.FieldOfView
+		if on then cam.FieldOfView = cam.FieldOfView + ((G.fovBase + 10) - cam.FieldOfView) * .15 end
+	end
+end
+G.hud = hud
+
 local function soltar(self, root, saltar)
 	local v = G.dir * G.speed
 	if saltar then v = v * 1.1 end
-	G.grinding = false; G.cool = os.clock() + (saltar and .35 or .25)
+	G.grinding = false; G.cool = os.clock() + (saltar and .35 or .25); G.soltoEn = os.clock()
+	local cam = WS.CurrentCamera
+	if cam and G.fovBase then task.spawn(function() for _ = 1, 20 do if G.grinding then return end cam.FieldOfView = cam.FieldOfView + (G.fovBase - cam.FieldOfView) * .2 task.wait() end end) end
 	pcall(function()
 		self.DataRegistry:Set("Velocity", Vector3.new(v.X, 0, v.Z) * U)
 		self.Constraints:Update({BaseMover = {PlaneVelocity = Vector2.new(v.X * U, v.Z * U) / U}})
@@ -74,6 +105,7 @@ local function paso(self, dt)
 	if not G.On then if G.grinding then soltar(self, root, false) end return end
 	local reg = self.DataRegistry
 	if not G.grinding then
+		hud(false)
 		if G.cool and os.clock() < G.cool then return end
 		if root.AssemblyLinearVelocity.Y > 8 then return end -- subiendo: todavia no
 		filtro(char)
@@ -89,6 +121,9 @@ local function paso(self, dt)
 		G.part, G.eje, G.largo, G.arriba, G.alto = hit.Instance, eje * s, largo, arriba, alto
 		G.dir = G.eje; G.speed = math.max(G.MinSpeed, h.Magnitude * 1.05)
 		G.grinding = true; G.t0 = os.clock()
+		-- combo: engancharse a otro riel antes de 1.5 s de soltar el anterior suma 1
+		G.combo = (G.soltoEn and os.clock() - G.soltoEn < 1.5) and (G.combo or 1) + 1 or 1
+		if G.combo == 1 then G.recorrido = 0 end
 		G.saltoPrevio = self.JumpHeldDown == true
 		fx(root, true)
 	end
@@ -103,9 +138,13 @@ local function paso(self, dt)
 	local bajada = -G.eje.Y
 	G.speed = math.clamp(G.speed + (G.Gain + bajada * 60) * dt, 12, G.Cap)
 	local dentroRiel = centro + G.eje * t
-	local destino = dentroRiel + Vector3.new(0, 3.05, 0)
+	local destino = dentroRiel + Vector3.new(0, G.Altura, 0)
 	local nuevo = destino + G.eje * G.speed * dt
-	root.CFrame = CFrame.lookAt(nuevo, nuevo + Vector3.new(G.eje.X, 0, G.eje.Z))
+	local frente = Vector3.new(G.eje.X, 0, G.eje.Z).Unit
+	local mira = G.Lateral and Vector3.new(-frente.Z, 0, frente.X) or frente
+	root.CFrame = CFrame.lookAt(nuevo, nuevo + mira)
+	G.recorrido = (G.recorrido or 0) + G.speed * dt
+	if G.hud then G.hud(true) end
 	root.AssemblyLinearVelocity = G.eje * G.speed
 	pcall(function()
 		reg:Set("Velocity", Vector3.new(G.eje.X, 0, G.eje.Z) * G.speed * U)
