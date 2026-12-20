@@ -48,7 +48,50 @@ hildOfClass("UIStroke")) then
             glassDecor(obj, false)
         end
     end
+    -- v5 (Nick: "una linea blanca que pasa por encima a ratos", como la tarjeta de la Guia): con vidrio, un brillo
+    -- diagonal cruza la ventana cada 3,5 s. Va en un marco que recorta (no tapa toques: los Frame no reciben input).
+    local glassShine = nil
+    local function glassShineSet(on)
+        if not on then
+            if glassShine then glassShine.Holder:Destroy(); glassShine = nil end
+            return
+        end
+        if glassShine and glassShine.Holder.Parent then return end
+        local holder = Instance.new("Frame")
+        holder.Name = "YYGlassShine"
+        holder.Size = UDim2.fromScale(1, 1)
+        holder.BackgroundTransparency = 1
+        holder.ClipsDescendants = true
+        holder.ZIndex = 50
+        local line = Instance.new("Frame")
+        line.Size = UDim2.new(0.22, 0, 3, 0)
+        line.AnchorPoint = Vector2.new(0.5, 0.5)
+        line.Position = UDim2.new(-0.4, 0, 0.5, 0)
+        line.Rotation = 20
+        line.BackgroundColor3 = Color3.new(1, 1, 1)
+        line.BackgroundTransparency = 0.82
+        line.BorderSizePixel = 0
+        line.ZIndex = 50
+        local g = Instance.new("UIGradient")
+        g.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0), NumberSequenceKeypoint.new(1, 1) })
+        g.Parent = line
+        line.Parent = holder
+        holder.Parent = Main
+        local me = { Holder = holder }
+        glassShine = me
+        task.spawn(function()
+            while glassShine == me and holder.Parent do
+                if Main.Visible then
+                    line.Position = UDim2.new(-0.4, 0, 0.5, 0)
+                    TweenService:Create(line, TweenInfo.new(1.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
+                        { Position = UDim2.new(1.4, 0, 0.5, 0) }):Play()
+                end
+                task.wait(3.5)
+            end
+        end)
+    end
     local function applyGlassMode()
+        pcall(glassShineSet, Theme.Glass ~= nil)
         -- SetTheme no repinta Main (solo sus descendientes) y con vidrio su color se ve: se pinta aca y se devuelve al salir
         if Theme.Glass then
             if Main:GetAttribute("YYGlassColor") == nil then Main:SetAttribute("YYGlassColor", Main.BackgroundColor3) end
@@ -871,68 +914,4 @@ hildOfClass("UIStroke")) then
 
         if Window._keybindCapture and Window._keybindCapture ~= entry then
             Window._keybindCapture.Capturing = false
-            updateKeybindButton(Window._keybindCapture)
-        end
-
-        entry.Capturing = true
-        Window._keybindCapture = entry
-        entry.Button.Text = GetText("Pulsa una tecla", "Press a key")
-        entry.Button.TextColor3 = Theme.AccentText
-    end
-
-    Window.RegisterKeybind = function(id, button, activate)
-        if type(id) ~= "string" or id == "" or not button or type(activate) ~= "function" then
-            return nil
-        end
-
-        local entry = Window.Keybinds[id] or {}
-        entry.Button = button
-        entry.Activate = activate
-        entry.KeyName = SavedConfig.Keybinds[id]
-        entry.Capturing = false
-
-        entry.Update = function()
-            updateKeybindButton(entry)
-        end
-
-        entry.SetKey = function(keyName)
-            if type(keyName) ~= "string" or keyName == "" then return end
-
-            for otherId, other in pairs(Window.Keybinds) do
-                if otherId ~= id and other.KeyName == keyName then
-                    other.KeyName = nil
-                    SavedConfig.Keybinds[otherId] = nil
-                    if other.Update then other.Update() end
-                end
-            end
-
-            entry.KeyName = keyName
-            SavedConfig.Keybinds[id] = keyName
-            entry.Capturing = false
-            if Window._keybindCapture == entry then
-                Window._keybindCapture = nil
-            end
-            updateKeybindButton(entry)
-            SaveConfig()
-        end
-
-        entry.Clear = function()
-            entry.KeyName = nil
-            SavedConfig.Keybinds[id] = nil
-            entry.Capturing = false
-            if Window._keybindCapture == entry then
-                Window._keybindCapture = nil
-            end
-            updateKeybindButton(entry)
-            SaveConfig()
-        end
-
-        Window.Keybinds[id] = entry
-        updateKeybindButton(entry)
-        return entry
-    end
-
-    Window.ComboMembers = {}
-    Window.ComboSlot = nil
-
-    Window.RefreshC
+            updateKeybindButton(Window.

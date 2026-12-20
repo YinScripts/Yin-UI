@@ -1,4 +1,68 @@
-omboLabel = function()
+_keybindCapture)
+        end
+
+        entry.Capturing = true
+        Window._keybindCapture = entry
+        entry.Button.Text = GetText("Pulsa una tecla", "Press a key")
+        entry.Button.TextColor3 = Theme.AccentText
+    end
+
+    Window.RegisterKeybind = function(id, button, activate)
+        if type(id) ~= "string" or id == "" or not button or type(activate) ~= "function" then
+            return nil
+        end
+
+        local entry = Window.Keybinds[id] or {}
+        entry.Button = button
+        entry.Activate = activate
+        entry.KeyName = SavedConfig.Keybinds[id]
+        entry.Capturing = false
+
+        entry.Update = function()
+            updateKeybindButton(entry)
+        end
+
+        entry.SetKey = function(keyName)
+            if type(keyName) ~= "string" or keyName == "" then return end
+
+            for otherId, other in pairs(Window.Keybinds) do
+                if otherId ~= id and other.KeyName == keyName then
+                    other.KeyName = nil
+                    SavedConfig.Keybinds[otherId] = nil
+                    if other.Update then other.Update() end
+                end
+            end
+
+            entry.KeyName = keyName
+            SavedConfig.Keybinds[id] = keyName
+            entry.Capturing = false
+            if Window._keybindCapture == entry then
+                Window._keybindCapture = nil
+            end
+            updateKeybindButton(entry)
+            SaveConfig()
+        end
+
+        entry.Clear = function()
+            entry.KeyName = nil
+            SavedConfig.Keybinds[id] = nil
+            entry.Capturing = false
+            if Window._keybindCapture == entry then
+                Window._keybindCapture = nil
+            end
+            updateKeybindButton(entry)
+            SaveConfig()
+        end
+
+        Window.Keybinds[id] = entry
+        updateKeybindButton(entry)
+        return entry
+    end
+
+    Window.ComboMembers = {}
+    Window.ComboSlot = nil
+
+    Window.RefreshComboLabel = function()
         if not Window.ComboSlot then return end
         local text
         if #Window.ComboMembers == 0 then
@@ -925,53 +989,4 @@ omboLabel = function()
                         p.btn.Position = UDim2.fromOffset(cx + math.cos(a) * Rx * ee, cy + math.sin(a) * Ry * ee)
                         p.scale.Scale = 0.3 + 0.7 * ee
                         p.label.TextTransparency = 1 - ee
-                        p.btn.BackgroundTransparency = 1 - ee * 0.92
-                        p.stroke.Transparency = 1 - ee * (1 - (p.baseStroke or 0.45))
-                    end
-                    if closing and k < 0.03 then
-                        if anchor.Parent then anchor.Position = savedPos end
-                        conn:Disconnect()
-                        for _, c in ipairs(inputs) do c:Disconnect() end
-                        overlay:Destroy()
-                        Window._RadialOpen = false
-                    end
-                end)
-            end
-        end
-
-        function Tab:CreateContentContainer(name)
-            local container = mk("Frame", {
-                Name = name or "ContentContainer",
-                Size = UDim2.new(1, 0, 0, 0),
-                AutomaticSize = Enum.AutomaticSize.Y,
-                BackgroundTransparency = 1,
-                BorderSizePixel = 0,
-                ZIndex = 8,
-            }, TabPage)
-            mk("UIListLayout", {
-                Parent = container,
-                Padding = UDim.new(0, 6),
-                SortOrder = Enum.SortOrder.LayoutOrder,
-                VerticalAlignment = Enum.VerticalAlignment.Top,
-            })
-            return container
-        end
-
-        function Tab:SetContentContainer(container)
-            self._ContentParent = container or TabPage
-            return self._ContentParent
-        end
-
-        function Tab:GetContentContainer()
-            return self._ContentParent or TabPage
-        end
-
-        function Tab:ResetContentContainer()
-            self._ContentParent = TabPage
-            return TabPage
-        end
-
-        -- Selector de secciones al inicio de la pestaña (tipo "Chat | Work").
-        -- segments = { {Id = "mov", Es = "Movimiento", En = "Movement"}, ... }
-        -- assign(child) -> Id de la sección de ese elemento, o nil para que se vea siempre.
-        -- Lo que no es de la sección elegida se aparta (sin padre), no s
+             

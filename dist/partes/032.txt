@@ -1,4 +1,47 @@
-ot planePos or not normal or not self.MirrorRig then return end
+     or child:IsA("Decal") or child:IsA("Texture") or child:IsA("SurfaceAppearance") then
+                    local okChild, childCopy = pcall(function() return child:Clone() end)
+                    if okChild and childCopy then childCopy.Parent = copy end
+                end
+            end
+            return copy
+        end)
+        if not ok or not proxy then
+            local okFallback, fallback = pcall(function()
+                local block = Instance.new("Part")
+                if source:IsA("Part") then block.Shape = source.Shape end
+                block.Size = source.Size
+                block.Material = source.Material
+                return block
+            end)
+            if not okFallback or not fallback then return nil end
+            proxy = fallback
+        end
+        proxy.Name = "MirrorCopy"
+        if proxy.Material == Enum.Material.ForceField then proxy.Material = Enum.Material.SmoothPlastic end
+        proxy.Anchored, proxy.CanCollide, proxy.CanQuery, proxy.CanTouch, proxy.CastShadow = true, false, false, false, false
+        pcall(function() proxy.Massless = true end)
+        proxy.Parent = self.MirrorRig
+        return proxy
+    end
+
+    -- Color aproximado del cielo (para el fondo del espejo): atmósfera > niebla > ambiente exterior
+    function ShaderReflections:_mirrorSkyColor()
+        local lighting = game:GetService("Lighting")
+        local color = lighting.OutdoorAmbient
+        pcall(function()
+            local atmosphere = lighting:FindFirstChildOfClass("Atmosphere")
+            if atmosphere then
+                color = atmosphere.Color:Lerp(atmosphere.Decay, 0.35)
+            else
+                color = lighting.FogColor:Lerp(lighting.OutdoorAmbient, 0.4)
+            end
+        end)
+        return color:Lerp(Color3.new(0, 0, 0), 0.3)
+    end
+
+    function ShaderReflections:_updateMirror(force)
+        local planePos, normal = self.MirrorPlanePos, self.MirrorPlaneNormal
+        if not planePos or not normal or not self.MirrorRig then return end
         self.MirrorLast = self.MirrorLast or {}
         local deepest = 4
         for source, proxy in pairs(self.MirrorProxies) do
@@ -981,36 +1024,4 @@ ot planePos or not normal or not self.MirrorRig then return end
         emitter.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
         emitter.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
         emitter.Orientation = Enum.ParticleOrientation.VelocityParallel
-        emitter.Color = ColorSequence.new(Color3.fromRGB(188, 211, 255), Color3.fromRGB(225, 238, 255))
-        emitter.LightInfluence, emitter.LightEmission = 0.78, 0
-        emitter.Lifetime, emitter.Speed = NumberRange.new(1.05, 1.45), NumberRange.new(62, 76)
-        emitter.Acceleration, emitter.Drag, emitter.VelocityInheritance = Vector3.new(2, -44, 0), 0.8, 0.18
-        emitter.SpreadAngle = Vector2.new(8, 8)
-        emitter.Size = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.16), NumberSequenceKeypoint.new(1, 0.08)})
-        emitter.Squash = NumberSequence.new(1.7)
-        emitter.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.34), NumberSequenceKeypoint.new(0.85, 0.46), NumberSequenceKeypoint.new(1, 1)})
-        emitter.Parent = rig
-        self.Rig, self.Emitter = rig, emitter
-
-        self.FollowConnection = RunService.RenderStepped:Connect(function(delta)
-            local character = LocalPlayer and LocalPlayer.Character
-            local root = character and (character:FindFirstChild("HumanoidRootPart") or character.PrimaryPart)
-            if not root or not rig.Parent then return end
-            local profile = shaderQualityProfile()
-            rig.Size = Vector3.new(profile.rainRadius * 2, 1, profile.rainRadius * 2)
-            rig.CFrame = CFrame.new(root.Position + Vector3.new(0, 30, 0))
-            local sheltered = false
-            if self.RespectShelter then
-                pcall(function()
-                    local params = RaycastParams.new()
-                    params.FilterType = Enum.RaycastFilterType.Exclude
-                    params.FilterDescendantsInstances = {character, rig}
-                    params.IgnoreWater = true
-                    sheltered = workspace:Raycast(root.Position + Vector3.new(0, 2, 0), Vector3.new(0, 34, 0), params) ~= nil
-                end)
-            end
-            self:_updateDrops(root, delta, sheltered)
-        end)
-    end
-
-    function ShaderRain:SetIntensity(
+        emitter.Color = Colo

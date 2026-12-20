@@ -1,4 +1,36 @@
-value)
+rSequence.new(Color3.fromRGB(188, 211, 255), Color3.fromRGB(225, 238, 255))
+        emitter.LightInfluence, emitter.LightEmission = 0.78, 0
+        emitter.Lifetime, emitter.Speed = NumberRange.new(1.05, 1.45), NumberRange.new(62, 76)
+        emitter.Acceleration, emitter.Drag, emitter.VelocityInheritance = Vector3.new(2, -44, 0), 0.8, 0.18
+        emitter.SpreadAngle = Vector2.new(8, 8)
+        emitter.Size = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.16), NumberSequenceKeypoint.new(1, 0.08)})
+        emitter.Squash = NumberSequence.new(1.7)
+        emitter.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.34), NumberSequenceKeypoint.new(0.85, 0.46), NumberSequenceKeypoint.new(1, 1)})
+        emitter.Parent = rig
+        self.Rig, self.Emitter = rig, emitter
+
+        self.FollowConnection = RunService.RenderStepped:Connect(function(delta)
+            local character = LocalPlayer and LocalPlayer.Character
+            local root = character and (character:FindFirstChild("HumanoidRootPart") or character.PrimaryPart)
+            if not root or not rig.Parent then return end
+            local profile = shaderQualityProfile()
+            rig.Size = Vector3.new(profile.rainRadius * 2, 1, profile.rainRadius * 2)
+            rig.CFrame = CFrame.new(root.Position + Vector3.new(0, 30, 0))
+            local sheltered = false
+            if self.RespectShelter then
+                pcall(function()
+                    local params = RaycastParams.new()
+                    params.FilterType = Enum.RaycastFilterType.Exclude
+                    params.FilterDescendantsInstances = {character, rig}
+                    params.IgnoreWater = true
+                    sheltered = workspace:Raycast(root.Position + Vector3.new(0, 2, 0), Vector3.new(0, 34, 0), params) ~= nil
+                end)
+            end
+            self:_updateDrops(root, delta, sheltered)
+        end)
+    end
+
+    function ShaderRain:SetIntensity(value)
         self.Intensity = math.clamp(tonumber(value) or self.Intensity, 0.20, 1)
         self:_syncVisuals()
     end
@@ -895,44 +927,4 @@ value)
         local labelES = tostring(name)
         local labelEN = tostring(name)
         for key, card in pairs(ShaderModeCards) do
-            if key == name or card.labelES == name or card.labelEN == name then
-                modeKey = key
-                labelES = card.labelES
-                labelEN = card.labelEN
-                break
-            end
-        end
-        if ShaderModeLabel then
-            local activeES = "Modo activo: " .. labelES
-            local activeEN = "Active mode: " .. labelEN
-            ShaderModeLabel.Text = GetText(activeES, activeEN)
-        end
-        for key, card in pairs(ShaderModeCards) do
-            if card.setSelected then
-                pcall(function() card.setSelected(key == modeKey) end)
-            end
-        end
-    end
-
-    -- Imágenes reales de cada modo (capturas de Nick en assets/shaders del repo). Se bajan una vez al
-    -- workspace del ejecutor y se muestran con getcustomasset; sin eso, la tarjeta queda con su dibujo.
-    if not Window._ShaderArt then
-        local SA = {base = "https://raw.githubusercontent.com/YinScripts/Yin-UI/main/assets/shaders/", ver = "v1", ok = {}, espera = {}}
-        function SA.get(name, cb)
-            if type(getcustomasset) ~= "function" or type(writefile) ~= "function" then return end
-            if SA.ok[name] then cb(SA.ok[name]) return end
-            if SA.espera[name] then table.insert(SA.espera[name], cb) return end
-            SA.espera[name] = {cb}
-            task.spawn(function()
-                local archivo = "YinYang_Shader_" .. SA.ver .. "_" .. name .. ".jpg"
-                local okA, asset = pcall(function()
-                    local existe = type(isfile) == "function" and isfile(archivo)
-                    if not existe then
-                        local data = game:HttpGet(SA.base .. name .. ".jpg", true)
-                        if type(data) ~= "string" or data:sub(1, 2) ~= "\255\216" then error("no es un JPG") end
-                        writefile(archivo, data)
-                    end
-                    return getcustomasset(archivo)
-                end)
-                local lista = SA.espera[name]
-  
+            if key == name or card.labelES == name or card.label
