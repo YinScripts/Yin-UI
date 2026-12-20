@@ -1,4 +1,75 @@
-nputType == Enum.UserInputType.Touch then
+100),
+                        TextColor3 = Theme.Accent,
+                        Font = Enum.Font.GothamBold,
+                        TextSize = 12,
+                        TextXAlignment = Enum.TextXAlignment.Right,
+                        ZIndex = 8,
+                    })
+                    SValueLabel:SetAttribute("ThemeRole", "Accent")
+
+                    local STrack = mk("Frame", {
+                        Parent = SliderRow,
+                        Size = UDim2.new(1, -52, 0, 5),
+                        Position = UDim2.new(0, 0, 0, 20),
+                        BackgroundColor3 = Theme.AccentOff,
+                        BorderSizePixel = 0,
+                        Active = true,
+                        ZIndex = 7,
+                    })
+                    STrack:SetAttribute("ThemeRole", "AccentOff")
+                    corner(STrack, 2)
+
+                    local SFill = mk("Frame", {
+                        Parent = STrack,
+                        Size = UDim2.new(0, 0, 1, 0),
+                        BackgroundColor3 = Theme.Accent,
+                        BorderSizePixel = 0,
+                        ZIndex = 8,
+                    })
+                    SFill:SetAttribute("ThemeRole", "Accent")
+                    corner(SFill, 2)
+
+                    local SThumb = mk("Frame", {
+                        Parent = SliderRow,
+                        Size = UDim2.new(0, 14, 0, 20),
+                        Position = UDim2.new(0, 0, 0, 12),
+                        BackgroundColor3 = Theme.Accent,
+                        BorderSizePixel = 0,
+                        Active = true,
+                        ZIndex = 9,
+                    })
+                    SThumb:SetAttribute("ThemeRole", "Accent")
+                    corner(SThumb, 7)
+                    stroke(SThumb, Theme.Stroke, 1, 0.7)
+
+                    local function updateSliderVisual(percentage)
+                        percentage = math.clamp(percentage, 0, 1)
+                        local trackWidth = STrack.AbsoluteSize.X
+                        SFill.Size = UDim2.new(percentage, 0, 1, 0)
+                        SThumb.Position = UDim2.new(0, (trackWidth * percentage) - 7, 0, 12)
+                    end
+
+                    local initialPct = (sMax > sMin) and ((sValue - sMin) / (sMax - sMin)) or 0
+                    task.defer(function() updateSliderVisual(initialPct) end)
+
+                    local sDragging = false
+
+                    local function applyDragAt(inputPos)
+                        local relativeX = inputPos.X - STrack.AbsolutePosition.X
+                        local trackWidth = STrack.AbsoluteSize.X
+                        if trackWidth <= 0 then return end
+                        local percentage = math.clamp(relativeX / trackWidth, 0, 1)
+                        updateSliderVisual(percentage)
+                        local newVal = sMin + (sMax - sMin) * percentage
+                        SValueLabel.Text = tostring(math.floor(newVal * 100) / 100)
+                        if _linkedSliderRef.Set then
+                            _linkedSliderRef.Set(newVal)
+                        end
+                    end
+
+                    local function beginDrag(input)
+                        if input.UserInputType == Enum.UserInputType.MouseButton1
+                        or input.UserInputType == Enum.UserInputType.Touch then
                             sDragging = true
                             applyDragAt(input.Position)
                         end
@@ -896,68 +967,4 @@ nputType == Enum.UserInputType.Touch then
                 local stateColor = newState and Theme.ToggleOn or Theme.TextDim
                 StateLabel.Text = stateText
                 TweenService:Create(StateLabel, ti, {TextColor3 = stateColor, BackgroundColor3 = newState and Theme.ToggleOn or Theme.AccentOff}):Play()
-                StateLabel:SetAttribute("ThemeTextRole", newState and "ToggleOn" or "TextDim")
-                StateLabel:SetAttribute("ThemeRole", newState and "ToggleOn" or "AccentOff")
-                TweenService:Create(HolderStroke, ti, {Color = newState and Theme.ToggleOn or Theme.Stroke, Transparency = newState and 0.35 or 0.55}):Play()
-                HolderStroke:SetAttribute("ThemeRole", newState and "ToggleOn" or "Stroke")
-
-                if animate then
-                    local squishSize = newState and knobSquishON or knobSquishOFF
-                    TweenService:Create(Knob,       TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
-                        {Size = squishSize}):Play()
-                    task.delay(0.08, function()
-                        TweenService:Create(Knob,       ti, {Size = knobNormal,
-                            Position = newState and knobON or knobOFF}):Play()
-                        TweenService:Create(KnobShadow, ti, {Position = newState and shadowON or shadowOFF}):Play()
-                    end)
-                else
-                    Knob.Size     = knobNormal
-                    Knob.Position = newState and knobON or knobOFF
-                    KnobShadow.Position = newState and shadowON or shadowOFF
-                end
-            end
-
-            Click.MouseEnter:Connect(function()
-                TweenService:Create(Holder,
-                    TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-                    {BackgroundTransparency = Holder:GetAttribute("OptionCardV5") and 0.04 or RowKit.HOVER}):Play()
-            end)
-            Click.MouseLeave:Connect(function()
-                TweenService:Create(Holder,
-                    TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-                    {BackgroundTransparency = Holder:GetAttribute("OptionCardV5") and 0.08 or RowKit.IDLE}):Play()
-            end)
-
-            Click.MouseButton1Click:Connect(function()
-                state = not state
-                playSound(Sounds.Click, 0.5)
-                RowKit.Press(Holder)
-                applyVisual(state, true)
-                pcall(cb, state)
-            end)
-
-            -- registro para la rueda de los toggles flotantes: nombre, estado y "tocar" (igual que el clic)
-            Window._ToggleFns = Window._ToggleFns or setmetatable({}, { __mode = "k" })
-            Window._ToggleFns[Holder] = {
-                Name = function() return GetText(textSpanish, textEnglish) end,
-                Get = function() return state end,
-                Flip = function()
-                    state = not state
-                    playSound(Sounds.Click, 0.5)
-                    applyVisual(state, true)
-                    pcall(cb, state)
-                end,
-            }
-
-            resetScrollTop(TabPage)
-
-            if not isMirror then
-                Window._RegisterGlobalOption(self, {
-                    Id = nameSpanish .. "::" .. textSpanish,
-                    NameSpanish = textSpanish,
-                    NameEnglish = textEnglish,
-                    Holder = Holder,
-                    Kind = "Toggle",
-                    -- perfiles de configuración: leer y aplicar (aplica = igual que tocarlo)
-                    GetValue = function() return state end,
-                    SetValue 
+                StateLabel:SetAt

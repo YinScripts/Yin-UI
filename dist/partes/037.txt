@@ -1,4 +1,90 @@
+  card:SetAttribute("IconName", iconName)
+        card:SetAttribute("ThemeRole", "Secondary")
+        local cardScale = mk("UIScale", {Parent = card, Scale = 1})
 
+        local stage = mk("Frame", {
+            Parent = card,
+            Size = UDim2.fromOffset(62, 62),
+            AnchorPoint = Vector2.new(0.5, 0),
+            Position = UDim2.new(0.5, 0, 0, 10),
+            BackgroundColor3 = Theme.Background,
+            BackgroundTransparency = 0.25,
+            BorderSizePixel = 0,
+            ZIndex = 13,
+        })
+        stage:SetAttribute("ThemeRole", "Background")
+        corner(stage, 999)
+        local ring = stroke(stage, Theme.Stroke, 2, 0.7)
+        LP_Preview(stage, iconData, 44, 14)
+
+        local nameLbl = mk("TextLabel", {
+            Parent               = card,
+            Size                 = UDim2.new(1, -10, 0, 30),
+            Position             = UDim2.new(0, 5, 0, 78),
+            BackgroundTransparency = 1,
+            Text                 = GetText(iconData.LabelES or iconName, iconData.LabelEN or iconData.LabelES or iconName),
+            TextColor3           = Theme.Text,
+            TextSize             = 11,
+            Font                 = Enum.Font.GothamBold,
+            TextXAlignment       = Enum.TextXAlignment.Center,
+            TextYAlignment       = Enum.TextYAlignment.Center,
+            TextWrapped          = true,
+            TextTruncate         = Enum.TextTruncate.AtEnd,
+            ZIndex               = 14,
+        })
+        nameLbl:SetAttribute("ThemeTextRole", "Text")
+
+        local badge = mk("TextLabel", {
+            Parent = card,
+            Size = UDim2.fromOffset(20, 20),
+            AnchorPoint = Vector2.new(1, 0),
+            Position = UDim2.new(1, -6, 0, 6),
+            BackgroundColor3 = Theme.Accent,
+            Text = "",
+            Visible = false,
+            ZIndex = 15,
+        })
+        badge:SetAttribute("ThemeRole", "Accent")
+        corner(badge, 999)
+        RowKit.Icon(badge, 103456899356871, 12, 16, "AccentText")
+
+        local btn = mk("TextButton", {
+            Parent               = card,
+            Size                 = UDim2.new(1, 0, 1, 0),
+            BackgroundTransparency = 1,
+            Text                 = "",
+            ZIndex               = 16,
+        })
+
+        local entry = {card = card, stroke = cardStroke, ring = ring, badge = badge, name = nameLbl, key = iconName}
+        LP.cards[#LP.cards + 1] = entry
+        LP.paint(entry, SavedConfig.SelectedLogoIcon == iconName, false)
+
+        btn.MouseEnter:Connect(function()
+            TweenService:Create(cardScale, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Scale = 1.04}):Play()
+        end)
+        btn.MouseLeave:Connect(function()
+            TweenService:Create(cardScale, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Scale = 1}):Play()
+        end)
+        btn.MouseButton1Click:Connect(function()
+            playSound(Sounds.Click, 0.5)
+            cardScale.Scale = 0.93
+            TweenService:Create(cardScale, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
+            SavedConfig.SelectedLogoIcon = iconName
+            SaveConfig()
+            ApplyLogoIcon(iconName)
+            for _, other in ipairs(LP.cards) do
+                LP.paint(other, other.key == iconName, true)
+            end
+            LP.setHero(iconName)
+        end)
+
+        return card
+    end
+
+    -- ==================== ESTUDIO DE LOGOS (crear logos flotantes propios) ====================
+    -- Usa IconCatalog.Custom (arriba) para guardar y ApplyLogoIcon para dibujar el botón real.
+    local function BuildLogoStudio()
     local CL = IconCatalog.Custom
     if not CL then return end
 
@@ -735,69 +821,4 @@
                 Content.ScrollingEnabled = true
                 TweenService:Create(PvPress, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = LS.zoom }):Play()
                 if Hint.Visible then
-                    TweenService:Create(Hint, TweenInfo.new(0.3), { TextTransparency = 1, BackgroundTransparency = 1 }):Play()
-                    task.delay(0.3, function() Hint.Visible = false end)
-                end
-                if not moved then
-                    local cs = ED.rec and ED.rec.ClickSound
-                    local sid = cs and CL.CleanAsset(cs.Id) or ""
-                    if not ghostOpen then
-                        playSound(sid ~= "" and sid or Sounds.Click, sid ~= "" and (cs.Volume or 0.6) or 0.6)
-                    end
-                    setGhost(not ghostOpen)
-                end
-            end
-        end)
-    end
-
-    -- dibuja el logo del editor en el botón de la vista previa
-    local function rebuildPreview()
-        local old = LS.live
-        for _, e in ipairs(old) do
-            if e.label then e.label:Destroy() end
-        end
-        local icon = drawableIcon(ED.rec)
-        paintButtonBase(PvButton, PvStroke, icon)
-        LS.live = buildLayers(PvButton, icon.Layers, SZ + 30)
-        -- se conserva el ángulo/tiempo de cada capa: mover un deslizador no reinicia la animación
-        for i, e in ipairs(LS.live) do
-            if old[i] then
-                e.state = old[i].state
-                if e.def.Movement == "Spin" then e.label.Rotation = e.state.angle end
-            end
-        end
-    end
-
-    -- barra de herramientas de la vista previa
-    local Tools = mk("Frame", { Parent = PreviewCard, Size = UDim2.new(1, 0, 0, 28), BackgroundTransparency = 1, LayoutOrder = 2, ZIndex = Z + 3 })
-    local backdropChips = chips(Tools, {
-        { "day", "Día", "Day" }, { "night", "Noche", "Night" }, { "light", "Claro", "Light" }, { "checker", "Transparente", "Transparent" },
-    }, 1, setBackdrop)
-    backdropChips.Row.Size = UDim2.new(1, -112, 1, 0)
-    local zoomChips = chips(Tools, { { 1, "1x", "1x" }, { 2, "2x", "2x" }, { 3, "3x", "3x" } }, 2, function(z)
-        LS.zoom = z
-        applyZoom()
-    end)
-    zoomChips.Row.Size = UDim2.fromOffset(108, 28)
-    zoomChips.Row.Position = UDim2.new(1, -108, 0, 0)
-
-    -- interruptor: verlo también en el botón flotante REAL mientras editás
-    local RealRow = mk("TextButton", { Parent = PreviewCard, Size = UDim2.new(1, 0, 0, 40), BackgroundColor3 = Theme.Background, BackgroundTransparency = 0.3, Text = "", LayoutOrder = 3, ZIndex = Z + 3 })
-    RealRow:SetAttribute("ThemeRole", "Background")
-    corner(RealRow, 10)
-    label(RealRow, "Ver en mi botón real", "Show on my real button", 12, Enum.Font.GothamBold, "Text", { Size = UDim2.new(1, -70, 0, 16), Position = UDim2.fromOffset(12, 5), ZIndex = Z + 4 })
-    label(RealRow, "El botón flotante de verdad cambia mientras editás", "The actual floating button changes while you edit", 9, Enum.Font.GothamMedium, "TextDim", { Size = UDim2.new(1, -70, 0, 12), Position = UDim2.fromOffset(12, 22), ZIndex = Z + 4 })
-    local RealTrack = mk("Frame", { Parent = RealRow, Size = UDim2.fromOffset(40, 22), AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0), BackgroundColor3 = Theme.AccentOff, BorderSizePixel = 0, ZIndex = Z + 4 })
-    corner(RealTrack, 999)
-    local RealKnob = mk("Frame", { Parent = RealTrack, Size = UDim2.fromOffset(16, 16), Position = UDim2.fromOffset(3, 3), BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = Z + 5 })
-    corner(RealKnob, 999)
-    local PREVIEW_KEY = "Custom:__preview"
-    local realToken = 0
-    local function pushReal()
-        if not LS.realLive then return end
-        realToken += 1
-        local my = realToken
-        task.delay(0.2, function() -- un solo redibujo por ráfaga de cambios
-            if my ~= realToken or not LS.realLive then return end
-            local icon = drawableIcon(ED.rec)
-            if #icon.Layers == 0 then return 
+                    TweenService:Create(Hint, TweenInfo.new(0.3), { TextTrans

@@ -1,4 +1,92 @@
-._keybindCapture)
+ncy = 1,
+                Text = "",
+                ZIndex = 201
+            })
+
+            local relX = Holder.AbsolutePosition.X - Main.AbsolutePosition.X
+            local relY = Holder.AbsolutePosition.Y - Main.AbsolutePosition.Y + Holder.AbsoluteSize.Y + 4
+            local itemH = 32
+            local maxH = 160
+            local contentH = math.max(optionsCount, 1) * (itemH + 4) + 8
+            local popupH = math.min(contentH, maxH)
+
+            local Popup = mk("ScrollingFrame", {
+                Parent = Overlay,
+                Position = UDim2.new(0, relX, 0, relY),
+                Size = UDim2.new(0, Holder.AbsoluteSize.X, 0, popupH),
+                BackgroundColor3 = Theme.Background,
+                BorderSizePixel = 0,
+                ScrollBarThickness = 3,
+                ElasticBehavior = Enum.ElasticBehavior.Never,
+                CanvasPosition = Vector2.new(0, 0),
+                AutomaticCanvasSize = Enum.AutomaticSize.Y,
+                ZIndex = 202
+            })
+            Popup:SetAttribute("ThemeRole", "Background")
+            corner(Popup, 6)
+            stroke(Popup, Theme.Stroke, 1.5, 0)
+            mk("UIListLayout", {Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder}, Popup)
+            mk("UIPadding", {
+                PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 4),
+                PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4)
+            }, Popup)
+
+            closePopup = function()
+                isOpen = false
+                Chevron.Text = "v"
+                backdrop:Destroy()
+                Popup:Destroy()
+                currentDropdownClose = nil
+            end
+            currentDropdownClose = closePopup
+            backdrop.MouseButton1Click:Connect(function() closePopup() end)
+
+            buildPopupContents(Popup, closePopup)
+        end
+
+        Click.MouseButton1Click:Connect(function()
+            if isOpen then
+                if closePopup then closePopup() end
+            else
+                open()
+            end
+        end)
+    end
+
+    local function keyNameToDisplay(keyName)
+        if type(keyName) ~= "string" or keyName == "" then
+            return GetText("Sin tecla", "No key")
+        end
+
+        local displayName = keyName
+        pcall(function()
+            local keyCode = Enum.KeyCode[keyName]
+            if keyCode then
+                local formatted = UserInputService:GetStringForKeyCode(
+                    keyCode,
+                    Enum.KeyCodeStringFormat.Short
+                )
+                if type(formatted) == "string" and formatted ~= "" then
+                    displayName = formatted
+                end
+            end
+        end)
+        return displayName
+    end
+
+    local function updateKeybindButton(entry)
+        if entry and entry.Button and entry.Button.Parent then
+            entry.Button.Text = GetText("Tecla: ", "Key: ") .. keyNameToDisplay(entry.KeyName)
+            entry.Button.TextColor3 = Theme.TextDim
+        end
+    end
+
+    Window.BeginKeybindCapture = function(entry)
+        if not entry or not entry.Button or not entry.Button.Parent then return end
+
+        if Window._keybindCapture and Window._keybindCapture ~= entry then
+            Window._keybindCapture.Capturing = false
+            updateKeybindButton(Window._keybindCapture)
         end
 
         entry.Capturing = true
@@ -933,60 +1021,4 @@
                     end)
                 end
 
-                local k, target, rot = 0, 1, 0
-                local drag = nil
-                local lastMovedAt = 0
-                local closing = false
-                local conn
-                local function close()
-                    if closing then return end
-                    closing, target = true, 0
-                end
-                dot.MouseButton1Click:Connect(close)
-                overlay.MouseButton1Click:Connect(function()
-                    if (drag and drag.moved) or os.clock() - lastMovedAt < 0.3 then return end
-                    close()
-                end)
-                local inputs = {}
-                inputs[#inputs + 1] = overlay.InputBegan:Connect(function(input)
-                    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-                        drag = { a = math.atan2(input.Position.Y - cy, input.Position.X - cx), r0 = rot, moved = false, input = input }
-                    end
-                end)
-                inputs[#inputs + 1] = UserInputService.InputChanged:Connect(function(input)
-                    if not drag then return end
-                    if input.UserInputType == Enum.UserInputType.MouseMovement or input == drag.input then
-                        local a = math.atan2(input.Position.Y - cy, input.Position.X - cx)
-                        if math.abs(a - drag.a) > 0.05 then drag.moved = true end
-                        rot = drag.r0 + (a - drag.a)
-                    end
-                end)
-                inputs[#inputs + 1] = UserInputService.InputEnded:Connect(function(input)
-                    if drag and (input == drag.input or input.UserInputType == Enum.UserInputType.MouseButton1) then
-                        local moved = drag.moved
-                        if moved then lastMovedAt = os.clock() end
-                        for _, p in ipairs(pills) do p.dragged = moved end
-                        task.defer(function()
-                            drag = nil
-                            for _, p in ipairs(pills) do p.dragged = false end
-                        end)
-                    end
-                end)
-                local n = #pills
-                conn = RunService.RenderStepped:Connect(function(dt)
-                    dt = math.min(dt, 0.05)
-                    k = k + (target - k) * math.min(dt * 7, 1)
-                    if not drag then rot = rot + dt * 0.18 end
-                    local e = 1 - (1 - math.clamp(k, 0, 1)) ^ 3
-                    orbit.Size = UDim2.fromOffset(2 * Rx * e, 2 * Ry * e)
-                    if anchor.Parent then anchor.Position = savedPos + UDim2.fromOffset(moveDelta.X * e, moveDelta.Y * e) end
-                    orbitStroke.Transparency = 1 - 0.55 * e
-                    dot.Size = UDim2.fromOffset(40, 40)
-                    for _, p in ipairs(pills) do
-                        local s = math.clamp(k * 1.25 - (p.i - 1) * 0.025, 0, 1)
-                        local ee = 1 - (1 - s) ^ 3
-                        local a = (p.i - 1) / n * math.pi * 2 + rot - math.pi / 2 + (1 - ee) * 1.8
-                        p.btn.Position = UDim2.fromOffset(cx + math.cos(a) * Rx * ee, cy + math.sin(a) * Ry * ee)
-                        p.scale.Scale = 0.3 + 0.7 * ee
-                        p.label.TextTransparency = 1 - ee
-            
+                loca

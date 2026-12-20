@@ -1,4 +1,63 @@
-ies)
+tStripTexturesEnabled(v) end},
+            {icon = 97733925946541, es = "Reflejo de objetos (espejo real)", en = "Object reflections (real mirror)", get = function() return ShaderReflections.ObjectMirrorEnabled end, set = function(v) ShaderReflections:SetObjectMirrorEnabled(v) end},
+        })
+        overdriveGroup(108353110510004, "Personaje y modelos", "Character and models", {
+            {icon = 113127542853193, es = "Sombras de modelos", en = "Model shadows", get = function() return ShaderReflections.ShadowEnabled end, set = function(v) ShaderReflections:SetShadowEnabled(v) end},
+            {icon = 116161334433160, es = "Contacto del personaje", en = "Character contact", get = function() return ShaderReflections.ContactEnabled end, set = function(v) ShaderReflections:SetContactEnabled(v) end},
+            {icon = 100212473103391, es = "Brillo solar del personaje", en = "Character solar sheen", get = function() return ShaderReflections.CharacterSpecularEnabled end, set = function(v) ShaderReflections:SetCharacterSpecularEnabled(v) end},
+            {icon = 95096736026306, es = "Excluir mi avatar", en = "Exclude my avatar", get = function() return ShaderReflections.ExcludeLocalAvatar end, set = function(v) ShaderReflections:SetExcludeLocalAvatar(v) end},
+        })
+        overdriveGroup(98854559186277, "Lluvia y clima", "Rain and weather", {
+            {icon = 98854559186277, es = "Lluvia física", en = "Physical rain", get = function() return ShaderRain.Enabled end, set = function(v) ShaderRain:SetEnabled(v) end},
+            {icon = 72126043741813, es = "Audio de lluvia", en = "Rain audio", get = function() return ShaderRain.SoundEnabled end, set = function(v) ShaderRain:SetSoundEnabled(v) end},
+            {icon = 139958464372083, es = "Relámpagos dinámicos", en = "Dynamic lightning", get = function() return ShaderRain.StormEnabled end, set = function(v) ShaderRain:SetStormEnabled(v) end},
+        })
+    end
+
+    Window.Shaders = {
+        Core = ShaderManager,
+        Presets = ShaderPresets,
+        Catalog = ShaderPropertyCatalog,
+        Apply = function(patch, options)
+            local report = ShaderManager:Apply(patch, options or {})
+            shaderWarn(report, "Aplicación manual")
+            ShaderCustomRefresh()
+            if report and report.ok then shaderQueuePersistence() end
+            return report
+        end,
+        ApplyPreset = function(name, options)
+            local report = ShaderManager:ApplyPreset(name, options or {})
+            if report.ok then
+                shaderSyncImmersivePreset(name)
+                pcall(PerfOpt.AfterShaders)
+            end
+            shaderWarn(report, "Preset " .. tostring(name))
+            shaderSetModeLabel(name)
+            ShaderCustomRefresh()
+            if report and report.ok then shaderQueuePersistence() end
+            return report
+        end,
+        RegisterPreset = function(name, preset)
+            ShaderManager:RegisterPreset(name, preset)
+        end,
+        RegisterTarget = function(id, spec)
+            return ShaderManager:RegisterTarget(id, spec)
+        end,
+        ApplyTo = function(instance, properties, options)
+            local report = ShaderManager:ApplyTo(instance, properties, options or {})
+            shaderWarn(report, "Aplicación directa")
+            ShaderCustomRefresh()
+            return report
+        end,
+        Restore = function(options)
+            local report = shaderRestoreAll(options)
+            ShaderCustomRefresh()
+            return report
+        end,
+        GetTarget = function(id, createIfMissing)
+            return ShaderManager:GetTarget(id, createIfMissing)
+        end,
+        Read = function(targetId, properties)
             return ShaderManager:Read(targetId, properties)
         end,
         SetSkyMirrorEnabled = function(enabled)
@@ -911,90 +970,4 @@ ies)
         })
         corner(card, 14)
         local cardStroke = stroke(card, Theme.Stroke, 1, 0.6)
-        card:SetAttribute("IconName", iconName)
-        card:SetAttribute("ThemeRole", "Secondary")
-        local cardScale = mk("UIScale", {Parent = card, Scale = 1})
-
-        local stage = mk("Frame", {
-            Parent = card,
-            Size = UDim2.fromOffset(62, 62),
-            AnchorPoint = Vector2.new(0.5, 0),
-            Position = UDim2.new(0.5, 0, 0, 10),
-            BackgroundColor3 = Theme.Background,
-            BackgroundTransparency = 0.25,
-            BorderSizePixel = 0,
-            ZIndex = 13,
-        })
-        stage:SetAttribute("ThemeRole", "Background")
-        corner(stage, 999)
-        local ring = stroke(stage, Theme.Stroke, 2, 0.7)
-        LP_Preview(stage, iconData, 44, 14)
-
-        local nameLbl = mk("TextLabel", {
-            Parent               = card,
-            Size                 = UDim2.new(1, -10, 0, 30),
-            Position             = UDim2.new(0, 5, 0, 78),
-            BackgroundTransparency = 1,
-            Text                 = GetText(iconData.LabelES or iconName, iconData.LabelEN or iconData.LabelES or iconName),
-            TextColor3           = Theme.Text,
-            TextSize             = 11,
-            Font                 = Enum.Font.GothamBold,
-            TextXAlignment       = Enum.TextXAlignment.Center,
-            TextYAlignment       = Enum.TextYAlignment.Center,
-            TextWrapped          = true,
-            TextTruncate         = Enum.TextTruncate.AtEnd,
-            ZIndex               = 14,
-        })
-        nameLbl:SetAttribute("ThemeTextRole", "Text")
-
-        local badge = mk("TextLabel", {
-            Parent = card,
-            Size = UDim2.fromOffset(20, 20),
-            AnchorPoint = Vector2.new(1, 0),
-            Position = UDim2.new(1, -6, 0, 6),
-            BackgroundColor3 = Theme.Accent,
-            Text = "",
-            Visible = false,
-            ZIndex = 15,
-        })
-        badge:SetAttribute("ThemeRole", "Accent")
-        corner(badge, 999)
-        RowKit.Icon(badge, 103456899356871, 12, 16, "AccentText")
-
-        local btn = mk("TextButton", {
-            Parent               = card,
-            Size                 = UDim2.new(1, 0, 1, 0),
-            BackgroundTransparency = 1,
-            Text                 = "",
-            ZIndex               = 16,
-        })
-
-        local entry = {card = card, stroke = cardStroke, ring = ring, badge = badge, name = nameLbl, key = iconName}
-        LP.cards[#LP.cards + 1] = entry
-        LP.paint(entry, SavedConfig.SelectedLogoIcon == iconName, false)
-
-        btn.MouseEnter:Connect(function()
-            TweenService:Create(cardScale, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Scale = 1.04}):Play()
-        end)
-        btn.MouseLeave:Connect(function()
-            TweenService:Create(cardScale, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Scale = 1}):Play()
-        end)
-        btn.MouseButton1Click:Connect(function()
-            playSound(Sounds.Click, 0.5)
-            cardScale.Scale = 0.93
-            TweenService:Create(cardScale, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
-            SavedConfig.SelectedLogoIcon = iconName
-            SaveConfig()
-            ApplyLogoIcon(iconName)
-            for _, other in ipairs(LP.cards) do
-                LP.paint(other, other.key == iconName, true)
-            end
-            LP.setHero(iconName)
-        end)
-
-        return card
-    end
-
-    -- ==================== ESTUDIO DE LOGOS (crear logos flotantes propios) ====================
-    -- Usa IconCatalog.Custom (arriba) para guardar y ApplyLogoIcon para dibujar el botón real.
-    local function BuildLogoStudio()
+      

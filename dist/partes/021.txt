@@ -1,4 +1,60 @@
-            p.btn.BackgroundTransparency = 1 - ee * 0.92
+l k, target, rot = 0, 1, 0
+                local drag = nil
+                local lastMovedAt = 0
+                local closing = false
+                local conn
+                local function close()
+                    if closing then return end
+                    closing, target = true, 0
+                end
+                dot.MouseButton1Click:Connect(close)
+                overlay.MouseButton1Click:Connect(function()
+                    if (drag and drag.moved) or os.clock() - lastMovedAt < 0.3 then return end
+                    close()
+                end)
+                local inputs = {}
+                inputs[#inputs + 1] = overlay.InputBegan:Connect(function(input)
+                    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                        drag = { a = math.atan2(input.Position.Y - cy, input.Position.X - cx), r0 = rot, moved = false, input = input }
+                    end
+                end)
+                inputs[#inputs + 1] = UserInputService.InputChanged:Connect(function(input)
+                    if not drag then return end
+                    if input.UserInputType == Enum.UserInputType.MouseMovement or input == drag.input then
+                        local a = math.atan2(input.Position.Y - cy, input.Position.X - cx)
+                        if math.abs(a - drag.a) > 0.05 then drag.moved = true end
+                        rot = drag.r0 + (a - drag.a)
+                    end
+                end)
+                inputs[#inputs + 1] = UserInputService.InputEnded:Connect(function(input)
+                    if drag and (input == drag.input or input.UserInputType == Enum.UserInputType.MouseButton1) then
+                        local moved = drag.moved
+                        if moved then lastMovedAt = os.clock() end
+                        for _, p in ipairs(pills) do p.dragged = moved end
+                        task.defer(function()
+                            drag = nil
+                            for _, p in ipairs(pills) do p.dragged = false end
+                        end)
+                    end
+                end)
+                local n = #pills
+                conn = RunService.RenderStepped:Connect(function(dt)
+                    dt = math.min(dt, 0.05)
+                    k = k + (target - k) * math.min(dt * 7, 1)
+                    if not drag then rot = rot + dt * 0.18 end
+                    local e = 1 - (1 - math.clamp(k, 0, 1)) ^ 3
+                    orbit.Size = UDim2.fromOffset(2 * Rx * e, 2 * Ry * e)
+                    if anchor.Parent then anchor.Position = savedPos + UDim2.fromOffset(moveDelta.X * e, moveDelta.Y * e) end
+                    orbitStroke.Transparency = 1 - 0.55 * e
+                    dot.Size = UDim2.fromOffset(40, 40)
+                    for _, p in ipairs(pills) do
+                        local s = math.clamp(k * 1.25 - (p.i - 1) * 0.025, 0, 1)
+                        local ee = 1 - (1 - s) ^ 3
+                        local a = (p.i - 1) / n * math.pi * 2 + rot - math.pi / 2 + (1 - ee) * 1.8
+                        p.btn.Position = UDim2.fromOffset(cx + math.cos(a) * Rx * ee, cy + math.sin(a) * Ry * ee)
+                        p.scale.Scale = 0.3 + 0.7 * ee
+                        p.label.TextTransparency = 1 - ee
+                        p.btn.BackgroundTransparency = 1 - ee * 0.92
                         p.stroke.Transparency = 1 - ee * (1 - (p.baseStroke or 0.45))
                     end
                     if closing and k < 0.03 then
@@ -822,75 +878,4 @@
                         Size = UDim2.new(0, 44, 0, 16),
                         Position = UDim2.new(1, -44, 0, 0),
                         BackgroundTransparency = 1,
-                        Text = tostring(math.floor(sValue * 100) / 100),
-                        TextColor3 = Theme.Accent,
-                        Font = Enum.Font.GothamBold,
-                        TextSize = 12,
-                        TextXAlignment = Enum.TextXAlignment.Right,
-                        ZIndex = 8,
-                    })
-                    SValueLabel:SetAttribute("ThemeRole", "Accent")
-
-                    local STrack = mk("Frame", {
-                        Parent = SliderRow,
-                        Size = UDim2.new(1, -52, 0, 5),
-                        Position = UDim2.new(0, 0, 0, 20),
-                        BackgroundColor3 = Theme.AccentOff,
-                        BorderSizePixel = 0,
-                        Active = true,
-                        ZIndex = 7,
-                    })
-                    STrack:SetAttribute("ThemeRole", "AccentOff")
-                    corner(STrack, 2)
-
-                    local SFill = mk("Frame", {
-                        Parent = STrack,
-                        Size = UDim2.new(0, 0, 1, 0),
-                        BackgroundColor3 = Theme.Accent,
-                        BorderSizePixel = 0,
-                        ZIndex = 8,
-                    })
-                    SFill:SetAttribute("ThemeRole", "Accent")
-                    corner(SFill, 2)
-
-                    local SThumb = mk("Frame", {
-                        Parent = SliderRow,
-                        Size = UDim2.new(0, 14, 0, 20),
-                        Position = UDim2.new(0, 0, 0, 12),
-                        BackgroundColor3 = Theme.Accent,
-                        BorderSizePixel = 0,
-                        Active = true,
-                        ZIndex = 9,
-                    })
-                    SThumb:SetAttribute("ThemeRole", "Accent")
-                    corner(SThumb, 7)
-                    stroke(SThumb, Theme.Stroke, 1, 0.7)
-
-                    local function updateSliderVisual(percentage)
-                        percentage = math.clamp(percentage, 0, 1)
-                        local trackWidth = STrack.AbsoluteSize.X
-                        SFill.Size = UDim2.new(percentage, 0, 1, 0)
-                        SThumb.Position = UDim2.new(0, (trackWidth * percentage) - 7, 0, 12)
-                    end
-
-                    local initialPct = (sMax > sMin) and ((sValue - sMin) / (sMax - sMin)) or 0
-                    task.defer(function() updateSliderVisual(initialPct) end)
-
-                    local sDragging = false
-
-                    local function applyDragAt(inputPos)
-                        local relativeX = inputPos.X - STrack.AbsolutePosition.X
-                        local trackWidth = STrack.AbsoluteSize.X
-                        if trackWidth <= 0 then return end
-                        local percentage = math.clamp(relativeX / trackWidth, 0, 1)
-                        updateSliderVisual(percentage)
-                        local newVal = sMin + (sMax - sMin) * percentage
-                        SValueLabel.Text = tostring(math.floor(newVal * 100) / 100)
-                        if _linkedSliderRef.Set then
-                            _linkedSliderRef.Set(newVal)
-                        end
-                    end
-
-                    local function beginDrag(input)
-                        if input.UserInputType == Enum.UserInputType.MouseButton1
-                        or input.UserI
+                        Text = tostring(math.floor(sValue * 100) / 

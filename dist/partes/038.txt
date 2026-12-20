@@ -1,4 +1,69 @@
-end
+parency = 1, BackgroundTransparency = 1 }):Play()
+                    task.delay(0.3, function() Hint.Visible = false end)
+                end
+                if not moved then
+                    local cs = ED.rec and ED.rec.ClickSound
+                    local sid = cs and CL.CleanAsset(cs.Id) or ""
+                    if not ghostOpen then
+                        playSound(sid ~= "" and sid or Sounds.Click, sid ~= "" and (cs.Volume or 0.6) or 0.6)
+                    end
+                    setGhost(not ghostOpen)
+                end
+            end
+        end)
+    end
+
+    -- dibuja el logo del editor en el botón de la vista previa
+    local function rebuildPreview()
+        local old = LS.live
+        for _, e in ipairs(old) do
+            if e.label then e.label:Destroy() end
+        end
+        local icon = drawableIcon(ED.rec)
+        paintButtonBase(PvButton, PvStroke, icon)
+        LS.live = buildLayers(PvButton, icon.Layers, SZ + 30)
+        -- se conserva el ángulo/tiempo de cada capa: mover un deslizador no reinicia la animación
+        for i, e in ipairs(LS.live) do
+            if old[i] then
+                e.state = old[i].state
+                if e.def.Movement == "Spin" then e.label.Rotation = e.state.angle end
+            end
+        end
+    end
+
+    -- barra de herramientas de la vista previa
+    local Tools = mk("Frame", { Parent = PreviewCard, Size = UDim2.new(1, 0, 0, 28), BackgroundTransparency = 1, LayoutOrder = 2, ZIndex = Z + 3 })
+    local backdropChips = chips(Tools, {
+        { "day", "Día", "Day" }, { "night", "Noche", "Night" }, { "light", "Claro", "Light" }, { "checker", "Transparente", "Transparent" },
+    }, 1, setBackdrop)
+    backdropChips.Row.Size = UDim2.new(1, -112, 1, 0)
+    local zoomChips = chips(Tools, { { 1, "1x", "1x" }, { 2, "2x", "2x" }, { 3, "3x", "3x" } }, 2, function(z)
+        LS.zoom = z
+        applyZoom()
+    end)
+    zoomChips.Row.Size = UDim2.fromOffset(108, 28)
+    zoomChips.Row.Position = UDim2.new(1, -108, 0, 0)
+
+    -- interruptor: verlo también en el botón flotante REAL mientras editás
+    local RealRow = mk("TextButton", { Parent = PreviewCard, Size = UDim2.new(1, 0, 0, 40), BackgroundColor3 = Theme.Background, BackgroundTransparency = 0.3, Text = "", LayoutOrder = 3, ZIndex = Z + 3 })
+    RealRow:SetAttribute("ThemeRole", "Background")
+    corner(RealRow, 10)
+    label(RealRow, "Ver en mi botón real", "Show on my real button", 12, Enum.Font.GothamBold, "Text", { Size = UDim2.new(1, -70, 0, 16), Position = UDim2.fromOffset(12, 5), ZIndex = Z + 4 })
+    label(RealRow, "El botón flotante de verdad cambia mientras editás", "The actual floating button changes while you edit", 9, Enum.Font.GothamMedium, "TextDim", { Size = UDim2.new(1, -70, 0, 12), Position = UDim2.fromOffset(12, 22), ZIndex = Z + 4 })
+    local RealTrack = mk("Frame", { Parent = RealRow, Size = UDim2.fromOffset(40, 22), AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0), BackgroundColor3 = Theme.AccentOff, BorderSizePixel = 0, ZIndex = Z + 4 })
+    corner(RealTrack, 999)
+    local RealKnob = mk("Frame", { Parent = RealTrack, Size = UDim2.fromOffset(16, 16), Position = UDim2.fromOffset(3, 3), BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = Z + 5 })
+    corner(RealKnob, 999)
+    local PREVIEW_KEY = "Custom:__preview"
+    local realToken = 0
+    local function pushReal()
+        if not LS.realLive then return end
+        realToken += 1
+        local my = realToken
+        task.delay(0.2, function() -- un solo redibujo por ráfaga de cambios
+            if my ~= realToken or not LS.realLive then return end
+            local icon = drawableIcon(ED.rec)
+            if #icon.Layers == 0 then return end
             icon.LabelES, icon.LabelEN, icon.Custom = "Vista previa", "Preview", true
             local cs = ED.rec.ClickSound
             if cs and CL.CleanAsset(cs.Id) ~= "" then icon.ClickSound = { Id = CL.CleanAsset(cs.Id), Volume = cs.Volume } end
@@ -741,90 +806,4 @@ end
             setStatus("Llegaste al máximo de " .. CL.Max .. " logos: borrá uno primero", "You reached the max of " .. CL.Max .. " logos: delete one first", Color3.fromRGB(235, 90, 90))
             return
         end
-        playSound(Sounds.Click, 0.6)
-        local key = CL.Key(saved.Id)
-        SavedConfig.SelectedLogoIcon = key
-        SaveConfig()
-        if LS.realLive then
-            setRealLive(false) -- vuelve a dibujar SavedConfig.SelectedLogoIcon (el nuevo)
-        else
-            ApplyLogoIcon(key)
-        end
-        LS.RefreshCards()
-        for _, other in ipairs(LP.cards) do
-            LP.paint(other, other.key == key, true)
-        end
-        LP.setHero(key)
-        closeEditor()
-        if not okSave then
-            warn("[YinYang Logos] Tu ejecutor no tiene writefile: el logo dura hasta que cierres el juego")
-        end
-    end)
-
-    -- =====================================================================
-    -- PREMIUM (gamepass "Yin Yang Studio Logos"): crear / editar logos
-    -- =====================================================================
-    -- El gamepass queda en la CUENTA de Roblox: se consulta a Roblox cada vez que carga el script
-    -- (cualquier dispositivo, cualquier ejecutor). El archivo local solo se usa si Roblox no responde.
-    local MPS = game:GetService("MarketplaceService")
-    local PR = { owned = false, checking = true, listeners = {}, price = nil }
-    local PASS_ID = PremiumConfig.GamepassId
-    local PASS_URL = "https://www.roblox.com/game-pass/" .. tostring(PASS_ID)
-
-    local function readCache()
-        local ok, data = pcall(function()
-            if isfile and readfile and isfile(PremiumConfig.CacheFile) then
-                return HttpService:JSONDecode(readfile(PremiumConfig.CacheFile))
-            end
-            return nil
-        end)
-        return ok and type(data) == "table" and data.UserId == LocalPlayer.UserId and data.Pass == PASS_ID and data.Owned == true
-    end
-    local function writeCache(owned)
-        pcall(function()
-            if writefile then
-                writefile(PremiumConfig.CacheFile, HttpService:JSONEncode({ UserId = LocalPlayer.UserId, Pass = PASS_ID, Owned = owned == true, At = os.time() }))
-            end
-        end)
-    end
-    function PR.set(owned, fromApi)
-        PR.owned = owned == true
-        PR.checking = false
-        if fromApi then writeCache(PR.owned) end
-        for _, fn in ipairs(PR.listeners) do pcall(fn, PR.owned) end
-    end
-    local function isOwnerName()
-        local me = string.lower(LocalPlayer.Name)
-        for _, n in ipairs(PremiumConfig.Owners or {}) do
-            if string.lower(tostring(n)) == me then return true end
-        end
-        return false
-    end
-    function PR.check()
-        PR.checking = true
-        for _, fn in ipairs(PR.listeners) do pcall(fn, PR.owned) end
-        task.spawn(function()
-            if isOwnerName() then PR.set(true, false) return end
-            local okOwn, owns = false, nil
-            for attempt = 1, 3 do
-                okOwn, owns = pcall(function()
-                    return MPS:UserOwnsGamePassAsync(LocalPlayer.UserId, PASS_ID)
-                end)
-                if okOwn then break end
-                task.wait(attempt * 1.5)
-            end
-            -- el creador del pase siempre tiene acceso (aunque no se lo haya "comprado")
-            local okInfo, info = pcall(function()
-                return MPS:GetProductInfo(PASS_ID, Enum.InfoType.GamePass)
-            end)
-            if okInfo and type(info) == "table" then
-                PR.price = tonumber(info.PriceInRobux)
-                local creator = info.Creator
-                if type(creator) == "table" and tonumber(creator.CreatorTargetId) == LocalPlayer.UserId then
-                    owns, okOwn = true, true
-                end
-            end
-            if okOwn then
-                PR.set(owns == true, true)
-            else
-                -- R
+        playSound(Sounds.Cli

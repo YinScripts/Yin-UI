@@ -1,4 +1,90 @@
-ttribute("PlaceholderEnglish", "Paste an MP3 or GitHub URL")
+
+    local UserSongPanelScale = mk("UIScale", {Parent = UserSongPanel, Scale = 0.96})
+    local UserSongTitleLabel = mk("TextLabel", {
+        Parent = UserSongPanel,
+        Size = UDim2.new(1, -56, 0, 28),
+        Position = UDim2.new(0, 18, 0, 14),
+        BackgroundTransparency = 1,
+        Text = GetText("Agregar canción", "Add a song"),
+        Font = Enum.Font.GothamBlack,
+        TextSize = 18,
+        TextColor3 = spotifyText,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 82,
+    })
+    UserSongTitleLabel:SetAttribute("TextSpanish", "Agregar canción")
+    UserSongTitleLabel:SetAttribute("TextEnglish", "Add a song")
+
+    local UserSongClose = mk("TextButton", {
+        Parent = UserSongPanel,
+        Size = UDim2.fromOffset(30, 30),
+        Position = UDim2.new(1, -42, 0, 12),
+        BackgroundColor3 = Color3.fromRGB(42, 42, 46),
+        BorderSizePixel = 0,
+        Text = "×",
+        Font = Enum.Font.GothamBold,
+        TextSize = 20,
+        TextColor3 = spotifyText,
+        AutoButtonColor = false,
+        ZIndex = 82,
+    })
+    corner(UserSongClose, 9)
+
+    local UserSongHint = mk("TextLabel", {
+        Parent = UserSongPanel,
+        Size = UDim2.new(1, -36, 0, 32),
+        Position = UDim2.new(0, 18, 0, 44),
+        BackgroundTransparency = 1,
+        Text = GetText("Pegá un enlace al archivo; si es de GitHub, lo convertimos automáticamente.", "Paste a file link; GitHub file links are converted automatically."),
+        Font = Enum.Font.GothamMedium,
+        TextSize = 11,
+        TextColor3 = spotifyDim,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextWrapped = true,
+        ZIndex = 82,
+    })
+    UserSongHint:SetAttribute("TextSpanish", "Pegá un enlace al archivo; si es de GitHub, lo convertimos automáticamente.")
+    UserSongHint:SetAttribute("TextEnglish", "Paste a file link; GitHub file links are converted automatically.")
+
+    local function makeUserSongInput(placeholder, y)
+        local holder = mk("Frame", {
+            Parent = UserSongPanel,
+            Size = UDim2.new(1, -36, 0, 38),
+            Position = UDim2.new(0, 18, 0, y),
+            BackgroundColor3 = Color3.fromRGB(34, 34, 38),
+            BorderSizePixel = 0,
+            ZIndex = 82,
+        })
+        corner(holder, 9)
+        local box = mk("TextBox", {
+            Parent = holder,
+            Size = UDim2.new(1, -22, 1, 0),
+            Position = UDim2.new(0, 11, 0, 0),
+            BackgroundTransparency = 1,
+            Text = "",
+            PlaceholderText = placeholder,
+            PlaceholderColor3 = Color3.fromRGB(135, 135, 142),
+            TextColor3 = spotifyText,
+            Font = Enum.Font.GothamMedium,
+            TextSize = 12,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            ClearTextOnFocus = false,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            ZIndex = 83,
+        })
+        return box
+    end
+
+    local UserSongName = makeUserSongInput(GetText("Nombre de la canción", "Song title"), 84)
+    local UserSongArtist = makeUserSongInput(GetText("Artista", "Artist"), 130)
+    local UserSongURL = makeUserSongInput(GetText("Pegá la URL del MP3 o de GitHub", "Paste an MP3 or GitHub URL"), 176)
+    local UserSongCover = makeUserSongInput(GetText("URL de portada (opcional)", "Cover URL (optional)"), 222)
+    UserSongName:SetAttribute("PlaceholderSpanish", "Nombre de la canción")
+    UserSongName:SetAttribute("PlaceholderEnglish", "Song title")
+    UserSongArtist:SetAttribute("PlaceholderSpanish", "Artista")
+    UserSongArtist:SetAttribute("PlaceholderEnglish", "Artist")
+    UserSongURL:SetAttribute("PlaceholderSpanish", "Pegá la URL del MP3 o de GitHub")
+    UserSongURL:SetAttribute("PlaceholderEnglish", "Paste an MP3 or GitHub URL")
     UserSongCover:SetAttribute("PlaceholderSpanish", "URL de portada (opcional)")
     UserSongCover:SetAttribute("PlaceholderEnglish", "Cover URL (optional)")
 
@@ -947,63 +1033,4 @@ ttribute("PlaceholderEnglish", "Paste an MP3 or GitHub URL")
             if not ui.overlay.Visible then return end
             ui.overlay.Visible = false
             SongList.Visible = previousListVisible ~= false
-            SongSearchHolder.Visible = previousSearchVisible ~= false
-            refreshSpotifyCatalogMode()
-        end
-        ui.close.Activated:Connect(closeYouTubeSearch)
-        SpotifyState.CloseYouTubeSearch = closeYouTubeSearch
-        local function clearResults()
-            for _, child in ipairs(ui.list:GetChildren()) do
-                if child:IsA("GuiObject") then child:Destroy() end
-            end
-        end
-        local function get(url)
-            return game:HttpGet(url, true)
-        end
-        local function importSong(item)
-            if busy then return end
-            if type(writefile) ~= "function" or type(getcustomasset) ~= "function" then
-                ui.status.Text="Este dispositivo no permite guardar o reproducir archivos locales."
-                return
-            end
-            if (tonumber(item.durationSeconds) or 0)>600 then ui.status.Text="El video supera el límite de 10 minutos." return end
-            local id=tostring(item.id or "")
-            if not id:match("^[%w_-]+$") or #id~=11 then ui.status.Text="Video inválido." return end
-            for _, track in ipairs(SpotifyState.UserSongs) do
-                if track.Id == "yt_"..id then ui.status.Text="Esta canción ya está en Mis canciones." return end
-            end
-            busy=true
-            ui.status.Text="Descargando canción... puede tardar un minuto."
-            task.spawn(function()
-                local ok, err=pcall(function()
-                    local audio=get(serviceURL.."/audio.mp3?id="..id)
-                    local mp3=type(audio)=="string" and #audio>=100 and (audio:sub(1,3)=="ID3" or (audio:byte(1)==255 and audio:byte(2) and audio:byte(2)>=224))
-                    if not mp3 then error("No se pudo descargar el audio. Intentá de nuevo.") end
-                    local file="YinYang_YouTube_"..id..".mp3"
-                    writefile(file,audio)
-                    local coverUrl=tostring(item.thumbnail or "")
-                    local coverName="youtube_"..id..".jpg"
-                    if coverUrl:match("^https://i%.ytimg%.com/") then
-                        local coverOk, cover=pcall(get,coverUrl)
-                        if coverOk and type(cover)=="string" and #cover>100 and cover:byte(1)==255 and cover:byte(2)==216 then
-                            pcall(writefile,"YinYang_Cover_"..coverName,cover)
-                        end
-                    else coverUrl="" end
-                    local track={Id="yt_"..id,Name=tostring(item.title or "Canción"),Artist=tostring(item.channel or ""),Duration=secondsToClock(tonumber(item.durationSeconds) or 0),Cover="",CoverURL=coverUrl,CoverCacheName=coverName,AudioURL=serviceURL.."/audio.mp3?id="..id,CacheName=file,IsUserSong=true}
-                    table.insert(SpotifyState.UserSongs,track)
-                    local saved, saveError=saveUserSongs()
-                    if not saved then table.remove(SpotifyState.UserSongs,#SpotifyState.UserSongs) error(saveError or "No se pudo guardar el catálogo.") end
-                    local normalized=normalizeTrack(track,#SpotifyState.Catalog+1)
-                    if normalized then table.insert(SpotifyState.Catalog,normalized) end
-                    SpotifyState.MySongsView=true
-                    SpotifyState.FavoritesView=false
-                    SpotifyState.CatalogLoaded=true
-                    SongSearchBox.Text=""
-                    refreshSpotifyCatalogMode()
-                    if ui.overlay.Visible then FavoritesHeader.Visible = false end
-                end)
-                busy=false
-                if ok then ui.status.Text="Canción guardada en Mis canciones." else ui.status.Text=tostring(err):gsub("^.-:%d+: ","") end
-            end)
-        end
-        lo
+            SongSearchHolder.Visible

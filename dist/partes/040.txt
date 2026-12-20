@@ -1,4 +1,96 @@
-, Parent = Main, Size = UDim2.fromScale(1, 1),
+
+
+    CL.empty = mk("TextLabel", {
+        Parent = ClassicPage,
+        Size = UDim2.new(1, 0, 0, 60),
+        BackgroundTransparency = 1,
+        Text = "",
+        TextColor3 = Theme.TextDim,
+        Font = Enum.Font.GothamMedium,
+        TextSize = 12,
+        TextWrapped = true,
+        Visible = false,
+        ZIndex = 9,
+    })
+    CL.empty:SetAttribute("ThemeTextRole", "TextDim")
+
+    function CL.refresh()
+        local active = 0
+        for _, h in ipairs(CL.holders) do
+            local st = h.holder:GetAttribute("ScriptState")
+            if st == "active" or st == "loading" then active = active + 1 end
+        end
+        CL.countChip.Text = GetText(#CL.holders .. " scripts", #CL.holders .. " scripts")
+        CL.activeChip.Text = GetText(active .. " activos", active .. " active")
+    end
+
+    function CL.filter()
+        local q = string.lower(CL.search.Text or "")
+        local shown = 0
+        for _, h in ipairs(CL.holders) do
+            local match = q == "" or string.find(h.es, q, 1, true) ~= nil or string.find(h.en, q, 1, true) ~= nil
+            h.holder.Visible = match
+            if match then shown = shown + 1 end
+        end
+        if #CL.holders == 0 then
+            CL.empty.Text = GetText("No se pudo cargar la lista de scripts.", "Could not load the script list.")
+            CL.empty.Visible = true
+        elseif shown == 0 then
+            CL.empty.Text = GetText("Ningún script coincide con la búsqueda.", "No script matches your search.")
+            CL.empty.Visible = true
+        else
+            CL.empty.Visible = false
+        end
+    end
+    CL.search:GetPropertyChangedSignal("Text"):Connect(CL.filter)
+
+    for _, entry in ipairs(classicScripts) do
+        if type(entry) == "table" and entry.es and entry.en and entry.file and entry.key then
+            local holder = TabClassic:CreateScriptToggle(
+                tostring(entry.es),
+                tostring(entry.en),
+                entry.url and tostring(entry.url) or CLASSIC_SCRIPT_URL,
+                tostring(entry.key)
+            )
+            if holder then
+                table.insert(CL.holders, {holder = holder, es = string.lower(tostring(entry.es)), en = string.lower(tostring(entry.en))})
+                holder:GetAttributeChangedSignal("ScriptState"):Connect(CL.refresh)
+            end
+        else
+            warn("[YinYang Classic] Entrada de manifest inválida; se omite")
+        end
+    end
+    CL.refresh()
+    CL.filter()
+    end
+    Window:CreateClassicTab()
+
+    function Window:CreateSpotifyTab()
+    local STab = Window:CreateTab("Spotify", "Spotify", "rbxassetid://97213700655604")
+    local SPage = STab.Page
+
+    SPage.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+    SPage.BackgroundTransparency = 1
+    SPage.AutomaticCanvasSize = Enum.AutomaticSize.None
+    SPage.CanvasSize = UDim2.new(0, 0, 0, 0)
+    SPage.ScrollBarThickness = 0
+    SPage.ScrollingEnabled = false
+
+    -- Capa estática de brillo ahumado; si falla la descarga, conserva el panel normal.
+    local function spotifyGlass(parent, z)
+        local overlay = mk("ImageLabel", {Parent = parent, Name = "SpotifyGlass", Size = UDim2.fromScale(1, 1),
+            BackgroundTransparency = 1, Image = "", ImageTransparency = 0.76,
+            ScaleType = Enum.ScaleType.Stretch, Active = false, ZIndex = z})
+        corner(overlay, 10)
+        YinIcons.get("spotify-glass", function(image) if overlay.Parent then overlay.Image = image end end)
+    end
+
+    -- Fondo continuo y geometría temporal mientras Spotify está seleccionado.
+    do
+        local A = {Active = false, Cover = "", Saved = {}}
+        Window._SpotifyAmbient = A
+        A.Frame = mk("Frame", {
+            Name = "SpotifyAmbient", Parent = Main, Size = UDim2.fromScale(1, 1),
             BackgroundColor3 = Color3.fromRGB(12, 12, 14), BorderSizePixel = 0,
             Visible = false, ClipsDescendants = true, ZIndex = 5,
         })
@@ -1149,90 +1241,3 @@
             ColorSequenceKeypoint.new(1, Color3.fromRGB(15, 20, 19)),
         }),
     })
-
-    local UserSongPanelScale = mk("UIScale", {Parent = UserSongPanel, Scale = 0.96})
-    local UserSongTitleLabel = mk("TextLabel", {
-        Parent = UserSongPanel,
-        Size = UDim2.new(1, -56, 0, 28),
-        Position = UDim2.new(0, 18, 0, 14),
-        BackgroundTransparency = 1,
-        Text = GetText("Agregar canción", "Add a song"),
-        Font = Enum.Font.GothamBlack,
-        TextSize = 18,
-        TextColor3 = spotifyText,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        ZIndex = 82,
-    })
-    UserSongTitleLabel:SetAttribute("TextSpanish", "Agregar canción")
-    UserSongTitleLabel:SetAttribute("TextEnglish", "Add a song")
-
-    local UserSongClose = mk("TextButton", {
-        Parent = UserSongPanel,
-        Size = UDim2.fromOffset(30, 30),
-        Position = UDim2.new(1, -42, 0, 12),
-        BackgroundColor3 = Color3.fromRGB(42, 42, 46),
-        BorderSizePixel = 0,
-        Text = "×",
-        Font = Enum.Font.GothamBold,
-        TextSize = 20,
-        TextColor3 = spotifyText,
-        AutoButtonColor = false,
-        ZIndex = 82,
-    })
-    corner(UserSongClose, 9)
-
-    local UserSongHint = mk("TextLabel", {
-        Parent = UserSongPanel,
-        Size = UDim2.new(1, -36, 0, 32),
-        Position = UDim2.new(0, 18, 0, 44),
-        BackgroundTransparency = 1,
-        Text = GetText("Pegá un enlace al archivo; si es de GitHub, lo convertimos automáticamente.", "Paste a file link; GitHub file links are converted automatically."),
-        Font = Enum.Font.GothamMedium,
-        TextSize = 11,
-        TextColor3 = spotifyDim,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        TextWrapped = true,
-        ZIndex = 82,
-    })
-    UserSongHint:SetAttribute("TextSpanish", "Pegá un enlace al archivo; si es de GitHub, lo convertimos automáticamente.")
-    UserSongHint:SetAttribute("TextEnglish", "Paste a file link; GitHub file links are converted automatically.")
-
-    local function makeUserSongInput(placeholder, y)
-        local holder = mk("Frame", {
-            Parent = UserSongPanel,
-            Size = UDim2.new(1, -36, 0, 38),
-            Position = UDim2.new(0, 18, 0, y),
-            BackgroundColor3 = Color3.fromRGB(34, 34, 38),
-            BorderSizePixel = 0,
-            ZIndex = 82,
-        })
-        corner(holder, 9)
-        local box = mk("TextBox", {
-            Parent = holder,
-            Size = UDim2.new(1, -22, 1, 0),
-            Position = UDim2.new(0, 11, 0, 0),
-            BackgroundTransparency = 1,
-            Text = "",
-            PlaceholderText = placeholder,
-            PlaceholderColor3 = Color3.fromRGB(135, 135, 142),
-            TextColor3 = spotifyText,
-            Font = Enum.Font.GothamMedium,
-            TextSize = 12,
-            TextXAlignment = Enum.TextXAlignment.Left,
-            ClearTextOnFocus = false,
-            TextTruncate = Enum.TextTruncate.AtEnd,
-            ZIndex = 83,
-        })
-        return box
-    end
-
-    local UserSongName = makeUserSongInput(GetText("Nombre de la canción", "Song title"), 84)
-    local UserSongArtist = makeUserSongInput(GetText("Artista", "Artist"), 130)
-    local UserSongURL = makeUserSongInput(GetText("Pegá la URL del MP3 o de GitHub", "Paste an MP3 or GitHub URL"), 176)
-    local UserSongCover = makeUserSongInput(GetText("URL de portada (opcional)", "Cover URL (optional)"), 222)
-    UserSongName:SetAttribute("PlaceholderSpanish", "Nombre de la canción")
-    UserSongName:SetAttribute("PlaceholderEnglish", "Song title")
-    UserSongArtist:SetAttribute("PlaceholderSpanish", "Artista")
-    UserSongArtist:SetAttribute("PlaceholderEnglish", "Artist")
-    UserSongURL:SetAttribute("PlaceholderSpanish", "Pegá la URL del MP3 o de GitHub")
-    UserSongURL:SetA

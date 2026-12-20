@@ -90,8 +90,77 @@ ChildOfClass("UIStroke")) then
             end
         end)
     end
+    -- v6 (Nick, video "Liquid Glass / Blur"): desenfoque del juego DETRAS de la ventana, solo con el tema Glass.
+    -- Truco de Roblox: una pieza de material Glass casi invisible pegada a la camara, del tamaño de la ventana, y un
+    -- DepthOfField con desenfoque cercano: lo que se ve a traves del vidrio sale borroso. Solo desenfoca el mundo 3D y
+    -- depende de la calidad grafica. El DepthOfField se llama YYGlassBlur y los Shaders lo saltean (no lo toman como suyo).
+    local glassBlur = nil
+    local function glassBlurSet(on)
+        if not on then
+            if glassBlur then
+                glassBlur.Conn:Disconnect()
+                pcall(function() glassBlur.Part:Destroy() end)
+                pcall(function() glassBlur.Fx:Destroy() end)
+                glassBlur = nil
+            end
+            return
+        end
+        if glassBlur and glassBlur.Part.Parent and glassBlur.Fx.Parent then return end
+        glassBlurSet(false)
+        local Lighting = game:GetService("Lighting")
+        local fx = Instance.new("DepthOfFieldEffect")
+        fx.Name = "YYGlassBlur"
+        fx.FarIntensity = 0
+        fx.FocusDistance = 51.6
+        fx.InFocusRadius = 50
+        fx.NearIntensity = 1
+        fx.Parent = Lighting
+        local part = Instance.new("Part")
+        part.Name = "YYGlassBlur"
+        part.Anchored = true
+        part.CanCollide = false
+        part.CanQuery = false
+        part.CanTouch = false
+        part.CastShadow = false
+        part.Material = Enum.Material.Glass
+        part.Transparency = 0.98
+        part.Color = Color3.new(1, 1, 1)
+        part.Size = Vector3.new(1, 1, 0.05)
+        local me = { Fx = fx, Part = part }
+        local gui = Main:FindFirstAncestorOfClass("ScreenGui")
+        local GuiService = game:GetService("GuiService")
+        me.Conn = RunService.RenderStepped:Connect(function()
+            if not Main.Parent then glassBlurSet(false) return end -- ventana cerrada: se limpia todo
+            local cam = workspace.CurrentCamera
+            if not cam then return end
+            if part.Parent ~= cam then part.Parent = cam end
+            local shown = Main.Visible and gui and gui.Enabled
+            if not shown or Main.AbsoluteSize.X < 4 then part.Transparency = 1 return end
+            part.Transparency = 0.98
+            local inset = Vector2.zero
+            if gui and not gui.IgnoreGuiInset then inset = GuiService:GetGuiInset() end
+            local p0 = Main.AbsolutePosition + inset
+            local p1 = p0 + Main.AbsoluteSize
+            local look = cam.CFrame.LookVector
+            local depth = 0.5
+            local function at(x, y)
+                local ray = cam:ViewportPointToRay(x, y, 0)
+                local d = ray.Direction.Unit
+                return ray.Origin + d * (depth / math.max(d:Dot(look), 0.05))
+            end
+            local a, b = at(p0.X, p0.Y), at(p1.X, p1.Y)
+            local right, up = cam.CFrame.RightVector, cam.CFrame.UpVector
+            local w = math.abs((b - a):Dot(right))
+            local h = math.abs((b - a):Dot(up))
+            part.Size = Vector3.new(math.max(w, 0.01), math.max(h, 0.01), 0.01)
+            part.CFrame = CFrame.fromMatrix((a + b) / 2, right, up)
+        end)
+        track(me.Conn)
+        glassBlur = me
+    end
     local function applyGlassMode()
         pcall(glassShineSet, Theme.Glass ~= nil)
+        pcall(glassBlurSet, Theme.Glass ~= nil)
         -- SetTheme no repinta Main (solo sus descendientes) y con vidrio su color se ve: se pinta aca y se devuelve al salir
         if Theme.Glass then
             if Main:GetAttribute("YYGlassColor") == nil then Main:SetAttribute("YYGlassColor", Main.BackgroundColor3) end
@@ -826,92 +895,4 @@ ChildOfClass("UIStroke")) then
             local backdrop = mk("TextButton", {
                 Parent = Overlay,
                 Size = UDim2.new(1, 0, 1, 0),
-                BackgroundTransparency = 1,
-                Text = "",
-                ZIndex = 201
-            })
-
-            local relX = Holder.AbsolutePosition.X - Main.AbsolutePosition.X
-            local relY = Holder.AbsolutePosition.Y - Main.AbsolutePosition.Y + Holder.AbsoluteSize.Y + 4
-            local itemH = 32
-            local maxH = 160
-            local contentH = math.max(optionsCount, 1) * (itemH + 4) + 8
-            local popupH = math.min(contentH, maxH)
-
-            local Popup = mk("ScrollingFrame", {
-                Parent = Overlay,
-                Position = UDim2.new(0, relX, 0, relY),
-                Size = UDim2.new(0, Holder.AbsoluteSize.X, 0, popupH),
-                BackgroundColor3 = Theme.Background,
-                BorderSizePixel = 0,
-                ScrollBarThickness = 3,
-                ElasticBehavior = Enum.ElasticBehavior.Never,
-                CanvasPosition = Vector2.new(0, 0),
-                AutomaticCanvasSize = Enum.AutomaticSize.Y,
-                ZIndex = 202
-            })
-            Popup:SetAttribute("ThemeRole", "Background")
-            corner(Popup, 6)
-            stroke(Popup, Theme.Stroke, 1.5, 0)
-            mk("UIListLayout", {Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder}, Popup)
-            mk("UIPadding", {
-                PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 4),
-                PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4)
-            }, Popup)
-
-            closePopup = function()
-                isOpen = false
-                Chevron.Text = "v"
-                backdrop:Destroy()
-                Popup:Destroy()
-                currentDropdownClose = nil
-            end
-            currentDropdownClose = closePopup
-            backdrop.MouseButton1Click:Connect(function() closePopup() end)
-
-            buildPopupContents(Popup, closePopup)
-        end
-
-        Click.MouseButton1Click:Connect(function()
-            if isOpen then
-                if closePopup then closePopup() end
-            else
-                open()
-            end
-        end)
-    end
-
-    local function keyNameToDisplay(keyName)
-        if type(keyName) ~= "string" or keyName == "" then
-            return GetText("Sin tecla", "No key")
-        end
-
-        local displayName = keyName
-        pcall(function()
-            local keyCode = Enum.KeyCode[keyName]
-            if keyCode then
-                local formatted = UserInputService:GetStringForKeyCode(
-                    keyCode,
-                    Enum.KeyCodeStringFormat.Short
-                )
-                if type(formatted) == "string" and formatted ~= "" then
-                    displayName = formatted
-                end
-            end
-        end)
-        return displayName
-    end
-
-    local function updateKeybindButton(entry)
-        if entry and entry.Button and entry.Button.Parent then
-            entry.Button.Text = GetText("Tecla: ", "Key: ") .. keyNameToDisplay(entry.KeyName)
-            entry.Button.TextColor3 = Theme.TextDim
-        end
-    end
-
-    Window.BeginKeybindCapture = function(entry)
-        if not entry or not entry.Button or not entry.Button.Parent then return end
-
-        if Window._keybindCapture and Window._keybindCapture ~= entry then
-            Window._keybindCapture.Capturing = false
-            updateKeybindButton(Window
+                BackgroundTranspare

@@ -1148,8 +1148,77 @@
             end
         end)
     end
+    -- v6 (Nick, video "Liquid Glass / Blur"): desenfoque del juego DETRAS de la ventana, solo con el tema Glass.
+    -- Truco de Roblox: una pieza de material Glass casi invisible pegada a la camara, del tamaño de la ventana, y un
+    -- DepthOfField con desenfoque cercano: lo que se ve a traves del vidrio sale borroso. Solo desenfoca el mundo 3D y
+    -- depende de la calidad grafica. El DepthOfField se llama YYGlassBlur y los Shaders lo saltean (no lo toman como suyo).
+    local glassBlur = nil
+    local function glassBlurSet(on)
+        if not on then
+            if glassBlur then
+                glassBlur.Conn:Disconnect()
+                pcall(function() glassBlur.Part:Destroy() end)
+                pcall(function() glassBlur.Fx:Destroy() end)
+                glassBlur = nil
+            end
+            return
+        end
+        if glassBlur and glassBlur.Part.Parent and glassBlur.Fx.Parent then return end
+        glassBlurSet(false)
+        local Lighting = game:GetService("Lighting")
+        local fx = Instance.new("DepthOfFieldEffect")
+        fx.Name = "YYGlassBlur"
+        fx.FarIntensity = 0
+        fx.FocusDistance = 51.6
+        fx.InFocusRadius = 50
+        fx.NearIntensity = 1
+        fx.Parent = Lighting
+        local part = Instance.new("Part")
+        part.Name = "YYGlassBlur"
+        part.Anchored = true
+        part.CanCollide = false
+        part.CanQuery = false
+        part.CanTouch = false
+        part.CastShadow = false
+        part.Material = Enum.Material.Glass
+        part.Transparency = 0.98
+        part.Color = Color3.new(1, 1, 1)
+        part.Size = Vector3.new(1, 1, 0.05)
+        local me = { Fx = fx, Part = part }
+        local gui = Main:FindFirstAncestorOfClass("ScreenGui")
+        local GuiService = game:GetService("GuiService")
+        me.Conn = RunService.RenderStepped:Connect(function()
+            if not Main.Parent then glassBlurSet(false) return end -- ventana cerrada: se limpia todo
+            local cam = workspace.CurrentCamera
+            if not cam then return end
+            if part.Parent ~= cam then part.Parent = cam end
+            local shown = Main.Visible and gui and gui.Enabled
+            if not shown or Main.AbsoluteSize.X < 4 then part.Transparency = 1 return end
+            part.Transparency = 0.98
+            local inset = Vector2.zero
+            if gui and not gui.IgnoreGuiInset then inset = GuiService:GetGuiInset() end
+            local p0 = Main.AbsolutePosition + inset
+            local p1 = p0 + Main.AbsoluteSize
+            local look = cam.CFrame.LookVector
+            local depth = 0.5
+            local function at(x, y)
+                local ray = cam:ViewportPointToRay(x, y, 0)
+                local d = ray.Direction.Unit
+                return ray.Origin + d * (depth / math.max(d:Dot(look), 0.05))
+            end
+            local a, b = at(p0.X, p0.Y), at(p1.X, p1.Y)
+            local right, up = cam.CFrame.RightVector, cam.CFrame.UpVector
+            local w = math.abs((b - a):Dot(right))
+            local h = math.abs((b - a):Dot(up))
+            part.Size = Vector3.new(math.max(w, 0.01), math.max(h, 0.01), 0.01)
+            part.CFrame = CFrame.fromMatrix((a + b) / 2, right, up)
+        end)
+        track(me.Conn)
+        glassBlur = me
+    end
     local function applyGlassMode()
         pcall(glassShineSet, Theme.Glass ~= nil)
+        pcall(glassBlurSet, Theme.Glass ~= nil)
         -- SetTheme no repinta Main (solo sus descendientes) y con vidrio su color se ve: se pinta aca y se devuelve al salir
         if Theme.Glass then
             if Main:GetAttribute("YYGlassColor") == nil then Main:SetAttribute("YYGlassColor", Main.BackgroundColor3) end

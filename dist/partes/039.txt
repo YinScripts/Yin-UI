@@ -1,4 +1,90 @@
-oblox no respondió: se usa la última verificación buena de esta cuenta
+ck, 0.6)
+        local key = CL.Key(saved.Id)
+        SavedConfig.SelectedLogoIcon = key
+        SaveConfig()
+        if LS.realLive then
+            setRealLive(false) -- vuelve a dibujar SavedConfig.SelectedLogoIcon (el nuevo)
+        else
+            ApplyLogoIcon(key)
+        end
+        LS.RefreshCards()
+        for _, other in ipairs(LP.cards) do
+            LP.paint(other, other.key == key, true)
+        end
+        LP.setHero(key)
+        closeEditor()
+        if not okSave then
+            warn("[YinYang Logos] Tu ejecutor no tiene writefile: el logo dura hasta que cierres el juego")
+        end
+    end)
+
+    -- =====================================================================
+    -- PREMIUM (gamepass "Yin Yang Studio Logos"): crear / editar logos
+    -- =====================================================================
+    -- El gamepass queda en la CUENTA de Roblox: se consulta a Roblox cada vez que carga el script
+    -- (cualquier dispositivo, cualquier ejecutor). El archivo local solo se usa si Roblox no responde.
+    local MPS = game:GetService("MarketplaceService")
+    local PR = { owned = false, checking = true, listeners = {}, price = nil }
+    local PASS_ID = PremiumConfig.GamepassId
+    local PASS_URL = "https://www.roblox.com/game-pass/" .. tostring(PASS_ID)
+
+    local function readCache()
+        local ok, data = pcall(function()
+            if isfile and readfile and isfile(PremiumConfig.CacheFile) then
+                return HttpService:JSONDecode(readfile(PremiumConfig.CacheFile))
+            end
+            return nil
+        end)
+        return ok and type(data) == "table" and data.UserId == LocalPlayer.UserId and data.Pass == PASS_ID and data.Owned == true
+    end
+    local function writeCache(owned)
+        pcall(function()
+            if writefile then
+                writefile(PremiumConfig.CacheFile, HttpService:JSONEncode({ UserId = LocalPlayer.UserId, Pass = PASS_ID, Owned = owned == true, At = os.time() }))
+            end
+        end)
+    end
+    function PR.set(owned, fromApi)
+        PR.owned = owned == true
+        PR.checking = false
+        if fromApi then writeCache(PR.owned) end
+        for _, fn in ipairs(PR.listeners) do pcall(fn, PR.owned) end
+    end
+    local function isOwnerName()
+        local me = string.lower(LocalPlayer.Name)
+        for _, n in ipairs(PremiumConfig.Owners or {}) do
+            if string.lower(tostring(n)) == me then return true end
+        end
+        return false
+    end
+    function PR.check()
+        PR.checking = true
+        for _, fn in ipairs(PR.listeners) do pcall(fn, PR.owned) end
+        task.spawn(function()
+            if isOwnerName() then PR.set(true, false) return end
+            local okOwn, owns = false, nil
+            for attempt = 1, 3 do
+                okOwn, owns = pcall(function()
+                    return MPS:UserOwnsGamePassAsync(LocalPlayer.UserId, PASS_ID)
+                end)
+                if okOwn then break end
+                task.wait(attempt * 1.5)
+            end
+            -- el creador del pase siempre tiene acceso (aunque no se lo haya "comprado")
+            local okInfo, info = pcall(function()
+                return MPS:GetProductInfo(PASS_ID, Enum.InfoType.GamePass)
+            end)
+            if okInfo and type(info) == "table" then
+                PR.price = tonumber(info.PriceInRobux)
+                local creator = info.Creator
+                if type(creator) == "table" and tonumber(creator.CreatorTargetId) == LocalPlayer.UserId then
+                    owns, okOwn = true, true
+                end
+            end
+            if okOwn then
+                PR.set(owns == true, true)
+            else
+                -- Roblox no respondió: se usa la última verificación buena de esta cuenta
                 PR.set(readCache(), false)
             end
         end)
@@ -710,95 +796,3 @@ oblox no respondió: se usa la última verificación buena de esta cuenta
         searchStroke.Color = Theme.Stroke
         searchStroke.Transparency = 0.6
     end)
-
-    CL.empty = mk("TextLabel", {
-        Parent = ClassicPage,
-        Size = UDim2.new(1, 0, 0, 60),
-        BackgroundTransparency = 1,
-        Text = "",
-        TextColor3 = Theme.TextDim,
-        Font = Enum.Font.GothamMedium,
-        TextSize = 12,
-        TextWrapped = true,
-        Visible = false,
-        ZIndex = 9,
-    })
-    CL.empty:SetAttribute("ThemeTextRole", "TextDim")
-
-    function CL.refresh()
-        local active = 0
-        for _, h in ipairs(CL.holders) do
-            local st = h.holder:GetAttribute("ScriptState")
-            if st == "active" or st == "loading" then active = active + 1 end
-        end
-        CL.countChip.Text = GetText(#CL.holders .. " scripts", #CL.holders .. " scripts")
-        CL.activeChip.Text = GetText(active .. " activos", active .. " active")
-    end
-
-    function CL.filter()
-        local q = string.lower(CL.search.Text or "")
-        local shown = 0
-        for _, h in ipairs(CL.holders) do
-            local match = q == "" or string.find(h.es, q, 1, true) ~= nil or string.find(h.en, q, 1, true) ~= nil
-            h.holder.Visible = match
-            if match then shown = shown + 1 end
-        end
-        if #CL.holders == 0 then
-            CL.empty.Text = GetText("No se pudo cargar la lista de scripts.", "Could not load the script list.")
-            CL.empty.Visible = true
-        elseif shown == 0 then
-            CL.empty.Text = GetText("Ningún script coincide con la búsqueda.", "No script matches your search.")
-            CL.empty.Visible = true
-        else
-            CL.empty.Visible = false
-        end
-    end
-    CL.search:GetPropertyChangedSignal("Text"):Connect(CL.filter)
-
-    for _, entry in ipairs(classicScripts) do
-        if type(entry) == "table" and entry.es and entry.en and entry.file and entry.key then
-            local holder = TabClassic:CreateScriptToggle(
-                tostring(entry.es),
-                tostring(entry.en),
-                entry.url and tostring(entry.url) or CLASSIC_SCRIPT_URL,
-                tostring(entry.key)
-            )
-            if holder then
-                table.insert(CL.holders, {holder = holder, es = string.lower(tostring(entry.es)), en = string.lower(tostring(entry.en))})
-                holder:GetAttributeChangedSignal("ScriptState"):Connect(CL.refresh)
-            end
-        else
-            warn("[YinYang Classic] Entrada de manifest inválida; se omite")
-        end
-    end
-    CL.refresh()
-    CL.filter()
-    end
-    Window:CreateClassicTab()
-
-    function Window:CreateSpotifyTab()
-    local STab = Window:CreateTab("Spotify", "Spotify", "rbxassetid://97213700655604")
-    local SPage = STab.Page
-
-    SPage.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-    SPage.BackgroundTransparency = 1
-    SPage.AutomaticCanvasSize = Enum.AutomaticSize.None
-    SPage.CanvasSize = UDim2.new(0, 0, 0, 0)
-    SPage.ScrollBarThickness = 0
-    SPage.ScrollingEnabled = false
-
-    -- Capa estática de brillo ahumado; si falla la descarga, conserva el panel normal.
-    local function spotifyGlass(parent, z)
-        local overlay = mk("ImageLabel", {Parent = parent, Name = "SpotifyGlass", Size = UDim2.fromScale(1, 1),
-            BackgroundTransparency = 1, Image = "", ImageTransparency = 0.76,
-            ScaleType = Enum.ScaleType.Stretch, Active = false, ZIndex = z})
-        corner(overlay, 10)
-        YinIcons.get("spotify-glass", function(image) if overlay.Parent then overlay.Image = image end end)
-    end
-
-    -- Fondo continuo y geometría temporal mientras Spotify está seleccionado.
-    do
-        local A = {Active = false, Cover = "", Saved = {}}
-        Window._SpotifyAmbient = A
-        A.Frame = mk("Frame", {
-            Name = "SpotifyAmbient"
