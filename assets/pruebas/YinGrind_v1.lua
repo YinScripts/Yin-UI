@@ -96,6 +96,8 @@ local function soltar(self, root, saltar)
 	end)
 	local vy = saltar and G.JumpUp or math.max(10, v.Y)
 	root.AssemblyLinearVelocity = Vector3.new(v.X, vy, v.Z)
+	-- el juego pisa la subida en los frames siguientes: se sostiene unos frames (restando la gravedad)
+	G.subida, G.subidaT = vy, os.clock()
 	fx(root, false)
 end
 
@@ -106,6 +108,15 @@ local function paso(self, dt)
 	local reg = self.DataRegistry
 	if not G.grinding then
 		hud(false)
+		if G.subida then
+			local t = os.clock() - G.subidaT
+			if t > .12 then G.subida = nil
+			else
+				local quiere = G.subida - WS.Gravity * t
+				local v = root.AssemblyLinearVelocity
+				if v.Y < quiere then root.AssemblyLinearVelocity = Vector3.new(v.X, quiere, v.Z) end
+			end
+		end
 		if G.cool and os.clock() < G.cool then return end
 		if root.AssemblyLinearVelocity.Y > 8 then return end -- subiendo: todavia no
 		filtro(char)
