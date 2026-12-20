@@ -5,7 +5,7 @@
 local SS = game:GetService("ServerStorage")
 local IS = game:GetService("InsertService")
 
-local PACKS = {95829324064454, 124879033846896} -- JunglaNatural, JunglaObjetos (subidos 19/12)
+local PACKS = {95829324064454, 124879033846896, 130092878461046} -- JunglaNatural, JunglaObjetos (19/12), JunglaAgua (20/12: el agua como una sola malla plana)
 local TEX = {madera = 71241699768280, paja = 113568975444563, chapa_militar = 92216088486485, oxido = 89538512656828,
 	roca = 77603095125031, corteza = 125070200522580}
 local PASTO, BARRO = 109850963981384, 132766680161452
@@ -225,15 +225,26 @@ return function()
 		end
 	end
 	for _, c in ipairs(LAYOUT.charcos) do redondo(c[1], c[2], c[3]) end
-	-- 20/12 (Nick: el agua se veia poco profesional): las partes de agua quedan invisibles (solo sirven para los pasos) y el agua
-	-- que se ve es agua de Terrain que pone cada cliente (RunNextPasosAgua) con estos datos.
-	local datosAgua = {rios = {}, charcos = LAYOUT.charcos}
-	for _, rio in ipairs(LAYOUT.rios) do
-		local pts = {}
-		for i = 1, #rio do pts[i] = rio[i] end
-		table.insert(datosAgua.rios, {r = rio.r, pts = pts})
+	-- 20/12 (Nick: el agua se veia poco profesional y el agua de Terrain hacia bultos): las partes de agua quedan invisibles (solo sirven
+	-- para los pasos) y el agua que se ve es UNA malla plana sin solapes (generador/jungla_agua.py, mismo dibujo de rios y charcos).
+	local tAgua = P:FindFirstChild("AguaJungla")
+	if tAgua then
+		local m = tAgua:Clone()
+		local _, tamA = m:GetBoundingBox()
+		if tamA.X > 1 and math.abs(tamA.X - 625.96) > 1 then pcall(function() m:ScaleTo(m:GetScale() * 625.96 / tamA.X) end) end
+		m:PivotTo(CFrame.new(0, AGUA_Y, 0.5)) -- centro de la malla (JunglaAgua_info.json)
+		for _, q in ipairs(m:GetDescendants()) do
+			if q:IsA("MeshPart") then
+				q.Color = Color3.fromRGB(78, 140, 140)
+				q.Material = Enum.Material.Glass
+				q.Transparency = 0.3
+				q.Reflectance = 0.15
+				q.CastShadow = false
+				q.CanCollide, q.CanQuery, q.CanTouch = false, false, false
+			end
+		end
+		m.Parent = carpetaAgua.Parent
 	end
-	mapa:SetAttribute("Agua", game:GetService("HttpService"):JSONEncode(datosAgua))
 
 	-- ===== objetos fijos =====
 	local ocupado = {}
