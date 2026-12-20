@@ -1,6 +1,6 @@
 -- Yin UI: descarga concurrente con límite de trabajadores
 -- Versión fija: evita mezclar fragmentos de distintas actualizaciones en caché.
-local base = "https://raw.githubusercontent.com/YinScripts/Yin-UI/18c8df29b7e7b24994a9d2f93e84e0003297c41d/dist/partes/"
+local base = "https://raw.githubusercontent.com/YinScripts/Yin-UI/655e3e50b3bac698e858ba1589bd724ff660f876/dist/partes/"
 local total, workers = 46, 6
 local function yyXor(s)
     local KEY = { 121, 55, 81, 33, 107, 90, 50, 35, 112, 76, 57, 118, 72, 52 }
