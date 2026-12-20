@@ -165,10 +165,11 @@ return function(window, opts)
     local busy=false
     local adminKey=nil
     local nextCursor=nil
-    local function call(method,path,body,secret)
+    local function call(method,path,body,secret,ownerToken)
         local config={Url=opts.apiUrl..path,Method=method,Headers={["Content-Type"]="application/json",["X-Yin-User-Id"]=tostring(player.UserId)}}
         if body then config.Body=http:JSONEncode(body) end
         if secret then config.Headers.Authorization="Bearer "..secret end
+        if ownerToken then config.Headers["X-Yin-Owner-Token"]=ownerToken end
         local response=opts.request(config)
         if type(response) ~= "table" then error("Respuesta no disponible") end
         local code=tonumber(response.StatusCode or response.Status or 0) or 0
@@ -176,6 +177,22 @@ return function(window, opts)
         return http:JSONDecode(response.Body or "")
     end
     local searchableCards={}
+    -- 20/12: tokens de dueño (el servidor los da una sola vez al publicar): permiten borrar tus propias publicaciones
+    local OWNER_FILE="yyc/comu_owner.json"
+    local ownerTokens={}
+    pcall(function()
+        if type(isfile)=="function" and isfile(OWNER_FILE) then
+            local d=http:JSONDecode(readfile(OWNER_FILE))
+            if type(d)=="table" then ownerTokens=d end
+        end
+    end)
+    local function saveTokens()
+        pcall(function()
+            if type(writefile)~="function" then return end
+            if type(makefolder)=="function" and type(isfolder)=="function" and not isfolder("yyc") then makefolder("yyc") end
+            writefile(OWNER_FILE,http:JSONEncode(ownerTokens))
+        end)
+    end
     local function filterCards()
         local query=string.lower(search.Text or ""):match("^%s*(.-)%s*$")
         local visible=0
@@ -183,7 +200,7 @@ return function(window, opts)
             local matches=(query=="" or string.find(entry.text,query,1,true)~=nil) and (sortMode~="mine" or entry.mine)
             entry.card.Visible=matches
             if matches then visible=visible+1 end
-            entry.card.LayoutOrder=sortMode=="likes" and (-(entry.likes or 0)*10000+entry.idx) or entry.idx
+            entry.card.LayoutOrder=entry.idx
         end
         if query~="" then
             say(tostring(visible).." resultados en publicaciones cargadas",tostring(visible).." results in loaded posts")
@@ -191,11 +208,20 @@ return function(window, opts)
             if #searchableCards==0 then say("Todavía no hay publicaciones.","No posts yet.") else say(tostring(#searchableCards).." publicaciones cargadas",tostring(#searchableCards).." posts loaded") end
         end
     end
-    search:GetPropertyChangedSignal("Text"):Connect(filterCards)
-    sortButton.MouseButton1Click:Connect(function()
-        sortMode=sortMode=="new" and "likes" or (sortMode=="likes" and "mine" or "new")
-        if sortMode=="new" then tr(sortButton,"Nuevos","Newest") elseif sortMode=="likes" then tr(sortButton,"Más ♥","Most ♥") else tr(sortButton,"Mías","Mine") end
+    -- busqueda: filtra al instante lo cargado y, si dejás de escribir 0.7 s, busca en TODAS las publicaciones (servidor)
+    local searchSeq=0
+    local showPosts
+    search:GetPropertyChangedSignal("Text"):Connect(function()
         filterCards()
+        searchSeq=searchSeq+1
+        local mySeq=searchSeq
+        task.delay(0.7,function() if mySeq==searchSeq and showPosts then showPosts() end end)
+    end)
+    sortButton.MouseButton1Click:Connect(function()
+        sortMode=sortMode=="new" and "likes" or (sortMode=="likes" and "applies" or (sortMode=="applies" and "mine" or "new"))
+        if sortMode=="new" then tr(sortButton,"Nuevos","Newest") elseif sortMode=="likes" then tr(sortButton,"Más ♥","Most ♥")
+        elseif sortMode=="applies" then tr(sortButton,"Más usados","Most used") else tr(sortButton,"Mías","Mine") end
+        if showPosts then showPosts() end
     end)
     -- 20/12: fecha de la publicacion ("hace 2 h"); createdAt puede venir en ms, en s o como texto ISO
     local function ago(v)
@@ -244,11 +270,16 @@ return function(window, opts)
         selectedBuiltin=list[builtinIndex].id
         tr(builtinButton,"Función: "..tostring(list[builtinIndex].name or selectedBuiltin),"Function: "..tostring(list[builtinIndex].name or selectedBuiltin))
     end)
-    local function showPosts(append)
+    function showPosts(append)
         if busy then return end
         if append and not nextCursor then return end
-        local path=filter=="all" and "/posts" or "/posts?category="..filter
-        if append then path=path..(filter=="all" and "?" or "&").."before="..nextCursor end
+        local params={}
+        if filter~="all" then params[#params+1]="category="..filter end
+        if sortMode=="likes" or sortMode=="applies" then params[#params+1]="sort="..sortMode end
+        local q=(search.Text or ""):match("^%s*(.-)%s*$")
+        if q~="" then params[#params+1]="q="..http:UrlEncode(q) end
+        if append then params[#params+1]="before="..nextCursor end
+        local path="/posts"..(#params>0 and ("?"..table.concat(params,"&")) or "")
         if not append then nextCursor=nil;loadMore.Visible=false;clearCards() end
         busy=true
         say("Cargando publicaciones...","Loading posts...")
@@ -276,11 +307,39 @@ return function(window, opts)
                 local authorId=tostring(post.authorId or "")
                 local authorName=tostring(post.author or "Desconocido")
                 local header=add("Frame",{Name="PostHeader",Size=UDim2.new(1,0,0,36),BackgroundTransparency=1,LayoutOrder=1},card)
+                -- 20/12: reportar (tocar 2 veces). Con 5 reportes el servidor la oculta del feed
+                if authorId~=tostring(player.UserId) and type(post.id)=="string" and #post.id==36 then
+                    local flag=add("TextButton",{Name="ReportButton",Size=UDim2.fromOffset(34,34),Position=UDim2.new(1,-34,0,1),
+                        BackgroundTransparency=1,Text="⚑",TextColor3=Color3.fromRGB(170,170,180),Font=Enum.Font.GothamBold,TextSize=18,AutoButtonColor=true},header)
+                    style(flag,"dim")
+                    local armed,sent=false,false
+                    flag.MouseButton1Click:Connect(function()
+                        if sent then return end
+                        if not armed then
+                            armed=true
+                            say("Tocá la bandera otra vez para reportar esta publicación.","Tap the flag again to report this post.")
+                            task.delay(4,function() armed=false end)
+                            return
+                        end
+                        sent=true
+                        task.spawn(function()
+                            local okR,res=pcall(call,"POST","/posts/"..post.id.."/report",{userId=tostring(player.UserId),reason="Reportado desde Yin Yang"})
+                            if okR and type(res)=="table" and (res.reported or res.duplicate) then
+                                if res.duplicate then say("Ya habías reportado esta publicación.","You already reported this post.")
+                                else say("Reporte enviado. Gracias.","Report sent. Thanks.") end
+                                flag.TextColor3=Color3.fromRGB(255,90,90)
+                            else
+                                sent=false
+                                say("No se pudo enviar el reporte.","Couldn't send the report.")
+                            end
+                        end)
+                    end)
+                end
                 local avatar=add("ImageLabel",{Name="AuthorAvatar",Size=UDim2.fromOffset(36,36),Position=UDim2.fromOffset(0,0),
                     BackgroundTransparency=0.45,Image=authorId:match("^%d+$") and ("rbxthumb://type=AvatarHeadShot&id="..authorId.."&w=150&h=150") or ""},header)
                 add("UICorner",{CornerRadius=UDim.new(1,0)},avatar);style(avatar,"card")
                 local whenEs,whenEn=ago(post.createdAt)
-                local authorLabel=add("TextLabel",{Name="AuthorName",Size=UDim2.new(1,-46,whenEs and 0.55 or 1,0),Position=UDim2.fromOffset(46,0),
+                local authorLabel=add("TextLabel",{Name="AuthorName",Size=UDim2.new(1,-84,whenEs and 0.55 or 1,0),Position=UDim2.fromOffset(46,0),
                     BackgroundTransparency=1,Text="@"..authorName,RichText=false,TextTruncate=Enum.TextTruncate.AtEnd,
                     TextColor3=Color3.fromRGB(240,240,245),Font=Enum.Font.GothamBold,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left},header)
                 style(authorLabel,"text")
@@ -334,7 +393,8 @@ return function(window, opts)
                     text=string.lower(tostring(post.title or "").." "..tostring(post.description or "").." "..authorName)}
                 searchableCards[#searchableCards+1]=entry
                 local isCode=post.category=="toggle" and type(post.data)=="table" and type(post.data.action)=="table" and post.data.action.type=="code"
-                local canDelete=adminKey and type(post.id)=="string" and post.id:match("^[%da-fA-F%-]+$") and #post.id==36
+                local myToken=type(post.id)=="string" and ownerTokens[post.id] or nil
+                local canDelete=(adminKey or myToken) and type(post.id)=="string" and post.id:match("^[%da-fA-F%-]+$") and #post.id==36
                 local actionRow=add("Frame",{Name="PostActions",Size=UDim2.new(1,0,0,40),BackgroundTransparency=1,LayoutOrder=6},card)
                 local likeButton=add("TextButton",{Name="LikeButton",Size=UDim2.fromOffset(88,40),BackgroundTransparency=1,
                     Text="",AutoButtonColor=true},actionRow)
@@ -346,6 +406,12 @@ return function(window, opts)
                 local liked=post.liked==true
                 local count=math.max(0,tonumber(post.likes) or 0)
                 style(countLabel,"text")
+                -- 20/12: cuantas veces se aplico (cada usuario cuenta una vez)
+                local applies=math.max(0,tonumber(post.applies) or 0)
+                local appliesLabel=add("TextLabel",{Name="ApplyCount",Size=UDim2.fromOffset(70,40),Position=UDim2.fromOffset(92,0),
+                    BackgroundTransparency=1,Text="✓ "..applies,TextColor3=Color3.fromRGB(200,200,205),Font=Enum.Font.GothamBold,
+                    TextSize=13,TextXAlignment=Enum.TextXAlignment.Left,Visible=post.category~="other"},actionRow)
+                style(appliesLabel,"dim")
                 local function paintLike()
                     entry.likes=count
                     countLabel.Text=tostring(count)
@@ -391,6 +457,14 @@ return function(window, opts)
                         end
                         if type(opts.apply)~="function" then say("Aplicar todavía no está disponible.","Apply is not available yet.");return end
                         local okApply,result,reason=pcall(opts.apply,post.category,post.data,post.title)
+                        if okApply and result~=false and type(post.id)=="string" and #post.id==36 then
+                            task.spawn(function()
+                                local okA,res=pcall(call,"POST","/posts/"..post.id.."/apply",{userId=tostring(player.UserId)})
+                                if okA and type(res)=="table" and tonumber(res.applies) and appliesLabel.Parent then
+                                    applies=math.max(0,tonumber(res.applies));appliesLabel.Text="✓ "..applies
+                                end
+                            end)
+                        end
                         if okApply and result~=false then if type(reason)=="string" then say(reason,reason) else say("Aplicado.","Applied.") end
                         elseif okApply and type(reason)=="string" then say(reason,reason) else say("No se pudo aplicar.","Couldn't apply.") end
                     end)
@@ -401,7 +475,7 @@ return function(window, opts)
                     remove.Position=UDim2.new(1,-112,0,1)
                     local confirmDelete=false
                     remove.MouseButton1Click:Connect(function()
-                        if busy or not adminKey then return end
+                        if busy or not (adminKey or myToken) then return end
                         if not confirmDelete then
                             confirmDelete=true
                             tr(remove,"¿Eliminar?","Delete?")
@@ -410,9 +484,10 @@ return function(window, opts)
                         end
                         busy=true
                         say("Eliminando publicación...","Deleting post...")
-                        local secret=adminKey
+                        local secret=not myToken and adminKey or nil
                         task.spawn(function()
-                            local okDelete,result=pcall(call,"DELETE","/posts/"..post.id,nil,secret)
+                            local okDelete,result=pcall(call,"DELETE","/posts/"..post.id,nil,secret,myToken)
+                            if okDelete and type(result)=="table" and result.deleted==true and myToken then ownerTokens[post.id]=nil;saveTokens() end
                             if not root.Parent then return end
                             busy=false
                             if okDelete and type(result)=="table" and result.deleted==true then
@@ -420,7 +495,7 @@ return function(window, opts)
                                 say("Publicación eliminada.","Post deleted.")
                                 showPosts()
                             else
-                                say("No se pudo eliminar. Revisá la clave.","Couldn't delete. Check the key.")
+                                say("No se pudo eliminar.","Couldn't delete.")
                             end
                         end)
                     end)
@@ -526,7 +601,10 @@ return function(window, opts)
         busy=true
         say("Publicando...","Publishing...")
         task.spawn(function()
-            local success=pcall(call,"POST","/posts",body)
+            local success,created=pcall(call,"POST","/posts",body)
+            if success and type(created)=="table" and type(created.id)=="string" and type(created.ownerToken)=="string" then
+                ownerTokens[created.id]=created.ownerToken;saveTokens()
+            end
             if not root.Parent then return end
             busy=false
             if success then say("Publicado.","Published.") else say("No se pudo publicar. Revisá los datos.","Couldn't publish. Check the data.") end

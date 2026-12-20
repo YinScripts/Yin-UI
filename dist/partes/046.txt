@@ -1,4 +1,29 @@
-ts") end
+ltinIndex].name or selectedBuiltin),"Function: "..tostring(list[builtinIndex].name or selectedBuiltin))
+    end)
+    function showPosts(append)
+        if busy then return end
+        if append and not nextCursor then return end
+        local params={}
+        if filter~="all" then params[#params+1]="category="..filter end
+        if sortMode=="likes" or sortMode=="applies" then params[#params+1]="sort="..sortMode end
+        local q=(search.Text or ""):match("^%s*(.-)%s*$")
+        if q~="" then params[#params+1]="q="..http:UrlEncode(q) end
+        if append then params[#params+1]="before="..nextCursor end
+        local path="/posts"..(#params>0 and ("?"..table.concat(params,"&")) or "")
+        if not append then nextCursor=nil;loadMore.Visible=false;clearCards() end
+        busy=true
+        say("Cargando publicaciones...","Loading posts...")
+        task.spawn(function()
+            local ok,res=pcall(call,"GET",path)
+            if not root.Parent then return end
+            if not ok or type(res) ~= "table" or type(res.posts) ~= "table" then
+                say("No se pudo cargar la comunidad.","Couldn't load the community.")
+                busy=false
+                return
+            end
+            nextCursor=type(res.nextCursor)=="string" and res.nextCursor:match("^%d+$") and res.nextCursor or nil
+            loadMore.Visible=nextCursor~=nil
+            if #res.posts == 0 then say("Todavía no hay publicaciones.","No posts yet.") else say(tostring(#res.posts).." publicaciones",tostring(#res.posts).." posts") end
             for _,post in ipairs(res.posts) do
                 local imageValue=tostring(post.image or ""):match("^%s*(.-)%s*$")
                 local hasImage=imageValue~=""
@@ -12,11 +37,39 @@ ts") end
                 local authorId=tostring(post.authorId or "")
                 local authorName=tostring(post.author or "Desconocido")
                 local header=add("Frame",{Name="PostHeader",Size=UDim2.new(1,0,0,36),BackgroundTransparency=1,LayoutOrder=1},card)
+                -- 20/12: reportar (tocar 2 veces). Con 5 reportes el servidor la oculta del feed
+                if authorId~=tostring(player.UserId) and type(post.id)=="string" and #post.id==36 then
+                    local flag=add("TextButton",{Name="ReportButton",Size=UDim2.fromOffset(34,34),Position=UDim2.new(1,-34,0,1),
+                        BackgroundTransparency=1,Text="⚑",TextColor3=Color3.fromRGB(170,170,180),Font=Enum.Font.GothamBold,TextSize=18,AutoButtonColor=true},header)
+                    style(flag,"dim")
+                    local armed,sent=false,false
+                    flag.MouseButton1Click:Connect(function()
+                        if sent then return end
+                        if not armed then
+                            armed=true
+                            say("Tocá la bandera otra vez para reportar esta publicación.","Tap the flag again to report this post.")
+                            task.delay(4,function() armed=false end)
+                            return
+                        end
+                        sent=true
+                        task.spawn(function()
+                            local okR,res=pcall(call,"POST","/posts/"..post.id.."/report",{userId=tostring(player.UserId),reason="Reportado desde Yin Yang"})
+                            if okR and type(res)=="table" and (res.reported or res.duplicate) then
+                                if res.duplicate then say("Ya habías reportado esta publicación.","You already reported this post.")
+                                else say("Reporte enviado. Gracias.","Report sent. Thanks.") end
+                                flag.TextColor3=Color3.fromRGB(255,90,90)
+                            else
+                                sent=false
+                                say("No se pudo enviar el reporte.","Couldn't send the report.")
+                            end
+                        end)
+                    end)
+                end
                 local avatar=add("ImageLabel",{Name="AuthorAvatar",Size=UDim2.fromOffset(36,36),Position=UDim2.fromOffset(0,0),
                     BackgroundTransparency=0.45,Image=authorId:match("^%d+$") and ("rbxthumb://type=AvatarHeadShot&id="..authorId.."&w=150&h=150") or ""},header)
                 add("UICorner",{CornerRadius=UDim.new(1,0)},avatar);style(avatar,"card")
                 local whenEs,whenEn=ago(post.createdAt)
-                local authorLabel=add("TextLabel",{Name="AuthorName",Size=UDim2.new(1,-46,whenEs and 0.55 or 1,0),Position=UDim2.fromOffset(46,0),
+                local authorLabel=add("TextLabel",{Name="AuthorName",Size=UDim2.new(1,-84,whenEs and 0.55 or 1,0),Position=UDim2.fromOffset(46,0),
                     BackgroundTransparency=1,Text="@"..authorName,RichText=false,TextTruncate=Enum.TextTruncate.AtEnd,
                     TextColor3=Color3.fromRGB(240,240,245),Font=Enum.Font.GothamBold,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left},header)
                 style(authorLabel,"text")
@@ -70,7 +123,8 @@ ts") end
                     text=string.lower(tostring(post.title or "").." "..tostring(post.description or "").." "..authorName)}
                 searchableCards[#searchableCards+1]=entry
                 local isCode=post.category=="toggle" and type(post.data)=="table" and type(post.data.action)=="table" and post.data.action.type=="code"
-                local canDelete=adminKey and type(post.id)=="string" and post.id:match("^[%da-fA-F%-]+$") and #post.id==36
+                local myToken=type(post.id)=="string" and ownerTokens[post.id] or nil
+                local canDelete=(adminKey or myToken) and type(post.id)=="string" and post.id:match("^[%da-fA-F%-]+$") and #post.id==36
                 local actionRow=add("Frame",{Name="PostActions",Size=UDim2.new(1,0,0,40),BackgroundTransparency=1,LayoutOrder=6},card)
                 local likeButton=add("TextButton",{Name="LikeButton",Size=UDim2.fromOffset(88,40),BackgroundTransparency=1,
                     Text="",AutoButtonColor=true},actionRow)
@@ -82,6 +136,12 @@ ts") end
                 local liked=post.liked==true
                 local count=math.max(0,tonumber(post.likes) or 0)
                 style(countLabel,"text")
+                -- 20/12: cuantas veces se aplico (cada usuario cuenta una vez)
+                local applies=math.max(0,tonumber(post.applies) or 0)
+                local appliesLabel=add("TextLabel",{Name="ApplyCount",Size=UDim2.fromOffset(70,40),Position=UDim2.fromOffset(92,0),
+                    BackgroundTransparency=1,Text="✓ "..applies,TextColor3=Color3.fromRGB(200,200,205),Font=Enum.Font.GothamBold,
+                    TextSize=13,TextXAlignment=Enum.TextXAlignment.Left,Visible=post.category~="other"},actionRow)
+                style(appliesLabel,"dim")
                 local function paintLike()
                     entry.likes=count
                     countLabel.Text=tostring(count)
@@ -127,6 +187,14 @@ ts") end
                         end
                         if type(opts.apply)~="function" then say("Aplicar todavía no está disponible.","Apply is not available yet.");return end
                         local okApply,result,reason=pcall(opts.apply,post.category,post.data,post.title)
+                        if okApply and result~=false and type(post.id)=="string" and #post.id==36 then
+                            task.spawn(function()
+                                local okA,res=pcall(call,"POST","/posts/"..post.id.."/apply",{userId=tostring(player.UserId)})
+                                if okA and type(res)=="table" and tonumber(res.applies) and appliesLabel.Parent then
+                                    applies=math.max(0,tonumber(res.applies));appliesLabel.Text="✓ "..applies
+                                end
+                            end)
+                        end
                         if okApply and result~=false then if type(reason)=="string" then say(reason,reason) else say("Aplicado.","Applied.") end
                         elseif okApply and type(reason)=="string" then say(reason,reason) else say("No se pudo aplicar.","Couldn't apply.") end
                     end)
@@ -137,7 +205,7 @@ ts") end
                     remove.Position=UDim2.new(1,-112,0,1)
                     local confirmDelete=false
                     remove.MouseButton1Click:Connect(function()
-                        if busy or not adminKey then return end
+                        if busy or not (adminKey or myToken) then return end
                         if not confirmDelete then
                             confirmDelete=true
                             tr(remove,"¿Eliminar?","Delete?")
@@ -146,9 +214,10 @@ ts") end
                         end
                         busy=true
                         say("Eliminando publicación...","Deleting post...")
-                        local secret=adminKey
+                        local secret=not myToken and adminKey or nil
                         task.spawn(function()
-                            local okDelete,result=pcall(call,"DELETE","/posts/"..post.id,nil,secret)
+                            local okDelete,result=pcall(call,"DELETE","/posts/"..post.id,nil,secret,myToken)
+                            if okDelete and type(result)=="table" and result.deleted==true and myToken then ownerTokens[post.id]=nil;saveTokens() end
                             if not root.Parent then return end
                             busy=false
                             if okDelete and type(result)=="table" and result.deleted==true then
@@ -156,7 +225,7 @@ ts") end
                                 say("Publicación eliminada.","Post deleted.")
                                 showPosts()
                             else
-                                say("No se pudo eliminar. Revisá la clave.","Couldn't delete. Check the key.")
+                                say("No se pudo eliminar.","Couldn't delete.")
                             end
                         end)
                     end)
@@ -262,7 +331,10 @@ ts") end
         busy=true
         say("Publicando...","Publishing...")
         task.spawn(function()
-            local success=pcall(call,"POST","/posts",body)
+            local success,created=pcall(call,"POST","/posts",body)
+            if success and type(created)=="table" and type(created.id)=="string" and type(created.ownerToken)=="string" then
+                ownerTokens[created.id]=created.ownerToken;saveTokens()
+            end
             if not root.Parent then return end
             busy=false
             if success then say("Publicado.","Published.") else say("No se pudo publicar. Revisá los datos.","Couldn't publish. Check the data.") end
@@ -648,122 +720,4 @@ return function(host)
     end
     function store.forget(id,title)
         if not writable then return false end
-        for i,item in ipairs(records) do
-            if same(item,id,title) then
-                table.remove(records,i)
-                if not save() then table.insert(records,i,item);return false end
-                return true
-            end
-        end
-        return false
-    end
-    return store
-end
-
-        end)()
-        local makeHooks = (function()
--- Conecta el registro privado de Yin-UI al adaptador de temas.
--- La integración debe aportar persistencia con confirmación de escritura.
-return function(runtime)
-    assert(type(runtime) == "table", "Falta registro de Yin-UI")
-    for _, name in ipairs({"currentName", "paletteToArray", "applyRuntime", "clearRuntime", "persist", "setTheme"}) do
-        assert(type(runtime[name]) == "function", "Falta función: " .. name)
-    end
-    assert(type(runtime.customThemes) == "table" and type(runtime.customOrder) == "table", "Falta registro de temas personalizados")
-    assert(type(runtime.palettes) == "table", "Faltan paletas")
-    local keys = {"Background", "Secondary", "AccentOff", "Text", "TextDim", "Stroke", "Accent", "ToggleOn"}
-    local function removeOrder(name)
-        for i = #runtime.customOrder, 1, -1 do
-            if runtime.customOrder[i] == name then table.remove(runtime.customOrder, i) end
-        end
-    end
-    local function refresh()
-        if type(runtime.refresh) == "function" then pcall(runtime.refresh) end
-    end
-    local host = {}
-    function host.getCurrentTheme()
-        local name = runtime.currentName()
-        if type(name) ~= "string" then return nil, nil end
-        local custom = runtime.customThemes[name]
-        if custom then return name, custom end
-        local source = runtime.palettes[name]
-        if type(source) ~= "table" then return nil, nil end
-        local out = {}
-        for _, key in ipairs(keys) do
-            local ok, value = pcall(runtime.paletteToArray, source[key])
-            if not ok or type(value) ~= "table" then return nil, nil end
-            out[key] = value
-        end
-        local background = type(runtime.backgrounds) == "table" and runtime.backgrounds[name] or ""
-        local video = type(runtime.videos) == "table" and runtime.videos[name] or nil
-        local sound = type(runtime.sounds) == "table" and runtime.sounds[name] or ""
-        local icons = type(runtime.icons) == "table" and runtime.icons[name] or nil
-        return name, {Palette=out, Background=background or "", Sound=sound or "",
-            Video=type(video) == "table" and video.Id or "",
-            VideoLooped=type(video) ~= "table" or video.Looped ~= false,
-            VideoVolume=type(video) == "table" and video.Volume or 0,
-            TabIcons=icons}
-    end
-    function host.themeExists(name)
-        return runtime.customThemes[name] ~= nil or runtime.palettes[name] ~= nil
-    end
-    function host.installTheme(name, data)
-        if host.themeExists(name) then return false end
-        local applied, result = pcall(runtime.applyRuntime, name, data)
-        if not applied or result ~= true then pcall(runtime.clearRuntime, name); return false end
-        runtime.customThemes[name] = data
-        table.insert(runtime.customOrder, name)
-        local saved, persisted = pcall(runtime.persist)
-        if not saved or persisted ~= true then
-            runtime.customThemes[name] = nil
-            removeOrder(name)
-            pcall(runtime.clearRuntime, name)
-            return false
-        end
-        refresh()
-        return true
-    end
-    function host.activateTheme(name)
-        local ok, result = pcall(runtime.setTheme, name)
-        return ok and result ~= false
-    end
-    function host.removeTheme(name)
-        local previous = runtime.customThemes[name]
-        if previous == nil then return false end
-        local position
-        for i, value in ipairs(runtime.customOrder) do if value == name then position = i; break end end
-        runtime.customThemes[name] = nil
-        removeOrder(name)
-        pcall(runtime.clearRuntime, name)
-        local ok, saved = pcall(runtime.persist)
-        if not ok or saved ~= true then
-            runtime.customThemes[name] = previous
-            table.insert(runtime.customOrder, position or (#runtime.customOrder + 1), name)
-            pcall(runtime.applyRuntime, name, previous)
-            refresh()
-            return false
-        end
-        refresh()
-        return true
-    end
-    return host
-end
-
-        end)()
-        local makePersist = (function()
--- Confirma escritura y lectura; conserva una copia previa antes de reemplazarla.
--- Las funciones se inyectan desde Yin-UI para poder comprobar su disponibilidad.
-return function(io)
-    assert(type(io) == "table" and type(io.path) == "string", "Falta ruta")
-    for _, key in ipairs({"encode", "read", "write", "exists", "snapshot"}) do
-        assert(type(io[key]) == "function", "Falta función: " .. key)
-    end
-    local path = io.path
-    local backup = path .. ".comunidad.bak"
-    local function read(pathname)
-        local ok, value = pcall(io.read, pathname)
-        if ok and type(value) == "string" then return value end
-        return nil
-    end
-    local function writeChecked(pathname, value)
-    
+        for i,item in ipairs(records)

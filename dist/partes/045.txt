@@ -779,10 +779,11 @@ return function(window, opts)
     local busy=false
     local adminKey=nil
     local nextCursor=nil
-    local function call(method,path,body,secret)
+    local function call(method,path,body,secret,ownerToken)
         local config={Url=opts.apiUrl..path,Method=method,Headers={["Content-Type"]="application/json",["X-Yin-User-Id"]=tostring(player.UserId)}}
         if body then config.Body=http:JSONEncode(body) end
         if secret then config.Headers.Authorization="Bearer "..secret end
+        if ownerToken then config.Headers["X-Yin-Owner-Token"]=ownerToken end
         local response=opts.request(config)
         if type(response) ~= "table" then error("Respuesta no disponible") end
         local code=tonumber(response.StatusCode or response.Status or 0) or 0
@@ -790,6 +791,22 @@ return function(window, opts)
         return http:JSONDecode(response.Body or "")
     end
     local searchableCards={}
+    -- 20/12: tokens de dueño (el servidor los da una sola vez al publicar): permiten borrar tus propias publicaciones
+    local OWNER_FILE="yyc/comu_owner.json"
+    local ownerTokens={}
+    pcall(function()
+        if type(isfile)=="function" and isfile(OWNER_FILE) then
+            local d=http:JSONDecode(readfile(OWNER_FILE))
+            if type(d)=="table" then ownerTokens=d end
+        end
+    end)
+    local function saveTokens()
+        pcall(function()
+            if type(writefile)~="function" then return end
+            if type(makefolder)=="function" and type(isfolder)=="function" and not isfolder("yyc") then makefolder("yyc") end
+            writefile(OWNER_FILE,http:JSONEncode(ownerTokens))
+        end)
+    end
     local function filterCards()
         local query=string.lower(search.Text or ""):match("^%s*(.-)%s*$")
         local visible=0
@@ -797,7 +814,7 @@ return function(window, opts)
             local matches=(query=="" or string.find(entry.text,query,1,true)~=nil) and (sortMode~="mine" or entry.mine)
             entry.card.Visible=matches
             if matches then visible=visible+1 end
-            entry.card.LayoutOrder=sortMode=="likes" and (-(entry.likes or 0)*10000+entry.idx) or entry.idx
+            entry.card.LayoutOrder=entry.idx
         end
         if query~="" then
             say(tostring(visible).." resultados en publicaciones cargadas",tostring(visible).." results in loaded posts")
@@ -805,11 +822,20 @@ return function(window, opts)
             if #searchableCards==0 then say("Todavía no hay publicaciones.","No posts yet.") else say(tostring(#searchableCards).." publicaciones cargadas",tostring(#searchableCards).." posts loaded") end
         end
     end
-    search:GetPropertyChangedSignal("Text"):Connect(filterCards)
-    sortButton.MouseButton1Click:Connect(function()
-        sortMode=sortMode=="new" and "likes" or (sortMode=="likes" and "mine" or "new")
-        if sortMode=="new" then tr(sortButton,"Nuevos","Newest") elseif sortMode=="likes" then tr(sortButton,"Más ♥","Most ♥") else tr(sortButton,"Mías","Mine") end
+    -- busqueda: filtra al instante lo cargado y, si dejás de escribir 0.7 s, busca en TODAS las publicaciones (servidor)
+    local searchSeq=0
+    local showPosts
+    search:GetPropertyChangedSignal("Text"):Connect(function()
         filterCards()
+        searchSeq=searchSeq+1
+        local mySeq=searchSeq
+        task.delay(0.7,function() if mySeq==searchSeq and showPosts then showPosts() end end)
+    end)
+    sortButton.MouseButton1Click:Connect(function()
+        sortMode=sortMode=="new" and "likes" or (sortMode=="likes" and "applies" or (sortMode=="applies" and "mine" or "new"))
+        if sortMode=="new" then tr(sortButton,"Nuevos","Newest") elseif sortMode=="likes" then tr(sortButton,"Más ♥","Most ♥")
+        elseif sortMode=="applies" then tr(sortButton,"Más usados","Most used") else tr(sortButton,"Mías","Mine") end
+        if showPosts then showPosts() end
     end)
     -- 20/12: fecha de la publicacion ("hace 2 h"); createdAt puede venir en ms, en s o como texto ISO
     local function ago(v)
@@ -856,24 +882,4 @@ return function(window, opts)
         if not ok or type(list)~="table" or #list==0 then say("Todavía no hay funciones disponibles.","No functions available yet.");return end
         builtinIndex=builtinIndex % #list + 1
         selectedBuiltin=list[builtinIndex].id
-        tr(builtinButton,"Función: "..tostring(list[builtinIndex].name or selectedBuiltin),"Function: "..tostring(list[builtinIndex].name or selectedBuiltin))
-    end)
-    local function showPosts(append)
-        if busy then return end
-        if append and not nextCursor then return end
-        local path=filter=="all" and "/posts" or "/posts?category="..filter
-        if append then path=path..(filter=="all" and "?" or "&").."before="..nextCursor end
-        if not append then nextCursor=nil;loadMore.Visible=false;clearCards() end
-        busy=true
-        say("Cargando publicaciones...","Loading posts...")
-        task.spawn(function()
-            local ok,res=pcall(call,"GET",path)
-            if not root.Parent then return end
-            if not ok or type(res) ~= "table" or type(res.posts) ~= "table" then
-                say("No se pudo cargar la comunidad.","Couldn't load the community.")
-                busy=false
-                return
-            end
-            nextCursor=type(res.nextCursor)=="string" and res.nextCursor:match("^%d+$") and res.nextCursor or nil
-            loadMore.Visible=nextCursor~=nil
-            if #res.posts == 0 then say("Todavía no hay publicaciones.","No posts yet.") else say(tostring(#res.posts).." publicaciones",tostring(#res.posts).." pos
+        tr(builtinButton,"Función: "..tostring(list[bui
