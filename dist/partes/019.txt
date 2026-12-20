@@ -786,6 +786,24 @@
         end)
     end
     ScreenGui.Destroying:Connect(function() pcall(ui3dOff) end)
+    -- Convierte un punto de la pantalla (input.Position de UserInputService) al espacio de la ventana. En 2D es el mismo
+    -- punto; en 3D la ventana vive en el panel y su AbsolutePosition es del panel, asi que se proyecta el toque sobre el
+    -- panel. Lo usan los deslizamientos de costado (Emote, All, Avatar) para saber si el dedo empezo sobre la pagina.
+    function Window.GuiPoint(pos)
+        local st = UI3D.State
+        if not st or not st.Part.Parent then return pos end
+        local cam = workspace.CurrentCamera
+        if not cam then return pos end
+        local part = st.Part
+        local ray = cam:ScreenPointToRay(pos.X, pos.Y)
+        local n = part.CFrame.LookVector
+        local den = ray.Direction:Dot(n)
+        if math.abs(den) < 1e-6 then return pos end
+        local t = (part.Position - ray.Origin):Dot(n) / den
+        local hitLocal = part.CFrame:PointToObjectSpace(ray.Origin + ray.Direction * t)
+        local PPS = st.Surf.PixelsPerStud
+        return Vector2.new((hitLocal.X + part.Size.X / 2) * PPS, (part.Size.Y / 2 - hitLocal.Y) * PPS)
+    end
     function Window.Get3DEnabled() return UI3D.Enabled end
     function Window.Set3DEnabled(on)
         UI3D.Enabled = on == true
@@ -855,33 +873,4 @@
         for _, t in pairs(Window.Tabs or {}) do
             local b = t.Button
             if b then
-                for _, n in ipairs({ "YYActiveGrad", "YYActiveBar", "YYActiveStroke" }) do
-                    local o = b:FindFirstChild(n)
-                    if o then o:Destroy() end
-                end
-            end
-        end
-        local b = activeTab and activeTab.Button
-        if not b then return end
-        mk("UIGradient", {
-            Name = "YYActiveGrad",
-            Rotation = 0,
-            Transparency = NumberSequence.new({
-                NumberSequenceKeypoint.new(0, 0),
-                NumberSequenceKeypoint.new(0.7, 0.25),
-                NumberSequenceKeypoint.new(1, 0.6),
-            }),
-        }, b)
-        local bar = mk("Frame", {
-            Name = "YYActiveBar",
-            AnchorPoint = Vector2.new(0, 0.5),
-            Position = UDim2.new(0, 3, 0.5, 0),
-            Size = UDim2.new(0, 3, 0.56, 0),
-            BackgroundColor3 = Theme.Accent,
-            BorderSizePixel = 0,
-            ZIndex = 10,
-        }, b)
-        corner(bar, 999)
-        mk("UIStroke", { Color = Theme.Accent, Thickness = 2, Transparency = 0.55 }, bar)
-        local st = mk("UIStroke", {
-            N
+                for _, n in ipairs({ "YY
