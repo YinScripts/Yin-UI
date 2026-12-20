@@ -116,17 +116,20 @@ local function paso(self, dt)
 end
 
 G.paso = paso
+-- 20/12: Evade ya NO llama Movement.Update (se probo contando llamadas): cada frame llama DoFunction, UpdateTerms, SetState...
+-- Se engancha DoFunction (despues del juego), con dt medido aca.
 if not G.hooked then
 	local Movement = require(RS.Objects.Game.Character.Client.Movement)
-	local old = Movement.Update
-	Movement.Update = function(self, dt, ...)
-		local r = old(self, dt, ...)
+	local old = Movement.DoFunction
+	Movement.DoFunction = function(self, ...)
+		local r = table.pack(old(self, ...))
 		if self.Character and self.Character == LP.Character then
+			local ahora = os.clock(); local dt = math.clamp(ahora - (G.ultimo or ahora), 1 / 240, 1 / 15); G.ultimo = ahora
 			G.mov = self
-			local ok, err = pcall(G.paso, self, dt or 1 / 60)
+			local ok, err = pcall(G.paso, self, dt)
 			if not ok and G.lastErr ~= err then G.lastErr = err; warn("[YinGrind] " .. tostring(err)) end
 		end
-		return r
+		return table.unpack(r, 1, r.n)
 	end
 	G.hooked = true
 end
