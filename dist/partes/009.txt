@@ -1,4 +1,52 @@
-local b = Btn(head, {AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -right, 0.5, 0), Size = UDim2.fromOffset(28, 28),
+,
+                BorderSizePixel = 0, Active = false, ZIndex = 0}, gui)
+        end
+        local parent = gui
+        if o.Modal then
+            W.Shade = Kit.New("TextButton", {Name = "Shade", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0),
+                BackgroundTransparency = 1, Text = "", AutoButtonColor = false}, gui)
+            W.Shade.Activated:Connect(function() W:Close() end)
+            parent = W.Shade
+        end
+        local auto = o.Height == nil
+        local frame = Kit.New(o.Modal and "TextButton" or "Frame", {Name = "Window", AnchorPoint = o.AnchorPoint or (o.Modal and Vector2.new(0.5, 0.5) or Vector2.new(0, 0)),
+            Position = o.Position or (o.Modal and UDim2.fromScale(0.5, 0.5) or UDim2.fromOffset(16, 110)),
+            Size = typeof(o.Width) == "UDim2" and o.Width or UDim2.new(0, o.Width or 300, typeof(o.Height) == "UDim" and o.Height.Scale or 0,
+                typeof(o.Height) == "UDim" and o.Height.Offset or (o.Height or 0)),
+            AutomaticSize = auto and Enum.AutomaticSize.Y or Enum.AutomaticSize.None, BackgroundTransparency = o.Transparency or 0.04,
+            BorderSizePixel = 0, Active = true, ClipsDescendants = not auto}, parent, {bg = "Background"})
+        if o.Modal then frame.Text = "" frame.AutoButtonColor = false end
+        Kit.Corner(frame, o.Radius or 18)
+        Kit.Stroke(frame, o.Modal and "Stroke" or "Accent", 1.5, o.Modal and 0.55 or 0.4)
+        if o.MinSize or o.MaxSize then
+            Kit.New("UISizeConstraint", {MinSize = o.MinSize or Vector2.new(0, 0), MaxSize = o.MaxSize or Vector2.new(math.huge, math.huge)}, frame)
+        end
+        W.Frame = frame
+        W.Scale = Kit.New("UIScale", {Scale = 0.9}, frame)
+
+        -- cabecera
+        local headH = o.HeaderHeight or ((o.Avatar or o.Subtitle) and 52 or 40)
+        local head = Btn(frame, {Name = "Header", Size = UDim2.new(1, 0, 0, headH), BackgroundTransparency = o.HeaderTransparency or 0.15, Text = ""},
+            o.FlatHeader and "Background" or "Secondary", "Text")
+        if o.FlatHeader then head.BackgroundTransparency = 1 end
+        Kit.Corner(head, o.Radius or 18)
+        if not o.FlatHeader then
+            -- tapa las esquinas de abajo de la cabecera
+            Kit.New("Frame", {Size = UDim2.new(1, 0, 0, 16), Position = UDim2.new(0, 0, 1, -16), BorderSizePixel = 0,
+                BackgroundTransparency = o.HeaderTransparency or 0.15}, head, {bg = "Secondary"})
+        end
+        W.Header = head
+        local x = 14
+        if o.Avatar then
+            local av = Kit.New("ImageLabel", {Position = UDim2.new(0, 12, 0.5, -20), Size = UDim2.fromOffset(40, 40), BorderSizePixel = 0,
+                Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(o.Avatar) .. "&w=150&h=150"}, head, {bg = "Secondary"})
+            Kit.Corner(av, 20)
+            Kit.Stroke(av, "Accent", 2, 0.2)
+            x = 60
+        end
+        local right = 12
+        local function headButton(text)
+            local b = Btn(head, {AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -right, 0.5, 0), Size = UDim2.fromOffset(28, 28),
                 TextSize = 14, Text = text}, "Background", "Text")
             Kit.Corner(b, 14)
             right = right + 34
@@ -691,71 +739,4 @@ end
 --        item = {n = {es, en}, s = {es, en}, h = {es, en} (opcional), sl = { {clave, es, en}, ... } (opcional), t = {etiqueta, ...}}
 --   Tags = {CLAVE = {es, en}}, TagColors = {CLAVE = Color3} (las demás usan el acento),
 --   T = function(es, en) (texto en el idioma actual), Badge = "?", Title = {es, en}, Subtitle = {es, en},
---   Placeholder = {es, en}, NotFound = function(busqueda) return es, en end, Start = clave de la pestaña inicial }
-do
-    local Kit = YinYang.Kit
-    local Page = Kit.Page
-    local function new(class, props, parent)
-        local o = Instance.new(class)
-        for k, v in pairs(props) do o[k] = v end
-        if parent then o.Parent = parent end
-        return o
-    end
-    local function round(inst, r) return new("UICorner", {CornerRadius = UDim.new(0, r)}, inst) end
-    local function lum(c)
-        local function ch(v) return v <= 0.03928 and v / 12.92 or ((v + 0.055) / 1.055) ^ 2.4 end
-        return 0.2126 * ch(c.R) + 0.7152 * ch(c.G) + 0.0722 * ch(c.B)
-    end
-    local function contrast(a, b)
-        local la, lb = lum(a), lum(b)
-        if la < lb then la, lb = lb, la end
-        return (la + 0.05) / (lb + 0.05)
-    end
-    -- acerca el color al blanco o al negro hasta que se lea bien sobre el fondo
-    local function readable(color, bg, need)
-        local target = getContrastColor(bg)
-        local c = color
-        for i = 1, 10 do
-            if contrast(c, bg) >= need then break end
-            c = color:Lerp(target, i / 10)
-        end
-        return c
-    end
-
-    function Page.Guide(page, o)
-        o = o or {}
-        local pal = Kit.Palette
-        local T = o.T or GetText
-        local GUIDE, TAGS, TAG_COLORS = o.Data or {}, o.Tags or {}, o.TagColors or {}
-        local TS = RealTweenService
-        local painted = {}
-        -- animaciones quietas con "Sin animaciones" / "Título, banner y vistas previas quietos" (Ajustes > Rendimiento)
-        local function still()
-            return PerfOpt and PerfOpt.Flags and (PerfOpt.Flags.NoAnimations or PerfOpt.Flags.NoDecorAnim) or false
-        end
-        local function tw(inst, t, props, style, dir)
-            local x = TS:Create(inst, TweenInfo.new(t, style or Enum.EasingStyle.Quint, dir or Enum.EasingDirection.Out), props)
-            x:Play()
-            return x
-        end
-        local function paintText(l)
-            local role, bgRole = l:GetAttribute("YYGuideRole"), l:GetAttribute("YYGuideBg")
-            local p = pal()
-            local bg = p[bgRole] or p.Secondary
-            local need = role == "TextDim" and 4.5 or 7
-            l.TextColor3 = readable(p[role] or p.Text, bg, need)
-            l.TextStrokeColor3 = bg
-            l.TextStrokeTransparency = 0.75
-        end
-        local function txt(parent, es, en, size, font, role, props, bgRole)
-            local l = new("TextLabel", {
-                BackgroundTransparency = 1, Text = T(es, en), TextSize = size, Font = font,
-                TextColor3 = pal()[role], TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true,
-                Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 12,
-            }, parent)
-            l:SetAttribute("TextSpanish", es)
-            l:SetAttribute("TextEnglish", en)
-            l:SetAttribute("YYGuideRole", role)
-            l:SetAttribute("YYGuideBg", bgRole or "Secondary")
-            l:SetAttribute("IgnoreTextEffect", true)
-            for k, v in
+--   Placeholder = {es, en}, NotFound = function(busqueda) return es, en end, Start = clave de la pestaña inicial

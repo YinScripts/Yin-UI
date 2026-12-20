@@ -1,4 +1,59 @@
-eCallbacks = {},
+if pendiente == cual then pendiente = nil end end)
+                return
+            end
+            pendiente = nil
+            local borrados = 0
+            for _, f in ipairs(Window.ResetFiles[cual] or {}) do
+                pcall(function()
+                    if type(isfile) == "function" and isfile(f) then
+                        if type(delfile) == "function" then delfile(f) else writefile(f, "") end
+                        borrados = borrados + 1
+                    end
+                end)
+            end
+            setStatus("Listo (" .. borrados .. " archivos). Se cierra la ventana: volvé a ejecutar el script.",
+                "Done (" .. borrados .. " files). The window will close: run the script again.")
+            -- se cierra para que nada vuelva a guardar los valores viejos antes de reiniciar
+            task.delay(2.5, function() pcall(function() Window:Destroy() end) end)
+        end
+        AutoTabAjustes:CreateButton("Restablecer estadísticas (tocá 2 veces)", "Reset stats (tap twice)", function()
+            restablecer("Stats", "las estadísticas", "the stats")
+        end)
+        AutoTabAjustes:CreateButton("Restablecer configuración (tocá 2 veces)", "Reset settings (tap twice)", function()
+            restablecer("Config", "la configuración", "the settings")
+        end)
+        seccion("perfiles")
+    end
+
+    -- Barra de secciones arriba de Ajustes. Lo que se agregue después (avisos al tocar algo) va a la sección abierta.
+    if type(AutoTabAjustes.CreateSegments) == "function" then
+        local ok, seg = pcall(AutoTabAjustes.CreateSegments, AutoTabAjustes, {
+            { Id = "general",     Es = "General",     En = "General"     },
+            { Id = "interfaz",    Es = "Interfaz",    En = "Interface"   },
+            { Id = "flotantes",   Es = "Flotantes",   En = "Floating"    },
+            { Id = "rendimiento", Es = "Rendimiento", En = "Performance" },
+            { Id = "perfiles",    Es = "Perfiles",    En = "Profiles"    },
+        }, function(ch) return ch:GetAttribute("YYAjSec") end)
+        if ok and type(seg) == "table" then
+            page.ChildAdded:Connect(function(ch)
+                if ch:IsA("GuiObject") and ch ~= seg.Bar and ch:GetAttribute("YYAjSec") == nil then
+                    ch:SetAttribute("YYAjSec", seg.GetSelected())
+                end
+            end)
+        end
+    end
+end
+
+_G.YinYang = {}
+local YinYang = _G.YinYang
+YinYang.__index = YinYang
+
+-- ===== KIT DE VENTANAS (para que el script no arme GUIs a mano) =====
+-- El script pide las piezas (pantalla, tarjeta, texto, chip, barra, gráfico, arrastre...) y la librería las crea
+-- con el tema activo. Cada pieza lleva su rol de color (atributos ThemeRole / ThemeTextRole / ThemeImageRole) y
+-- las pantallas creadas con Kit.Screen se vuelven a pintar solas cuando cambiás de tema (Window:SetTheme).
+-- Roles: Background, Secondary, AccentOff, Text, TextDim, Stroke, Accent, AccentText (texto sobre Accent).
+YinYang.Kit = {Roots = {}, ThemeCallbacks = {},
     OK = Color3.fromRGB(95, 222, 145), ERR = Color3.fromRGB(255, 98, 98), WARN = Color3.fromRGB(240, 190, 60)}
 do
     local Kit = YinYang.Kit
@@ -675,52 +730,4 @@ do
         gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
         W.Gui = gui
         if o.Flash then
-            W.Flash = Kit.New("Frame", {Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(200, 0, 0), BackgroundTransparency = 1,
-                BorderSizePixel = 0, Active = false, ZIndex = 0}, gui)
-        end
-        local parent = gui
-        if o.Modal then
-            W.Shade = Kit.New("TextButton", {Name = "Shade", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0),
-                BackgroundTransparency = 1, Text = "", AutoButtonColor = false}, gui)
-            W.Shade.Activated:Connect(function() W:Close() end)
-            parent = W.Shade
-        end
-        local auto = o.Height == nil
-        local frame = Kit.New(o.Modal and "TextButton" or "Frame", {Name = "Window", AnchorPoint = o.AnchorPoint or (o.Modal and Vector2.new(0.5, 0.5) or Vector2.new(0, 0)),
-            Position = o.Position or (o.Modal and UDim2.fromScale(0.5, 0.5) or UDim2.fromOffset(16, 110)),
-            Size = typeof(o.Width) == "UDim2" and o.Width or UDim2.new(0, o.Width or 300, typeof(o.Height) == "UDim" and o.Height.Scale or 0,
-                typeof(o.Height) == "UDim" and o.Height.Offset or (o.Height or 0)),
-            AutomaticSize = auto and Enum.AutomaticSize.Y or Enum.AutomaticSize.None, BackgroundTransparency = o.Transparency or 0.04,
-            BorderSizePixel = 0, Active = true, ClipsDescendants = not auto}, parent, {bg = "Background"})
-        if o.Modal then frame.Text = "" frame.AutoButtonColor = false end
-        Kit.Corner(frame, o.Radius or 18)
-        Kit.Stroke(frame, o.Modal and "Stroke" or "Accent", 1.5, o.Modal and 0.55 or 0.4)
-        if o.MinSize or o.MaxSize then
-            Kit.New("UISizeConstraint", {MinSize = o.MinSize or Vector2.new(0, 0), MaxSize = o.MaxSize or Vector2.new(math.huge, math.huge)}, frame)
-        end
-        W.Frame = frame
-        W.Scale = Kit.New("UIScale", {Scale = 0.9}, frame)
-
-        -- cabecera
-        local headH = o.HeaderHeight or ((o.Avatar or o.Subtitle) and 52 or 40)
-        local head = Btn(frame, {Name = "Header", Size = UDim2.new(1, 0, 0, headH), BackgroundTransparency = o.HeaderTransparency or 0.15, Text = ""},
-            o.FlatHeader and "Background" or "Secondary", "Text")
-        if o.FlatHeader then head.BackgroundTransparency = 1 end
-        Kit.Corner(head, o.Radius or 18)
-        if not o.FlatHeader then
-            -- tapa las esquinas de abajo de la cabecera
-            Kit.New("Frame", {Size = UDim2.new(1, 0, 0, 16), Position = UDim2.new(0, 0, 1, -16), BorderSizePixel = 0,
-                BackgroundTransparency = o.HeaderTransparency or 0.15}, head, {bg = "Secondary"})
-        end
-        W.Header = head
-        local x = 14
-        if o.Avatar then
-            local av = Kit.New("ImageLabel", {Position = UDim2.new(0, 12, 0.5, -20), Size = UDim2.fromOffset(40, 40), BorderSizePixel = 0,
-                Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(o.Avatar) .. "&w=150&h=150"}, head, {bg = "Secondary"})
-            Kit.Corner(av, 20)
-            Kit.Stroke(av, "Accent", 2, 0.2)
-            x = 60
-        end
-        local right = 12
-        local function headButton(text)
-            
+            W.Flash = Kit.New("Frame", {Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(200, 0, 0), BackgroundTransparency = 1

@@ -1,4 +1,71 @@
- pairs(props or {}) do l[k] = v end
+ }
+do
+    local Kit = YinYang.Kit
+    local Page = Kit.Page
+    local function new(class, props, parent)
+        local o = Instance.new(class)
+        for k, v in pairs(props) do o[k] = v end
+        if parent then o.Parent = parent end
+        return o
+    end
+    local function round(inst, r) return new("UICorner", {CornerRadius = UDim.new(0, r)}, inst) end
+    local function lum(c)
+        local function ch(v) return v <= 0.03928 and v / 12.92 or ((v + 0.055) / 1.055) ^ 2.4 end
+        return 0.2126 * ch(c.R) + 0.7152 * ch(c.G) + 0.0722 * ch(c.B)
+    end
+    local function contrast(a, b)
+        local la, lb = lum(a), lum(b)
+        if la < lb then la, lb = lb, la end
+        return (la + 0.05) / (lb + 0.05)
+    end
+    -- acerca el color al blanco o al negro hasta que se lea bien sobre el fondo
+    local function readable(color, bg, need)
+        local target = getContrastColor(bg)
+        local c = color
+        for i = 1, 10 do
+            if contrast(c, bg) >= need then break end
+            c = color:Lerp(target, i / 10)
+        end
+        return c
+    end
+
+    function Page.Guide(page, o)
+        o = o or {}
+        local pal = Kit.Palette
+        local T = o.T or GetText
+        local GUIDE, TAGS, TAG_COLORS = o.Data or {}, o.Tags or {}, o.TagColors or {}
+        local TS = RealTweenService
+        local painted = {}
+        -- animaciones quietas con "Sin animaciones" / "Título, banner y vistas previas quietos" (Ajustes > Rendimiento)
+        local function still()
+            return PerfOpt and PerfOpt.Flags and (PerfOpt.Flags.NoAnimations or PerfOpt.Flags.NoDecorAnim) or false
+        end
+        local function tw(inst, t, props, style, dir)
+            local x = TS:Create(inst, TweenInfo.new(t, style or Enum.EasingStyle.Quint, dir or Enum.EasingDirection.Out), props)
+            x:Play()
+            return x
+        end
+        local function paintText(l)
+            local role, bgRole = l:GetAttribute("YYGuideRole"), l:GetAttribute("YYGuideBg")
+            local p = pal()
+            local bg = p[bgRole] or p.Secondary
+            local need = role == "TextDim" and 4.5 or 7
+            l.TextColor3 = readable(p[role] or p.Text, bg, need)
+            l.TextStrokeColor3 = bg
+            l.TextStrokeTransparency = 0.75
+        end
+        local function txt(parent, es, en, size, font, role, props, bgRole)
+            local l = new("TextLabel", {
+                BackgroundTransparency = 1, Text = T(es, en), TextSize = size, Font = font,
+                TextColor3 = pal()[role], TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true,
+                Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 12,
+            }, parent)
+            l:SetAttribute("TextSpanish", es)
+            l:SetAttribute("TextEnglish", en)
+            l:SetAttribute("YYGuideRole", role)
+            l:SetAttribute("YYGuideBg", bgRole or "Secondary")
+            l:SetAttribute("IgnoreTextEffect", true)
+            for k, v in pairs(props or {}) do l[k] = v end
             paintText(l)
             painted[#painted + 1] = l
             return l
@@ -611,67 +678,4 @@ function YinYang._BuildChatGlobal(ctx)
         ACC = Color3.fromRGB(245, 245, 245),
         ACC2 = Color3.fromRGB(54, 54, 54),
         TXT = Color3.fromRGB(245, 245, 245),
-        DIM = Color3.fromRGB(200, 200, 200), -- v15: más legible (antes 168)
-        GOOD = Color3.fromRGB(88, 200, 110),
-        DANGER = Color3.fromRGB(237, 73, 86),
-    }
-    local ZB = 9 -- desplazamiento de ZIndex: el chat va dentro de la ventana (ZIndex 5 a 8) y por debajo de sus popups (1000+)
-    local function mk(className, props, parent)
-        local obj = Instance.new(className)
-        for k, v in pairs(props or {}) do obj[k] = v end
-        if obj:IsA("GuiObject") then obj.ZIndex = obj.ZIndex + ZB end
-        obj.Parent = parent
-        return obj
-    end
-    local function corner(obj, radius)
-        mk("UICorner", {CornerRadius = UDim.new(0, radius or 10)}, obj)
-    end
-    local function stroke(obj, color, thickness, transparency)
-        mk("UIStroke", {
-            Color = color or THEME.ACC,
-            Thickness = thickness or 1,
-            Transparency = transparency or 0,
-        }, obj)
-    end
-    local UI = {}
-    local Chat = {}
-    UI.ICON = {
-        back = "rbxassetid://74796775741491", search = "rbxassetid://83258052038009",
-        bell = "rbxassetid://89295019910511", bellOff = "rbxassetid://99202807344897",
-        more = "rbxassetid://114906210968666", pin = "rbxassetid://86392028702497",
-        pencil = "rbxassetid://104485628186988", crown = "rbxassetid://93104462877422",
-        tick = "rbxassetid://134652733924299", alert = "rbxassetid://92336184304336",
-        reply = "rbxassetid://140466985063077", copy = "rbxassetid://95657322010780",
-        trash = "rbxassetid://133795804974827", dm = "rbxassetid://140466985063077",
-        server = "rbxassetid://70960808418506", emoji = "rbxassetid://123610893406648",
-        people = "rbxassetid://90819416372909",
-        group = "rbxassetid://97389367768202",
-        globalBg = "rbxassetid://75673376659530",
-        ownerAvatar = "rbxassetid://74189877924111",
-        mousozaAvatar = "rbxassetid://127423980218258",
-    }
-    UI.C = {
-        blue = Color3.fromRGB(0, 149, 246),
-        ownA = Color3.fromRGB(122, 64, 255),
-        ownB = Color3.fromRGB(0, 132, 255),
-        other = Color3.fromRGB(38, 38, 38),
-        line = Color3.fromRGB(38, 38, 38),
-        online = Color3.fromRGB(88, 200, 110),
-        gold = Color3.fromRGB(255, 196, 0),
-    }
-    UI.icon = function(parent, id, size, color, props)
-        local img = mk("ImageLabel", {
-            Size = UDim2.fromOffset(size, size), BackgroundTransparency = 1, Image = id,
-            ImageColor3 = color or THEME.TXT, ScaleType = Enum.ScaleType.Fit,
-        }, parent)
-        for k, v in pairs(props or {}) do if k == "ZIndex" then v = v + ZB end img[k] = v end -- v15: ZIndex con el mismo desplazamiento que mk
-        return img
-    end
-    UI.noTr = function(o)
-        if o then o:SetAttribute("NoTr", true) end
-        return o
-    end
-    UI.iconButton = function(parent, id, size, iconSize, props)
-        local b = mk("TextButton", {
-            Size = UDim2.fromOffset(size, size), BackgroundColor3 = THEME.PANEL2,
-      
+        DIM 

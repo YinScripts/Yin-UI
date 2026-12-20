@@ -1,4 +1,90 @@
-10))
+
+
+            local looping = true
+            local function eyeLoop()
+                if not eyeL.Parent or not looping then return end
+                task.delay(6, function()
+                    if not eyeL.Parent or not looping then return end
+                    openEyesCycle(2.0, function()
+                        task.delay(6, function()
+                            eyeLoop()
+                        end)
+                    end)
+                end)
+            end
+
+            eyeLoop()
+
+            toggleEyesOnClick = function()
+                openEyesCycle(3.0, nil)
+            end
+
+            local eyeConn
+            eyeConn = game:GetService("RunService").Heartbeat:Connect(function()
+                if not eyeL.Parent then
+                    looping = false
+                    toggleEyesOnClick = nil
+                    eyeConn:Disconnect()
+                end
+            end)
+        end
+    end
+
+    ApplyLogoIcon(SavedConfig.SelectedLogoIcon or "ClassicYinYang")
+
+    local ToggleScale = mk("UIScale", {Scale = 1}, ToggleButton)
+
+    local capsuleLastRelX = 0
+
+    ToggleButton.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            capsuleLastRelX = input.Position.X - ToggleButton.AbsolutePosition.X
+            if not ToggleButton:GetAttribute("IsCapsule") then
+                TweenService:Create(ToggleScale, TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Scale = 0.88}):Play()
+            end
+        end
+    end)
+    ToggleButton.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            if not ToggleButton:GetAttribute("IsCapsule") then
+                TweenService:Create(ToggleScale, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
+            end
+        end
+    end)
+
+    local shownSize = UDim2.new(0, 420, 0, 340)
+    local ShadowFrame = mk("Frame", {
+        Size = UDim2.new(1, 0, 1, 0),
+        Position = UDim2.new(0, 0, 0, 0),
+        BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+        BackgroundTransparency = 0.98,
+        BorderSizePixel = 0,
+        ZIndex = 4,
+        Parent = ScreenGui
+    })
+    corner(ShadowFrame, 10)
+    ShadowFrame:SetAttribute("ThemeRole", "Stroke")
+
+    local Main = mk("Frame", {
+        Name = "Main",
+        Size = shownSize,
+        Position = UDim2.new(0.5, 0, 0.5, 0),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        BackgroundColor3 = Theme.Background,
+        BorderSizePixel = 0,
+        ClipsDescendants = true,
+        Visible = true,
+        ZIndex = 5
+    }, ScreenGui)
+    Main:SetAttribute("ThemeRole", "Background")
+    corner(Main, 10)
+    stroke(Main, Theme.Border, 1.5)
+
+    local MainScale = mk("UIScale", {
+        Scale = 1,
+    }, Main)
+
+    buildAnimatedBorder(Main, Theme.Border, UDim.new(0, 10))
 
     -- (los marcos de las esquinas se quitaron a pedido de Nick, 01/12)
 
@@ -1035,72 +1121,4 @@
     local MaximizeButton = createWindowControl("Maximize", 115006761963973, 2, "Pantalla completa")
     local CloseButton = createWindowControl("Close", 111128342524640, 3, "Cerrar")
 
-    -- v2 buscador (pedido de Nick: "se ve medio feo"): panel más compacto con animación al abrir, caja de búsqueda
-    -- tipo píldora que se ilumina al escribir, botón para borrar, contador de resultados, atajos por pestaña cuando
-    -- está vacío, tarjetas con barra de color, coincidencia resaltada y un destello sobre la opción al elegirla.
-    -- Se mantienen los mismos nombres (GlobalSearch.Overlay/Backdrop/Panel/Box/Results/Empty/Close/Refresh/SetOpen).
-    GlobalSearch.Overlay = mk("Frame", {
-        Name = "GlobalSearch.Overlay",
-        Size = UDim2.fromScale(1, 1),
-        BackgroundTransparency = 1,
-        Visible = false,
-        ZIndex = 1000,
-    }, ScreenGui)
-
-    GlobalSearch.Backdrop = mk("TextButton", {
-        Size = UDim2.fromScale(1, 1),
-        BackgroundColor3 = Color3.fromRGB(0, 0, 0),
-        BackgroundTransparency = 0.35,
-        Text = "",
-        AutoButtonColor = false,
-        ZIndex = 1000,
-    }, GlobalSearch.Overlay)
-
-    GlobalSearch.Panel = mk("Frame", {
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.fromScale(0.5, 0.5),
-        Size = UDim2.fromOffset(460, 420),
-        BackgroundColor3 = Theme.Background,
-        ClipsDescendants = true,
-        ZIndex = 1001,
-    }, GlobalSearch.Overlay)
-    GlobalSearch.Panel:SetAttribute("ThemeRole", "Background")
-    corner(GlobalSearch.Panel, 18)
-    GlobalSearch.PanelStroke = mk("UIStroke", { Color = Theme.Accent, Thickness = 1.5, Transparency = 0.45 }, GlobalSearch.Panel)
-    GlobalSearch.PanelStroke:SetAttribute("ThemeRole", "Accent")
-    GlobalSearch.Scale = mk("UIScale", { Scale = 1 }, GlobalSearch.Panel)
-    -- brillo suave arriba (degradé del color del tema que se apaga hacia abajo)
-    GlobalSearch.Glow = mk("Frame", {
-        Size = UDim2.new(1, 0, 0, 120),
-        BackgroundColor3 = Theme.Accent,
-        BackgroundTransparency = 0.82,
-        BorderSizePixel = 0,
-        ZIndex = 1001,
-    }, GlobalSearch.Panel)
-    GlobalSearch.Glow:SetAttribute("ThemeRole", "Accent")
-    mk("UIGradient", {
-        Rotation = 90,
-        Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 1) }),
-    }, GlobalSearch.Glow)
-
-    -- cabecera: ícono en círculo + título + subtítulo + cerrar redondo
-    GlobalSearch.IconBg = mk("Frame", {
-        Size = UDim2.fromOffset(38, 38),
-        Position = UDim2.fromOffset(18, 16),
-        BackgroundColor3 = Theme.Accent,
-        BackgroundTransparency = 0.78,
-        ZIndex = 1002,
-    }, GlobalSearch.Panel)
-    GlobalSearch.IconBg:SetAttribute("ThemeRole", "Accent")
-    corner(GlobalSearch.IconBg, 999)
-    GlobalSearch.Icon = mk("ImageLabel", {
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.fromScale(0.5, 0.5),
-        Size = UDim2.fromOffset(20, 20),
-        BackgroundTransparency = 1,
-        Image = "rbxassetid://83456197177232",
-        ImageColor3 = Theme.Accent,
-        ScaleType = Enum.ScaleType.Fit,
-        ZIndex = 1003,
-    }, GlobalSearch.IconBg)
-    GlobalSearch.Icon:SetAttribute("ThemeImageRole", "Accent
+    -- v2 buscador (pedido de Nick: "se ve medio feo"): panel más compacto

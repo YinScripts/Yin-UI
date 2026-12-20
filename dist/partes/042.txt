@@ -1,4 +1,73 @@
-e
+          end
+            end
+            if card and card.Parent then
+                card.Visible = showTiles
+                if showTiles then card.LayoutOrder = position end
+            end
+            return card
+        end
+
+        tile("_FavoritesTile", createFavoritesTile, 1)
+        local mySongsTile = tile("_MySongsTile", createMySongsTile, 2)
+        if showTiles then
+            displayOrder = 3
+            if mySongsTile then
+                local countLabel = mySongsTile:FindFirstChild("MySongsCount")
+                if countLabel then
+                    local count = tostring(#SpotifyState.UserSongs)
+                    countLabel.Text = GetText(count .. " canciones propias", count .. " personal songs")
+                    countLabel:SetAttribute("TextSpanish", count .. " canciones propias")
+                    countLabel:SetAttribute("TextEnglish", count .. " personal songs")
+                end
+            end
+        end
+
+        for _, index in ipairs(order) do
+            local track = SpotifyState.Catalog[index]
+            if track and not SpotifyState.HiddenRows[index] then
+                local rowData = SpotifyState.RowButtons[index]
+                if rowData and rowData.Row and rowData.Row.Parent then
+                    rowData.Row.LayoutOrder = displayOrder
+                    if not rowData.Row.Visible then rowData.Row.Visible = true end
+                else
+                    pcall(createSongRow, track, index, displayOrder)
+                end
+                displayOrder = displayOrder + 1
+            end
+        end
+        updateSongListCanvas()
+        updateSpotifyCanvas()
+        task.defer(function()
+            pcall(updateSongListCanvas)
+            pcall(updateSpotifyCanvas)
+        end)
+    end
+
+    local function updatePlayerFromTrack(track, index, statusText)
+        if not track then
+            return
+        end
+
+        local seed = tostring(track.Id or track.Name or index or "spotify")
+        local hash = 0
+        for i = 1, #seed do
+            hash = (hash * 31 + string.byte(seed, i)) % 360
+        end
+        local fallbackColor = Color3.fromHSV(hash / 360, 0.52, 0.28)
+        local resolvedCover = resolveTrackCoverImage(track)
+        local hasCover = trim(resolvedCover or "") ~= ""
+
+        NowPlayingBackdrop.Image = hasCover and resolvedCover or ""
+        NowPlayingBackdrop.ImageTransparency = hasCover and 0.55 or 1
+        NowPlayingBackdrop.BackgroundColor3 = hasCover and Color3.fromRGB(8, 8, 10) or fallbackColor
+        NowPlayingBackdrop.BackgroundTransparency = hasCover and 0.12 or 0.06
+        NowPlayingShade.BackgroundTransparency = hasCover and 0.52 or 0.30
+        AlbumArt.Image = hasCover and resolvedCover or ""
+        AlbumArt.BackgroundColor3 = hasCover and Color3.fromRGB(0, 0, 0) or fallbackColor
+        AlbumFallback.Visible = not hasCover
+        if Window._SpotifyAmbient then Window._SpotifyAmbient.SetCover(resolvedCover) end
+
+        PlayerSongTitle.Text = track.Name
         PlayerSongArtist.Text = track.Artist
         PlayerMeta.Text = statusText or (SpotifyState.IsPlaying and "Reproducción activa" or "Reproducción lista")
         ProgressTimeRight.Text = track.Duration
@@ -997,45 +1066,4 @@ e
         elseif SpotifyState.Catalog[SpotifyState.SelectedIndex] then
             playTrack(SpotifyState.SelectedIndex)
         end
-    end
-    -- La cabecera comparte el sonido de Spotify y conserva el campo de IDs al detenerlo.
-    do
-        local B = {active = false, second = -1}
-        B.root = mk("Frame", {Name = "BoomboxSpotify", Parent = BoomboxPill,
-            Size = UDim2.fromScale(1 / 0.75, 1 / 0.75), BackgroundTransparency = 1, Visible = false, ZIndex = 14})
-        mk("UIScale", {Scale = 0.75}, B.root)
-        B.cover = mk("ImageLabel", {Parent = B.root, Size = UDim2.fromOffset(32, 32),
-            Position = UDim2.new(0, 5, 0.5, -16), BackgroundColor3 = Color3.fromRGB(35, 35, 35),
-            BorderSizePixel = 0, Image = "", ScaleType = Enum.ScaleType.Crop, ZIndex = 15})
-        corner(B.cover, 7)
-        B.title = mk("TextLabel", {Parent = B.root, Position = UDim2.fromOffset(42, 3),
-            Size = UDim2.new(1, -166, 0, 14), BackgroundTransparency = 1,
-            Text = "", TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold,
-            TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left,
-            TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 15})
-        B.artist = mk("TextLabel", {Parent = B.root, Position = UDim2.fromOffset(42, 16),
-            Size = UDim2.new(1, -166, 0, 12), BackgroundTransparency = 1,
-            Text = "", TextColor3 = Color3.fromRGB(220, 220, 220), Font = Enum.Font.Gotham,
-            TextSize = 10, TextXAlignment = Enum.TextXAlignment.Left,
-            TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 15})
-        B.time = mk("TextLabel", {Parent = B.root, Position = UDim2.fromOffset(42, 28),
-            Size = UDim2.fromOffset(28, 10), BackgroundTransparency = 1, Text = "0:00",
-            TextColor3 = Color3.fromRGB(235, 235, 235), Font = Enum.Font.Gotham,
-            TextSize = 9, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 15})
-        B.total = mk("TextLabel", {Parent = B.root, AnchorPoint = Vector2.new(1, 0),
-            Position = UDim2.new(1, -123, 0, 28), Size = UDim2.fromOffset(28, 10),
-            BackgroundTransparency = 1, Text = "0:00", TextColor3 = Color3.fromRGB(235, 235, 235),
-            Font = Enum.Font.Gotham, TextSize = 9, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 15})
-        B.bar = mk("Frame", {Parent = B.root, Position = UDim2.fromOffset(73, 32),
-            Size = UDim2.new(1, -229, 0, 3), BackgroundColor3 = Color3.fromRGB(112, 108, 120),
-            BorderSizePixel = 0, ZIndex = 15})
-        corner(B.bar, 2)
-        B.fill = mk("Frame", {Parent = B.bar, Size = UDim2.fromScale(0, 1),
-            BackgroundColor3 = Theme.Accent, BorderSizePixel = 0, ZIndex = 16})
-        B.fill:SetAttribute("ThemeRole", "Accent")
-        corner(B.fill, 2)
-        local function button(name, right, image, callback)
-            local b = mk("ImageButton", {Name = name, Parent = B.root,
-                AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, right, 0.5, 0),
-                Size = UDim2.fromOffset(27, 27), BackgroundTransparency = 1,
-                Image = asset(i
+ 

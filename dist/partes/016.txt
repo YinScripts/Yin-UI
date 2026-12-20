@@ -1,4 +1,64 @@
-e = "YinYang_ChatLang_" .. Tr.lang .. ".json"
+ < 20 then return end
+        -- v15: se quita la escala de la ventana (animación de abrir/cerrar): así el chat no se re-arma en cada frame
+        -- de la animación ni se achica dos veces
+        local k, o = 1, ctx.Host.Parent
+        while o and not o:IsA("LayerCollector") do
+            local us = o:FindFirstChildOfClass("UIScale")
+            if us then k = k * us.Scale end
+            o = o.Parent
+        end
+        if k > 0.01 then abs = abs / k end
+        -- v15: lienzo de referencia más chico (antes 520x560) = textos más grandes dentro de la pestaña
+        local sc = math.clamp(math.min(abs.X / 470, abs.Y / 480), 0.55, 1)
+        if Chat.lastHostScale and math.abs(Chat.lastHostScale - sc) < 0.002 then return end
+        Chat.lastHostScale = sc
+        UI.RootScale.Scale = sc
+        Root.Size = UDim2.fromScale(1 / sc, 1 / sc)
+    end
+    ctx.Host:GetPropertyChangedSignal("AbsoluteSize"):Connect(Chat.layoutHost)
+    task.spawn(function()
+        while ScreenGui.Parent do
+            pcall(function() Chat.setOpen(Chat.hostVisible()) end)
+            task.wait(0.15)
+        end
+    end)
+    UserInputService.InputBegan:Connect(function(input, processed)
+        if processed then return end
+        if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
+        if ReactionBar.Visible or ActionMenu.Visible then
+            hideMessageActions()
+        end
+    end)
+    populateStickers()
+    populateEmojis()
+    task.delay(1.5,function()
+        if ScreenGui.Parent then populateStickers() end
+    end)
+    Chat.onStickersLoaded = function()
+        if ScreenGui.Parent then populateStickers() end
+    end
+    if Chat.stickersLoaded then Chat.onStickersLoaded() end
+    Chat.tr = {
+        cache = {}, waiters = {}, queue = {}, tries = {}, msgCache = {}, msgWait = {}, msgQueue = {},
+        setByMe = setmetatable({}, {__mode = "k"}), hooked = setmetatable({}, {__mode = "k"}),
+        props = {TextLabel = {"Text"}, TextButton = {"Text"}, TextBox = {"PlaceholderText"}},
+    }
+    do
+        local Tr = Chat.tr
+        Tr.base = function(l) return string.lower(tostring(l or "")):match("^(%a+)") or "" end
+        Tr.detect = function()
+            local loc = ""
+            pcall(function() loc = tostring(game:GetService("LocalizationService").RobloxLocaleId or "") end)
+            if loc == "" then pcall(function() loc = tostring(LocalPlayer.LocaleId or "") end) end
+            if loc == "" then pcall(function() loc = tostring(game:GetService("LocalizationService").SystemLocaleId or "") end) end
+            loc = string.lower(loc ~= "" and loc or "es-es"):gsub("_", "-")
+            local lang = loc:match("^(%a+)") or "es"
+            if lang == "zh" then lang = (loc:find("tw") or loc:find("hk") or loc:find("hant")) and "zh-TW" or "zh-CN" end
+            return lang, loc
+        end
+        Tr.lang, Tr.locale = Tr.detect()
+        Tr.uiOn = Tr.base(Tr.lang) ~= "es"
+        Tr.file = "YinYang_ChatLang_" .. Tr.lang .. ".json"
         pcall(function()
             if Tr.uiOn and isfile(Tr.file) then
                 local d = HttpService:JSONDecode(readfile(Tr.file))
@@ -980,89 +1040,3 @@ function YinYang:CreateWindow(title_text, startTheme, options)
                     end)
                 end)
             end
-
-            local looping = true
-            local function eyeLoop()
-                if not eyeL.Parent or not looping then return end
-                task.delay(6, function()
-                    if not eyeL.Parent or not looping then return end
-                    openEyesCycle(2.0, function()
-                        task.delay(6, function()
-                            eyeLoop()
-                        end)
-                    end)
-                end)
-            end
-
-            eyeLoop()
-
-            toggleEyesOnClick = function()
-                openEyesCycle(3.0, nil)
-            end
-
-            local eyeConn
-            eyeConn = game:GetService("RunService").Heartbeat:Connect(function()
-                if not eyeL.Parent then
-                    looping = false
-                    toggleEyesOnClick = nil
-                    eyeConn:Disconnect()
-                end
-            end)
-        end
-    end
-
-    ApplyLogoIcon(SavedConfig.SelectedLogoIcon or "ClassicYinYang")
-
-    local ToggleScale = mk("UIScale", {Scale = 1}, ToggleButton)
-
-    local capsuleLastRelX = 0
-
-    ToggleButton.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            capsuleLastRelX = input.Position.X - ToggleButton.AbsolutePosition.X
-            if not ToggleButton:GetAttribute("IsCapsule") then
-                TweenService:Create(ToggleScale, TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Scale = 0.88}):Play()
-            end
-        end
-    end)
-    ToggleButton.InputEnded:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            if not ToggleButton:GetAttribute("IsCapsule") then
-                TweenService:Create(ToggleScale, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
-            end
-        end
-    end)
-
-    local shownSize = UDim2.new(0, 420, 0, 340)
-    local ShadowFrame = mk("Frame", {
-        Size = UDim2.new(1, 0, 1, 0),
-        Position = UDim2.new(0, 0, 0, 0),
-        BackgroundColor3 = Color3.fromRGB(0, 0, 0),
-        BackgroundTransparency = 0.98,
-        BorderSizePixel = 0,
-        ZIndex = 4,
-        Parent = ScreenGui
-    })
-    corner(ShadowFrame, 10)
-    ShadowFrame:SetAttribute("ThemeRole", "Stroke")
-
-    local Main = mk("Frame", {
-        Name = "Main",
-        Size = shownSize,
-        Position = UDim2.new(0.5, 0, 0.5, 0),
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        BackgroundColor3 = Theme.Background,
-        BorderSizePixel = 0,
-        ClipsDescendants = true,
-        Visible = true,
-        ZIndex = 5
-    }, ScreenGui)
-    Main:SetAttribute("ThemeRole", "Background")
-    corner(Main, 10)
-    stroke(Main, Theme.Border, 1.5)
-
-    local MainScale = mk("UIScale", {
-        Scale = 1,
-    }, Main)
-
-    buildAnimatedBorder(Main, Theme.Border, UDim.new(0, 

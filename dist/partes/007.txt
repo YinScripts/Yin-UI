@@ -900,32 +900,28 @@ local function BuildAjustesExtras(Window, AutoTabAjustes, getSlidersHidden, setS
         end)
     end
 
-    -- Barra de secciones arriba de Ajustes. Lo que se agregue después (avisos al tocar algo) va a la sección abierta.
-    if type(AutoTabAjustes.CreateSegments) == "function" then
-        local ok, seg = pcall(AutoTabAjustes.CreateSegments, AutoTabAjustes, {
-            { Id = "general",     Es = "General",     En = "General"     },
-            { Id = "interfaz",    Es = "Interfaz",    En = "Interface"   },
-            { Id = "flotantes",   Es = "Flotantes",   En = "Floating"    },
-            { Id = "rendimiento", Es = "Rendimiento", En = "Performance" },
-            { Id = "perfiles",    Es = "Perfiles",    En = "Profiles"    },
-        }, function(ch) return ch:GetAttribute("YYAjSec") end)
-        if ok and type(seg) == "table" then
-            page.ChildAdded:Connect(function(ch)
-                if ch:IsA("GuiObject") and ch ~= seg.Bar and ch:GetAttribute("YYAjSec") == nil then
-                    ch:SetAttribute("YYAjSec", seg.GetSelected())
-                end
-            end)
+    -- ===== RESTABLECER (20/12, pedido de Nick): borra los archivos guardados y cierra la ventana; al volver a ejecutar
+    -- el script todo arranca como viene de fabrica. Dos botones separados, cada uno se confirma tocando 2 veces.
+    --   Estadisticas = valores de las opciones del script (toggles y sliders: velocidad, salto, etc.). El script que usa la
+    --                  libreria agrega sus archivos en Window.ResetFiles.Stats.
+    --   Configuracion = lo de la libreria: tema, efecto, favoritos, teclas, plataforma, tamaño, nieve, animacion, 3D.
+    do
+        Window.ResetFiles = Window.ResetFiles or { Stats = {}, Config = {} }
+        for _, f in ipairs({ ConfigFile, "Yin_Yang_Snow.txt", "Yin_Yang_TabAnim.txt", "Yin_Yang_3D.txt" }) do
+            table.insert(Window.ResetFiles.Config, f)
         end
-    end
-end
-
-_G.YinYang = {}
-local YinYang = _G.YinYang
-YinYang.__index = YinYang
-
--- ===== KIT DE VENTANAS (para que el script no arme GUIs a mano) =====
--- El script pide las piezas (pantalla, tarjeta, texto, chip, barra, gráfico, arrastre...) y la librería las crea
--- con el tema activo. Cada pieza lleva su rol de color (atributos ThemeRole / ThemeTextRole / ThemeImageRole) y
--- las pantallas creadas con Kit.Screen se vuelven a pintar solas cuando cambiás de tema (Window:SetTheme).
--- Roles: Background, Secondary, AccentOff, Text, TextDim, Stroke, Accent, AccentText (texto sobre Accent).
-YinYang.Kit = {Roots = {}, Them
+        RowKit.SettingsHeader(page, 76854672555792, "Restablecer", "Reset", "Volver a como viene de fábrica", "Back to factory defaults")
+        local status = AutoTabAjustes:CreateLabel("Tocá un botón 2 veces para confirmar.", "Tap a button twice to confirm.", 11)
+        local function setStatus(es, en)
+            if status then
+                status:SetAttribute("TextSpanish", es)
+                status:SetAttribute("TextEnglish", en)
+                status.Text = GetText(es, en)
+            end
+        end
+        local pendiente = nil
+        local function restablecer(cual, es, en)
+            if pendiente ~= cual then
+                pendiente = cual
+                setStatus("Tocá otra vez para restablecer " .. es .. ".", "Tap again to reset " .. en .. ".")
+                task.delay(4, function() 

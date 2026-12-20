@@ -1,4 +1,81 @@
-ce)
+B(0, 0, 0) end)
+    end
+
+    function ShaderSilhouette:_scan()
+        if not self.Enabled then return end
+        self.ScanToken = self.ScanToken + 1
+        local token = self.ScanToken
+        task.spawn(function()
+            local descendants = workspace:GetDescendants()
+            for index, instance in ipairs(descendants) do
+                if not self.Enabled or token ~= self.ScanToken then return end
+                if instance:IsA("BasePart") then
+                    self:_applyPart(instance)
+                elseif instance:IsA("Shirt") or instance:IsA("Pants") or instance:IsA("ShirtGraphic") then
+                    self:_applyClothing(instance)
+                end
+                if index % 300 == 0 then task.wait() end
+            end
+        end)
+        self:_applyTerrain()
+    end
+
+    function ShaderSilhouette:_restore()
+        self.ScanToken = self.ScanToken + 1
+        for instance, original in pairs(self.Original) do
+            if instance and instance.Parent and original then
+                if original.Color ~= nil then pcall(function() instance.Color = original.Color end) end
+                if original.Reflectance ~= nil then pcall(function() instance.Reflectance = original.Reflectance end) end
+            end
+        end
+        self.Original = {}
+
+        for instance, original in pairs(self.ClothingOriginal) do
+            if instance and instance.Parent and original then
+                for property, value in pairs(original) do
+                    if value ~= nil then pcall(function() instance[property] = value end) end
+                end
+            end
+        end
+        self.ClothingOriginal = {}
+
+        for material, color in pairs(self.TerrainOriginal) do
+            pcall(function() ShaderTerrain:SetMaterialColor(material, color) end)
+        end
+        if self.TerrainWaterColor ~= nil then
+            pcall(function() ShaderTerrain.WaterColor = self.TerrainWaterColor end)
+        end
+        self.TerrainOriginal = {}
+        self.TerrainWaterColor = nil
+    end
+
+    function ShaderSilhouette:SetEnabled(enabled)
+        enabled = enabled == true
+        if self.Enabled == enabled then
+            if enabled then self:_scan() end
+            return
+        end
+
+        self.Enabled = enabled
+        if self.Connection then
+            self.Connection:Disconnect()
+            self.Connection = nil
+        end
+
+        if not enabled then
+            self:_restore()
+            return
+        end
+
+        self:_scan()
+        self.Connection = workspace.DescendantAdded:Connect(function(instance)
+            if self.Enabled and (instance:IsA("BasePart") or instance:IsA("Shirt") or instance:IsA("Pants") or instance:IsA("ShirtGraphic")) then
+                task.defer(function()
+                    if not self.Enabled then return end
+                    if instance:IsA("BasePart") then
+                        self:_applyPart(instance)
+                    else
+                        self:_applyClothing(instance)
                     end
                 end)
             end
@@ -844,64 +921,4 @@ ce)
         local targetBlur = PerfOpt.Flags.NoPostFX and 0 or (self.BaseBlur + math.min(14, turn * 2.6) + glitchBoost)
         self.Blur = self.Blur + (targetBlur - self.Blur) * math.min(1, delta * (targetBlur > self.Blur and 18 or 6))
         local blur = ShaderManager:GetTarget("BlurEffect", false)
-        if blur then pcall(function() blur.Enabled = self.Blur > 0.3; blur.Size = self.Blur end) end
-        -- auto-exposición: mirar hacia los tubos del techo baja la exposición, como una cámara barata
-        local base = self.BaseExposure or 0
-        local exposure = base - math.max(0, look.Y) * 0.55 + math.sin(os.clock() * 0.7) * 0.03
-        pcall(function()
-            ShaderLightingService.ExposureCompensation = ShaderLightingService.ExposureCompensation + (exposure - ShaderLightingService.ExposureCompensation) * math.min(1, delta * 2.2)
-        end)
-        -- la parte "de cinta" corre a ~24 cuadros por segundo, como el video
-        self.Acc = self.Acc + delta
-        if self.Acc < 1 / 24 then return end
-        self.Acc = 0
-        if not PerfOpt.Flags.NoAnimations then
-            for _, dot in ipairs(self.Grain) do
-                dot.Position = UDim2.fromScale(self.Rng:NextNumber(), self.Rng:NextNumber())
-                dot.BackgroundTransparency = self.Rng:NextNumber(0.62, 0.9)
-            end
-            if self.Lines then
-                self.Lines.Position = UDim2.new(0, 0, 0, -((os.clock() * 9) % 8))
-            end
-        end
-        if self.Flicker then self.Flicker.BackgroundTransparency = self.Rng:NextNumber(0.9, 0.985) end
-        -- tirón de tracking cada 6-14 s: una banda clara baja por la pantalla y todo se borronea un instante
-        local now = os.clock()
-        if not self.GlitchT and now >= self.NextGlitch then
-            self.GlitchT = now
-            self.NextGlitch = now + self.Rng:NextNumber(6, 14)
-        end
-        if self.GlitchT and self.Band then
-            local t = (now - self.GlitchT) / 0.45
-            if t >= 1 then
-                self.GlitchT = nil
-                self.Band.BackgroundTransparency = 1
-            else
-                self.Band.Position = UDim2.new(0, 0, -0.1 + t * 1.2, 0)
-                self.Band.BackgroundTransparency = 0.2 + t * 0.5
-            end
-        end
-    end
-
-    function ShaderFootage:SetEnabled(enabled)
-        enabled = enabled == true
-        if enabled == self.Enabled then return end
-        self.Enabled = enabled
-        local camera = workspace.CurrentCamera
-        if enabled then
-            if camera then self.SavedFov = camera.FieldOfView end
-            -- base propia (la del preset): así la auto-exposición no se "acumula" con otros ajustes
-            local preset = ShaderManager.Presets.Level0
-            self.BaseExposure = preset and preset.Lighting and preset.Lighting.ExposureCompensation or 0.25
-            self.LastLook, self.Blur, self.Acc, self.GlitchT = nil, self.BaseBlur, 0, nil
-            self.NextGlitch = os.clock() + 4
-            self.Gui = self:_buildGui()
-            self:_muteAll()
-            self:_startAmbient()
-            self.Connection = RunService.RenderStepped:Connect(function(delta)
-                local ok = pcall(self._step, self, delta)
-                if not ok then return end
-            end)
-            return
-        end
-        if self.Connection then self.Connection:Disconnect(); self.Connection = nil 
+        if blur then pcall(function() blur.Enabled = self.Blur > 0.3; blur.Size = self.Blur

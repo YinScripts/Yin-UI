@@ -1,4 +1,66 @@
-  local room = Chat.room
+al after = e == #t or string.sub(t, e + 1, e + 1):match("[%s%p]") ~= nil
+                if before and after then return true end
+                pos = e + 1
+            end
+        end
+        return hasFull("@" .. string.lower(LocalPlayer.Name)) or hasFull("@" .. string.lower(LocalPlayer.DisplayName))
+    end
+    Chat.isReplyToMe = function(reply)
+        if type(reply) ~= "table" then return false end
+        if tonumber(reply.uid) == LocalPlayer.UserId then return true end
+        local me1, me2 = string.lower(LocalPlayer.Name), string.lower(LocalPlayer.DisplayName)
+        local ru = string.lower(tostring(reply.user or ""))
+        local rd = string.lower(tostring(reply.dn or ""))
+        if ru ~= "" and (ru == me1 or ru == me2) then return true end
+        if rd ~= "" and (rd == me1 or rd == me2) then return true end
+        return false
+    end
+    Chat.previewText = function(m)
+        if type(m) ~= "table" then return "" end
+        if m.t == "invite" then return "Invitación al servidor" end
+        local text = tostring(m.text or "")
+        if text:match("^%[%[STICKER:") then return "Sticker" end
+        text = Chat.rainbowBody(text) or text
+        local _, body = Chat.mdLine(text)
+        text = Chat.mdStrip(body)
+        text = text:gsub("%s+", " ")
+        return Chat.clip(text, 60)
+    end
+    Chat.setPreview = function(room, m, onlyIfNewer)
+        if not room or type(m) ~= "table" then return end
+        local tsSec = tonumber(m.ts)
+        tsSec = tsSec and (tsSec > 1e11 and tsSec / 1000 or tsSec) or os.time()
+        local prev = Chat.previews[room]
+        if onlyIfNewer and prev and (prev.ts or 0) >= tsSec then return end
+        local kind = "text"
+        if m.t == "invite" then kind = "invite" elseif tostring(m.text or ""):match("^%[%[STICKER:") then kind = "sticker" end
+        Chat.previews[room] = {
+            name = tostring(m.dn or m.user or "?"), uid = tonumber(m.uid),
+            text = Chat.previewText(m), ts = tsSec, kind = kind,
+        }
+    end
+    Chat.removeRow = function(meta)
+        if not meta then return end
+        if meta.row and meta.row.Parent then meta.row:Destroy() end
+        if messageRows[meta.key] == meta then messageRows[meta.key] = nil end
+        if meta.fbKey and Chat.byFbKey[meta.fbKey] == meta then Chat.byFbKey[meta.fbKey] = nil end
+        if actionTarget == meta then hideMessageActions() end
+    end
+    Chat.ownerDelete = function(meta)
+        if not (Chat.meIsOwner and meta and meta.fbKey) then return end
+        local room = Chat.room
+        task.spawn(function()
+            local ok, _, code = Chat.fbCall("DELETE", "chat/" .. room .. "/messages/" .. meta.fbKey)
+            if ok then
+                Chat.removeRow(meta)
+            else
+                Chat.flash("Firebase rechazó el borrado (código " .. tostring(code) .. ")")
+            end
+        end)
+    end
+    Chat.pinMessage = function(meta)
+        if not (Chat.meIsOwner and meta and meta.fbKey) then return end
+        local room = Chat.room
         local text = tostring(meta.text or "")
         if text:match("^%[%[STICKER:") then text = "[Sticker]" end
         local pin = {key = meta.fbKey, uid = meta.uid, user = meta.name, dn = meta.dn or meta.name, text = Chat.clip(text, 120)}
@@ -788,61 +850,4 @@
         end
         if #others > 0 then add({section = "En este servidor"}) end
         for _, plr in ipairs(others) do
-            local online = Chat.onlineMap[tostring(plr.UserId)] ~= nil
-            add({
-                title = plr.DisplayName, search = plr.Name,
-                sub = "@" .. plr.Name .. (online and " · usa el chat" or ""),
-                image = Chat.avatarFor(plr.UserId, plr.Name), online = online, action = "Escribir",
-                onClick = function() Chat.openChat("private", plr.UserId, plr.DisplayName, plr.Name) end,
-            })
-        end
-        if filter ~= "" then
-            add({
-                title = "Escribir a @" .. (Chat.homeFilter or ""), search = filter,
-                sub = "Abrir un chat privado nuevo", image = UI.ICON.pencil, action = "Abrir",
-                onClick = function() Chat.startChatByName() end,
-            })
-        end
-        local clean = {}
-        for i, e in ipairs(items) do
-            if e.section then
-                local nxt = items[i + 1]
-                if nxt and not nxt.section and not nxt.pinned then clean[#clean + 1] = e end
-            else
-                clean[#clean + 1] = e
-            end
-        end
-        local s = table.concat(sig, "\n")
-        if not force and s == Chat.homeSig then return end
-        Chat.homeSig = s
-        for _, c in ipairs(UI.HomeList:GetChildren()) do
-            if c:IsA("GuiObject") then c:Destroy() end
-        end
-        for i, e in ipairs(clean) do
-            if e.section then Chat.homeSection(i, e.section) else Chat.homeRow(i, e) end
-        end
-    end
-    do
-        UI.Confirm = mk("TextButton", {
-            Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.45,
-            BorderSizePixel = 0, Text = "", AutoButtonColor = false, Visible = false, ZIndex = 160,
-        }, Root)
-        local box = mk("Frame", {
-            AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-            Size = UDim2.fromOffset(330, 0), AutomaticSize = Enum.AutomaticSize.Y,
-            BackgroundColor3 = THEME.PANEL2, BorderSizePixel = 0, ZIndex = 161,
-        }, UI.Confirm)
-        corner(box, 20)
-        mk("UIListLayout", {Padding = UDim.new(0, 0), SortOrder = Enum.SortOrder.LayoutOrder}, box)
-        UI.ConfirmTitle = mk("TextLabel", {
-            Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1,
-            Text = "", TextColor3 = THEME.TXT, Font = Enum.Font.GothamBold, TextSize = 18, TextWrapped = true,
-            LayoutOrder = 1, ZIndex = 162,
-        }, box)
-        mk("UIPadding", {PaddingTop = UDim.new(0, 22), PaddingLeft = UDim.new(0, 18), PaddingRight = UDim.new(0, 18)}, UI.ConfirmTitle)
-        UI.ConfirmBody = mk("TextLabel", {
-            Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1,
-            Text = "", TextColor3 = THEME.DIM, Font = Enum.Font.GothamMedium, TextSize = 14, TextWrapped = true,
-            LayoutOrder = 2, ZIndex = 162,
-        }, box)
-        mk("UIPadding", {Paddi
+     

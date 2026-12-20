@@ -1,4 +1,54 @@
-           if sheen then sheen:Destroy() end
+06530754"]="region", ["rbxassetid://88363727246005"]="status" }
+    -- El tema externo tiene prioridad por cada pestaña y botón.
+    function YinIcons.applyTab(image, english, spanish)
+        local function hasNoThemedIcon()
+            local icons = ThemeTabIcons[Theme.ThemeName]
+            return not (icons and (icons[english] or icons[spanish]))
+        end
+        if (english == "Community" or spanish == "Comunidad") and Theme.ThemeName == "Navidad" then
+            if hasNoThemedIcon() then
+                YinIcons.get("community_navidad", function(asset)
+                    if image.Parent and Theme.ThemeName == "Navidad" and hasNoThemedIcon() then
+                        image.Image = asset
+                        image.ImageColor3 = Color3.new(1, 1, 1)
+                    end
+                end)
+            end
+        else
+            YinIcons.apply(image, YinIcons.tabs[english] or YinIcons.tabs[spanish], hasNoThemedIcon)
+        end
+    end
+    function YinIcons.applyControl(image, key)
+        local function hasNoThemedIcon()
+            local icons = Theme.WindowIcons or {}
+            return not icons[key]
+        end
+        YinIcons.apply(image, ({ Search="search", Minimize="minimize", Maximize="maximize", Close="close" })[key], hasNoThemedIcon)
+    end
+
+    -- 20/12 (tema de cristal, pedido de un usuario): con Theme.Glass las superficies pintadas con el tema (atributo ThemeRole)
+    -- quedan semitransparentes y se ve el juego detras de la ventana, como un vidrio. Guarda la transparencia original en el
+    -- atributo YYGlassOrig y la devuelve al cambiar a un tema sin vidrio. Lo que se crea despues (tarjetas, pestañas) tambien.
+    -- 20/12 v2 (Nick: "revisa la barra de Spotify, eso buscamos"): vidrio ahumado igual que los controles de Spotify:
+    -- fondo oscuro semitransparente + capa de humo "spotify-glass" encima + borde gris fino. Main lleva Glass.Alpha y lo
+    -- que esta encima Glass.Inner (mas transparente) para que las capas no se apilen hasta quedar solidas.
+    local GLASS_ROLES = { Background = 1, Secondary = 1, AccentOff = 0.8, PillBackground = 0.8 }
+    local glassConn = nil
+    -- v4 (Nick, con imagenes de botones de vidrio): sin humo negro. El vidrio se nota en el BORDE: un contorno blanco
+    -- que brilla fuerte abajo-izquierda y arriba y se apaga en los costados (UIStroke + UIGradient girado), y un
+    -- brillo suave en el relleno, mas claro abajo (UIGradient de transparencia en el propio marco).
+    local function glassRimSeq()
+        return NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.05), NumberSequenceKeypoint.new(0.22, 0.55),
+            NumberSequenceKeypoint.new(0.5, 0.85), NumberSequenceKeypoint.new(0.78, 0.5),
+            NumberSequenceKeypoint.new(1, 0.1),
+        })
+    end
+    local function glassDecor(obj, on)
+        local rim, sheen = obj:FindFirstChild("YYGlassRim"), obj:FindFirstChild("YYGlassSheen")
+        if not on then
+            if rim then rim:Destroy() end
+            if sheen then sheen:Destroy() end
             return
         end
         if not (obj:IsA("Frame") or obj:IsA("TextButton") or obj:IsA("ImageButton")) then return end
@@ -822,55 +872,4 @@
         on = on and Snow.Enabled
         if on and not Snow.Layer then
             local layer = mk("Frame", {
-                Name = "YYSnow", Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, ZIndex = 60,
-            }, Main)
-            pcall(function() layer.Interactable = false end)
-            for i = 1, 16 do
-                local size = math.random(3, 6)
-                local x, y = math.random(), math.random()
-                local f = mk("Frame", {
-                    Size = UDim2.new(0, size, 0, size), Position = UDim2.new(x, 0, y, 0),
-                    BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.2 + math.random() * 0.4,
-                    BorderSizePixel = 0, ZIndex = 60,
-                }, layer)
-                pcall(function() f.Interactable = false end)
-                corner(f, 6)
-                Snow.Flakes[i] = { f = f, x = x, y = y, v = 0.035 + math.random() * 0.045,
-                    t = math.random() * 6.28, amp = 0.008 + math.random() * 0.012 }
-            end
-            Snow.Layer = layer
-            Snow.Conn = RunService.Heartbeat:Connect(function(dt)
-                if not layer.Parent or not Main.Visible then return end
-                for _, k in ipairs(Snow.Flakes) do
-                    k.y = k.y + k.v * dt
-                    k.t = k.t + dt * 1.2
-                    if k.y > 1.04 then k.y = -0.04; k.x = math.random() end
-                    k.f.Position = UDim2.new(k.x + math.sin(k.t) * k.amp, 0, k.y, 0)
-                end
-            end)
-        elseif not on and Snow.Layer then
-            if Snow.Conn then Snow.Conn:Disconnect() end
-            pcall(function() Snow.Layer:Destroy() end)
-            Snow.Layer, Snow.Conn, Snow.Flakes = nil, nil, {}
-        end
-    end
-    -- ANIMACIÓN AL CAMBIAR DE PESTAÑA (pedido de Nick): una pastilla del color de la pestaña activa se desliza
-    -- desde la pestaña anterior hasta la nueva, y el contenido entra subiendo un poco con un fundido corto.
-    -- Se puede apagar en Ajustes (archivo Yin_Yang_TabAnim.txt) y no corre con el modo rendimiento (NoDecorAnim).
-    local TabAnim = { Enabled = true, Ghost = nil, Veil = nil }
-    pcall(function()
-        if isfile and isfile("Yin_Yang_TabAnim.txt") and readfile("Yin_Yang_TabAnim.txt") == "off" then TabAnim.Enabled = false end
-    end)
-    function Window.GetTabAnimEnabled() return TabAnim.Enabled end
-    function Window.SetTabAnimEnabled(on)
-        TabAnim.Enabled = on == true
-        pcall(function() if writefile then writefile("Yin_Yang_TabAnim.txt", TabAnim.Enabled and "on" or "off") end end)
-    end
-    -- INDICADOR DE PESTAÑA ACTIVA (pedido de Nick: "mejorá el color que marca en qué pestaña estamos").
-    -- Sobre el fondo de la pestaña activa: degradé que se apaga hacia la derecha, barrita vertical del color de
-    -- acento a la izquierda con brillo, y borde fino de acento. Todo con colores del tema (se repinta al cambiar).
-    function Window._DecorateActiveTab(activeTab)
-        for _, t in pairs(Window.Tabs or {}) do
-            local b = t.Button
-            if b then
-                for _, n in ipairs({ "YY
+                Name = "
