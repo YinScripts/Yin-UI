@@ -1,4 +1,38 @@
-nd -env.H * 0.2 or 0, 0)
+              function HomeAnim.SetupOwnerGrab(ctl, env)
+                        -- zona invisible que sigue al owner (encima del área para girar al jugador)
+                        local Grab = mk("TextButton", {
+                            Parent = ViewportWrap,
+                            Name = "OwnerGrab",
+                            Size = UDim2.fromOffset(0, 0),
+                            BackgroundTransparency = 1,
+                            Text = "",
+                            AutoButtonColor = false,
+                            ZIndex = 13,
+                        })
+                        local function project(p)
+                            local abs, aspect, tanV = camInfo()
+                            local cp = Camera.CFrame:PointToObjectSpace(p)
+                            local d = -cp.Z
+                            if d <= 0.01 then return nil end
+                            return Vector2.new((cp.X / (d * tanV * aspect) + 1) / 2 * abs.X, (1 - cp.Y / (d * tanV)) / 2 * abs.Y), d, abs, tanV
+                        end
+                        -- punto de la pantalla -> punto en el plano donde está el owner (z de su lugar)
+                        local function unproject(screen)
+                            local abs, aspect, tanV = camInfo()
+                            if abs.X <= 0 or abs.Y <= 0 then return nil end
+                            local rel = screen - Viewport.AbsolutePosition
+                            local nx, ny = rel.X / abs.X * 2 - 1, 1 - rel.Y / abs.Y * 2
+                            local dir = Camera.CFrame:VectorToWorldSpace(Vector3.new(nx * tanV * aspect, ny * tanV, -1))
+                            local camPos = Camera.CFrame.Position
+                            if math.abs(dir.Z) < 1e-4 then return nil end
+                            local tt = (env.home.Position.Z - camPos.Z) / dir.Z
+                            if tt <= 0 then return nil end
+                            return camPos + dir * tt
+                        end
+                        local function updateGrab()
+                            local piv = env.model:GetPivot()
+                            local sitting = ctl.state == "sit"
+                            local center = piv.Position + Vector3.new(0, sitting and -env.H * 0.2 or 0, 0)
                             local sp, d, abs, tanV = project(center)
                             if not sp then return end
                             local hPx = env.H / (2 * d * tanV) * abs.Y
@@ -849,54 +883,4 @@ nd -env.H * 0.2 or 0, 0)
                 local img = (themeData and themeData.TitleBarImage) or ThemeTitleBarImages[themeName] or ""
                 TopBarArt.Image = img
             end)
-        end
-
-        if TabListArt then
-            pcall(function()
-                local img = (themeData and themeData.TabListImage) or ThemeTabListImages[themeName] or ""
-                TabListArt.Image = img
-                TabList.BackgroundTransparency = Theme.TransparentTabs and 1 or (img ~= "" and 0.5 or 0)
-            end)
-        end
-
-        CurrentTheme = themeName
-
-        buildAnimatedBorder(Main, Theme.Border, UDim.new(0, 10))
-
-        for _, floatData in ipairs(Window.FloatingToggles or {}) do
-            if floatData.Window and floatData.Window.Parent and not floatData.Window:GetAttribute("YYPillV5") then
-                buildAnimatedBorder(floatData.Window, Theme.Border, UDim.new(1, 0), true)
-            end
-        end
-
-        for _, obj in ipairs(TextObjs.mainList()) do -- v16: sin recorrer el chat global
-            if obj:GetAttribute("IsSliderHolder") then
-                buildAnimatedBorder(obj, Theme.Border, UDim.new(0, 12), true)
-            end
-        end
-
-        if self._refreshEffectRows then
-            self._refreshEffectRows()
-        end
-        if self._refreshShaderCustomTheme then
-            self._refreshShaderCustomTheme()
-        end
-    end
-
-    -- Efectos de texto nuevos: cada uno es una función (tiempo -> color). Los usan SetTextEffect y las
-    -- muestras de la pestaña Efectos. Window._TEciclo pasa suave por una lista de colores (sin locales nuevos).
-    Window._TEciclo = function(colores, vel)
-        return function(t)
-            local n = #colores
-            local x = (t * vel) % n
-            local i = math.floor(x)
-            local f = x - i
-            f = f * f * (3 - 2 * f)
-            return colores[i + 1]:Lerp(colores[(i + 1) % n + 1], f)
-        end
-    end
-    Window._TextEffectExtra = {
-        Aurora = Window._TEciclo({Color3.fromRGB(60, 255, 170), Color3.fromRGB(40, 200, 255), Color3.fromRGB(170, 90, 255), Color3.fromRGB(80, 255, 220)}, 0.35),
-        Ocean = Window._TEciclo({Color3.fromRGB(20, 110, 220), Color3.fromRGB(60, 200, 255), Color3.fromRGB(200, 245, 255), Color3.fromRGB(40, 160, 240)}, 0.3),
-        CottonCandy = Window._TEciclo({Color3.fromRGB(255, 170, 220), Color3.fromRGB(255, 255, 255), Color3.fromRGB(150, 215, 255)}, 0.4),
-        Lava = Win
+   

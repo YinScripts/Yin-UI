@@ -1,4 +1,53 @@
-TrackCoverImage = function(track)
+Pressed) if enterPressed then search() end end)
+    end
+
+    local CoverAssetResolvedCache = {}
+
+    -- PORTADAS EN SEGUNDO PLANO (pedido de Nick: "Spotify da lag al abrir porque carga todo otra vez").
+    -- Antes, al armar el catálogo, cada tarjeta resolvía su portada en el momento: isfile + getcustomasset (y la
+    -- descarga si faltaba) para TODAS las canciones seguidas, congelando la carga. Ahora la tarjeta muestra la
+    -- portada que ya esté lista (o la de reserva) y las demás se resuelven de a 3 por frame en segundo plano.
+    local CoverPending, CoverQueue, CoverWorker = {}, {}, false
+    local function coverKey(track)
+        return (track.CoverCacheName and track.CoverCacheName ~= "") and track.CoverCacheName or track.CoverURL
+    end
+    requestRowCover = function(track, rowData)
+        if not (track and track.CoverURL and track.CoverURL ~= "") then return (track and track.Cover) or "" end
+        local key = coverKey(track)
+        local ready = CoverAssetResolvedCache[key]
+        if ready then return ready end
+        if not CoverPending[key] then
+            CoverPending[key] = {}
+            table.insert(CoverQueue, track)
+        end
+        table.insert(CoverPending[key], rowData)
+        if not CoverWorker then
+            CoverWorker = true
+            task.spawn(function()
+                local done = 0
+                while #CoverQueue > 0 do
+                    local t = table.remove(CoverQueue, 1)
+                    local k = coverKey(t)
+                    local image = nil
+                    local okCall, okCover, res = pcall(ensureCoverCached, t)
+                    if okCall and okCover and type(res) == "string" then
+                        CoverAssetResolvedCache[k] = res
+                        image = res
+                    end
+                    for _, rd in ipairs(CoverPending[k] or {}) do
+                        if image and rd.Cover and rd.Cover.Parent then rd.Cover.Image = image end
+                    end
+                    CoverPending[k] = nil
+                    done = done + 1
+                    if done % 3 == 0 then task.wait() end
+                end
+                CoverWorker = false
+            end)
+        end
+        return track.Cover or ""
+    end
+
+    resolveTrackCoverImage = function(track)
         if not track then
             return ""
         end
@@ -962,41 +1011,4 @@ TrackCoverImage = function(track)
             TextColor3 = Color3.fromRGB(205, 205, 210), TextSize = 10,
             TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 57,
         })
-        N.play = mk("ImageButton", {
-            Parent = N.mini, Size = UDim2.fromOffset(28, 28), AnchorPoint = Vector2.new(1, 0.5),
-            Position = UDim2.new(1, -10, 0.5, -1), BackgroundTransparency = 1,
-            Image = asset(135609604299893), ImageColor3 = spotifyText, AutoButtonColor = false, ZIndex = 59,
-        })
-        N.progress = mk("Frame", {
-            Parent = N.mini, Size = UDim2.fromOffset(0, 2), Position = UDim2.new(0, 0, 1, -2),
-            BackgroundColor3 = Color3.fromRGB(255, 255, 255), BorderSizePixel = 0, ZIndex = 58,
-        })
-        N.mini.Activated:Connect(function() SpotifyPages:JumpTo(PlayerPage) end)
-        N.play.Activated:Connect(togglePlayback)
-
-        N.nav = mk("Frame", {
-            Parent = N.root, Size = UDim2.new(1, -16, 0, 36), Position = UDim2.new(0, 8, 0, 53),
-            BackgroundTransparency = 1, ZIndex = 56,
-        })
-        function N.button(index, iconName, fallback, es, en)
-            local button = mk("TextButton", {
-                Parent = N.nav, Size = UDim2.new(1/3, 0, 1, 0), Position = UDim2.new((index-1)/3, 0, 0, 0),
-                BackgroundTransparency = 1, Text = "", AutoButtonColor = false, ZIndex = 57,
-            })
-            local content = mk("Frame", {
-                Parent = button, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 57,
-            })
-            mk("UIListLayout", {
-                Parent = content, FillDirection = Enum.FillDirection.Horizontal,
-                HorizontalAlignment = Enum.HorizontalAlignment.Center, VerticalAlignment = Enum.VerticalAlignment.Center,
-                SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 4),
-            })
-            local glyph = mk("TextLabel", {
-                Parent = content, Size = UDim2.fromOffset(16, 16), LayoutOrder = 1,
-                BackgroundTransparency = 1, Text = fallback, Font = Enum.Font.GothamBold,
-                TextColor3 = spotifyDim, TextSize = 15, ZIndex = 58,
-            })
-            local image = mk("ImageLabel", {
-                Parent = content, Size = UDim2.fromOffset(16, 16), LayoutOrder = 1,
-                BackgroundTransparency = 1, Image = "", ImageColor3 = spotifyDim,
-                ScaleType = Enum.ScaleType.Fit, V
+        N.pla

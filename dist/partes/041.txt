@@ -1,4 +1,52 @@
-   local path = (url:match("^https://[^/]+([^?#]*)") or ""):lower()
+pe(writefile) ~= "function" then
+            return false, GetText("Este ejecutor no permite guardar archivos.", "This executor does not support file saving.")
+        end
+        local serializable = {}
+        for _, track in ipairs(SpotifyState.UserSongs) do
+            serializable[#serializable + 1] = {
+                Id = track.Id,
+                Name = track.Name,
+                Artist = track.Artist,
+                Duration = track.Duration,
+                Cover = track.Cover,
+                CoverURL = track.CoverURL,
+                AudioURL = track.AudioURL,
+                CacheName = track.CacheName,
+                CoverCacheName = track.CoverCacheName,
+            }
+        end
+        local ok = pcall(function()
+            writefile(USER_SONGS_FILE, HttpService:JSONEncode({Version = 1, Songs = serializable}))
+        end)
+        return ok, (not ok) and GetText("No se pudo escribir el archivo JSON.", "Could not write the JSON file.") or nil
+    end
+
+    local function normalizeDownloadUrl(value)
+        local url = trim(value)
+        if url == "" then return "" end
+        if url:match("^http://github%.com/") or url:match("^http://raw%.githubusercontent%.com/") then
+            url = url:gsub("^http://", "https://")
+        end
+        -- GitHub's normal file-view URL is not the file itself; convert it to raw content.
+        local owner, repo, branch, path = url:match("^https://github%.com/([^/]+)/([^/]+)/blob/([^/]+)/(.+)$")
+        if owner and repo and branch and path then
+            path = path:gsub("%?.*$", ""):gsub("#.*$", "")
+            url = "https://raw.githubusercontent.com/" .. owner .. "/" .. repo .. "/" .. branch .. "/" .. path
+        else
+            local rawOwner, rawRepo, rawBranch, rawPath = url:match("^https://github%.com/([^/]+)/([^/]+)/raw/([^/]+)/(.+)$")
+            if rawOwner and rawRepo and rawBranch and rawPath then
+                url = "https://raw.githubusercontent.com/" .. rawOwner .. "/" .. rawRepo .. "/" .. rawBranch .. "/" .. rawPath
+            end
+        end
+        return url
+    end
+
+    local function isDirectMp3Url(value)
+        local url = normalizeDownloadUrl(value)
+        if not url:match("^https://") then
+            return false
+        end
+        local path = (url:match("^https://[^/]+([^?#]*)") or ""):lower()
         return path:match("%.mp3$") ~= nil
     end
 
@@ -903,53 +951,4 @@
             end)
         end
         ui.search.Activated:Connect(search)
-        ui.input.FocusLost:Connect(function(enterPressed) if enterPressed then search() end end)
-    end
-
-    local CoverAssetResolvedCache = {}
-
-    -- PORTADAS EN SEGUNDO PLANO (pedido de Nick: "Spotify da lag al abrir porque carga todo otra vez").
-    -- Antes, al armar el catálogo, cada tarjeta resolvía su portada en el momento: isfile + getcustomasset (y la
-    -- descarga si faltaba) para TODAS las canciones seguidas, congelando la carga. Ahora la tarjeta muestra la
-    -- portada que ya esté lista (o la de reserva) y las demás se resuelven de a 3 por frame en segundo plano.
-    local CoverPending, CoverQueue, CoverWorker = {}, {}, false
-    local function coverKey(track)
-        return (track.CoverCacheName and track.CoverCacheName ~= "") and track.CoverCacheName or track.CoverURL
-    end
-    requestRowCover = function(track, rowData)
-        if not (track and track.CoverURL and track.CoverURL ~= "") then return (track and track.Cover) or "" end
-        local key = coverKey(track)
-        local ready = CoverAssetResolvedCache[key]
-        if ready then return ready end
-        if not CoverPending[key] then
-            CoverPending[key] = {}
-            table.insert(CoverQueue, track)
-        end
-        table.insert(CoverPending[key], rowData)
-        if not CoverWorker then
-            CoverWorker = true
-            task.spawn(function()
-                local done = 0
-                while #CoverQueue > 0 do
-                    local t = table.remove(CoverQueue, 1)
-                    local k = coverKey(t)
-                    local image = nil
-                    local okCall, okCover, res = pcall(ensureCoverCached, t)
-                    if okCall and okCover and type(res) == "string" then
-                        CoverAssetResolvedCache[k] = res
-                        image = res
-                    end
-                    for _, rd in ipairs(CoverPending[k] or {}) do
-                        if image and rd.Cover and rd.Cover.Parent then rd.Cover.Image = image end
-                    end
-                    CoverPending[k] = nil
-                    done = done + 1
-                    if done % 3 == 0 then task.wait() end
-                end
-                CoverWorker = false
-            end)
-        end
-        return track.Cover or ""
-    end
-
-    resolve
+        ui.input.FocusLost:Connect(function(enter

@@ -1,4 +1,41 @@
-in pairs(properties) do wanted[property] = true end
+t:Lerp(target, amount)
+        end
+        local brightness = math.clamp(lighting.Brightness * (storm and 0.38 or 0.48), 0.35, storm and 1.05 or 1.35)
+        return {
+            Lighting = {
+                Brightness = brightness,
+                ExposureCompensation = math.clamp(lighting.ExposureCompensation - (storm and 0.22 or 0.14), -1.2, 0.4),
+                Ambient = toward(lighting.Ambient, Color3.fromRGB(38, 43, 56), 0.75),
+                OutdoorAmbient = toward(lighting.OutdoorAmbient, storm and Color3.fromRGB(58, 65, 80) or Color3.fromRGB(74, 81, 96), 0.8),
+                ColorShift_Top = toward(lighting.ColorShift_Top, Color3.fromRGB(118, 136, 170), 0.85),
+                ColorShift_Bottom = toward(lighting.ColorShift_Bottom, Color3.fromRGB(44, 52, 72), 0.85),
+                EnvironmentSpecularScale = 1,
+                ShadowSoftness = 0.92,
+                FogColor = storm and Color3.fromRGB(70, 80, 100) or Color3.fromRGB(92, 102, 120),
+                FogStart = 10,
+                FogEnd = storm and 380 or 560,
+            },
+            Atmosphere = {
+                Density = storm and 0.5 or 0.4, Offset = 0.22,
+                Color = storm and Color3.fromRGB(88, 100, 124) or Color3.fromRGB(110, 122, 144),
+                Decay = storm and Color3.fromRGB(32, 38, 54) or Color3.fromRGB(48, 56, 74),
+                Glare = 0, Haze = storm and 3.6 or 2.8,
+            },
+            Clouds = {Cover = storm and 0.97 or 0.88, Density = storm and 0.9 or 0.74, Color = storm and Color3.fromRGB(56, 62, 76) or Color3.fromRGB(80, 88, 104)},
+            ColorCorrectionEffect = {Enabled = true, Brightness = storm and -0.07 or -0.04, Contrast = 0.18, Saturation = storm and -0.24 or -0.16, TintColor = Color3.fromRGB(204, 218, 244)},
+            SunRaysEffect = {Enabled = false},
+        }
+    end
+
+    function ShaderRain:_applySky()
+        -- los presets de lluvia ya traen su propio cielo
+        if ShaderManager.ActivePreset and self.SkyPresets[ShaderManager.ActivePreset] then return end
+        local patch = self:_skyPatch()
+        if not self.SkySnapshot then
+            local snapshot = {}
+            for target, properties in pairs(patch) do
+                local wanted = {}
+                for property in pairs(properties) do wanted[property] = true end
                 local values = ShaderManager:Read(target, wanted)
                 -- false = no existía (nubes/atmósfera nuevas): al apagar la lluvia se quita lo que creó la lluvia
                 snapshot[target] = values or false
@@ -894,55 +931,4 @@ in pairs(properties) do wanted[property] = true end
         local presetData = ShaderManager and ShaderManager.Presets and ShaderManager.Presets[spec.key]
         local lighting = type(presetData) == "table" and type(presetData.Lighting) == "table" and presetData.Lighting or {}
         local atmosphere = type(presetData) == "table" and type(presetData.Atmosphere) == "table" and presetData.Atmosphere or {}
-        local function col(v, fallback) return typeof(v) == "Color3" and v or fallback end
-
-        local skyTop, skyMid, skyLow
-        if spec.key == "Custom" then
-            skyTop, skyMid, skyLow = Theme.Background, Theme.Secondary, Theme.Accent
-        elseif spec.key == "Original" then
-            skyTop, skyMid, skyLow = Color3.fromRGB(40, 44, 52), Color3.fromRGB(96, 104, 118), Color3.fromRGB(170, 176, 186)
-        else
-            skyTop = col(atmosphere.Decay, Color3.fromRGB(40, 50, 90))
-            skyMid = col(atmosphere.Color, Color3.fromRGB(120, 140, 200))
-            skyLow = col(lighting.ColorShift_Top, Color3.fromRGB(255, 220, 180))
-        end
-
-        local banner = mk("Frame", {
-            Parent = holder,
-            Size = UDim2.new(1, -10, 0, 78),
-            Position = UDim2.new(0, 5, 0, 5),
-            BackgroundColor3 = Color3.new(1, 1, 1),
-            BorderSizePixel = 0,
-            ClipsDescendants = true,
-            ZIndex = 10,
-        })
-        corner(banner, 11)
-        mk("UIGradient", {
-            Parent = banner,
-            Rotation = 90,
-            Color = ColorSequence.new({
-                ColorSequenceKeypoint.new(0, skyTop),
-                ColorSequenceKeypoint.new(0.6, skyMid),
-                ColorSequenceKeypoint.new(1, skyLow),
-            }),
-        })
-
-        if spec.key ~= "Custom" and spec.key ~= "Original" then
-            -- la captura del modo tapa el dibujo (la hora y el botón APLICAR quedan encima)
-            Window._ShaderArt.get(spec.key, function(img)
-                if not banner.Parent then return end
-                local art = mk("ImageLabel", {
-                    Parent = banner, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
-                    Image = img, ScaleType = Enum.ScaleType.Crop, ZIndex = 13,
-                })
-                corner(art, 11)
-            end)
-        end
-
-        local clock = tonumber(lighting.ClockTime)
-        if clock then
-            local isNight = clock < 5.5 or clock > 19
-            local dayPos = math.clamp((clock - 6) / 12, 0, 1)
-            local sunX = isNight and 0.78 or (0.12 + dayPos * 0.76)
-            local sunY = isNight and 0.28 or (0.78 - math.sin(math.pi * dayPos) * 0.55)
-            local sunSize = isNight and 14 
+        local function col(v

@@ -1033,10 +1033,47 @@
     -- 20/12 (tema de cristal, pedido de un usuario): con Theme.Glass las superficies pintadas con el tema (atributo ThemeRole)
     -- quedan semitransparentes y se ve el juego detras de la ventana, como un vidrio. Guarda la transparencia original en el
     -- atributo YYGlassOrig y la devuelve al cambiar a un tema sin vidrio. Lo que se crea despues (tarjetas, pestañas) tambien.
-    local GLASS_ROLES = { Background = 1, Secondary = 1, AccentOff = 0.6, PillBackground = 0.6 }
+    -- 20/12 v2 (Nick: "revisa la barra de Spotify, eso buscamos"): vidrio ahumado igual que los controles de Spotify:
+    -- fondo oscuro semitransparente + capa de humo "spotify-glass" encima + borde gris fino. Main lleva Glass.Alpha y lo
+    -- que esta encima Glass.Inner (mas transparente) para que las capas no se apilen hasta quedar solidas.
+    local GLASS_ROLES = { Background = 1, Secondary = 1, AccentOff = 0.8, PillBackground = 0.8 }
     local glassConn = nil
+    local function glassDecor(obj, on)
+        local haze, line = obj:FindFirstChild("YYGlassHaze"), obj:FindFirstChild("YYGlassStroke")
+        if not on then
+            if haze then haze:Destroy() end
+            if line then line:Destroy() end
+            return
+        end
+        if not obj:IsA("Frame") then return end
+        if not line and not obj:FindFirstChildOfClass("UIStroke") then
+            line = Instance.new("UIStroke")
+            line.Name = "YYGlassStroke"
+            line.Color = Color3.fromRGB(105, 105, 110)
+            line.Transparency = 0.75
+            line.Thickness = 1
+            line.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+            line.Parent = obj
+        end
+        -- la capa de humo no entra en marcos con lista/grilla (la acomodaria como un elemento mas)
+        if not haze and not obj:FindFirstChildWhichIsA("UIGridStyleLayout") then
+            haze = Instance.new("ImageLabel")
+            haze.Name = "YYGlassHaze"
+            haze.Size = UDim2.fromScale(1, 1)
+            haze.BackgroundTransparency = 1
+            haze.Image = ""
+            haze.ImageTransparency = obj == Main and 0.6 or 0.76
+            haze.ScaleType = Enum.ScaleType.Stretch
+            haze.Active = false
+            haze.ZIndex = obj.ZIndex
+            local c = obj:FindFirstChildOfClass("UICorner")
+            if c then local hc = Instance.new("UICorner"); hc.CornerRadius = c.CornerRadius; hc.Parent = haze end
+            haze.Parent = obj
+            YinIcons.get("spotify-glass", function(image) if haze.Parent then haze.Image = image end end)
+        end
+    end
     local function glassOne(obj)
-        if not obj:IsA("GuiObject") then return end
+        if not obj:IsA("GuiObject") or obj.Name == "YYGlassHaze" then return end
         local glass = Theme.Glass
         local role = obj:GetAttribute("ThemeRole")
         local peso = role and GLASS_ROLES[role]
@@ -1047,10 +1084,13 @@
                 if orig >= 1 then return end
                 obj:SetAttribute("YYGlassOrig", orig)
             end
-            obj.BackgroundTransparency = math.max(orig, glass.Alpha * peso)
+            local base = obj == Main and glass.Alpha or glass.Inner
+            obj.BackgroundTransparency = math.max(orig, base * peso)
+            if role == "Background" or role == "Secondary" then glassDecor(obj, true) end
         elseif orig ~= nil then
             obj.BackgroundTransparency = orig
             obj:SetAttribute("YYGlassOrig", nil)
+            glassDecor(obj, false)
         end
     end
     local function applyGlassMode()
@@ -1706,7 +1746,7 @@
             video.Position = UDim2.new(0, -inset, 0.5, 0)
             video.Size = UDim2.new(1, 15 + inset, 1, 30)
         end
-        TopBar.BackgroundTransparency = full and 1 or (Theme.Glass and Theme.Glass.Alpha or 0) -- 20/12: con tema de cristal la barra tambien es vidrio
+        TopBar.BackgroundTransparency = full and 1 or (Theme.Glass and Theme.Glass.Inner or 0) -- 20/12: con tema de cristal la barra tambien es vidrio
         -- textos legibles sobre la imagen (solo Navidad): contorno oscuro en el título, la insignia, el texto de
         -- abajo del boombox y los nombres de las pestañas. Con otro tema se restaura el contorno que tenían.
         local function strokeText(obj)

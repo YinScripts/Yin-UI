@@ -1,4 +1,52 @@
-     Size = fits and UDim2.new(1 / count, -4 + 4 / count, 1, 0) or UDim2.new(0, 104, 1, 0),
+0, 4),
+                SortOrder = Enum.SortOrder.LayoutOrder,
+                VerticalAlignment = Enum.VerticalAlignment.Center,
+            }, Scroll)
+
+            local buttons, selected, applying = {}, nil, false
+            local count = #segments
+            local function apply()
+                if not selected or applying then return end
+                applying = true
+                local pool = {}
+                for _, ch in ipairs(TabPage:GetChildren()) do pool[#pool + 1] = ch end
+                for _, ch in ipairs(parked:GetChildren()) do pool[#pool + 1] = ch end
+                for _, ch in ipairs(pool) do
+                    if ch ~= Bar and ch:IsA("GuiObject") then
+                        local ok, id = pcall(assign, ch)
+                        local show = (not ok) or id == nil or id == selected
+                        local target = show and TabPage or parked
+                        if ch.Parent ~= target then ch.Parent = target end
+                    end
+                end
+                applying = false
+            end
+            local function paint()
+                for id, b in pairs(buttons) do
+                    local on = id == selected
+                    TweenService:Create(b, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+                        { BackgroundTransparency = on and 0.05 or 1, TextTransparency = on and 0 or 0.4 }):Play()
+                end
+            end
+            local function choose(id)
+                selected = id
+                paint()
+                apply()
+                TabPage.CanvasPosition = Vector2.new(0, 0)
+            end
+            -- SetSegments (Favoritos): la lista de secciones se puede rehacer sin crear otra barra
+            local function buildButtons(list)
+            for _, old in pairs(buttons) do pcall(function() old:Destroy() end) end
+            buttons = {}
+            segments = list or {}
+            count = #segments
+            for i, seg in ipairs(segments) do
+                local fits = count > 0 and count <= 4
+                local b = mk("TextButton", {
+                    Name = "Seg_" .. tostring(seg.Id),
+                    LayoutOrder = i,
+                    AutoButtonColor = false,
+                    Size = fits and UDim2.new(1 / count, -4 + 4 / count, 1, 0) or UDim2.new(0, 104, 1, 0),
                     BackgroundColor3 = Theme.Background,
                     BackgroundTransparency = 1,
                     BorderSizePixel = 0,
@@ -832,48 +880,4 @@
                         while holdToken == token and os.clock() - t0 < 1 do
                             local held = math.clamp((os.clock() - t0) / 1, 0, 1)
                             holdScale.Scale = FloatingPillV5.ScaleBase() * (1 - 0.08 * held)
-                            RunService.RenderStepped:Wait()
-                        end
-                        holdScale.Scale = FloatingPillV5.ScaleBase()
-                        if holdToken == token and not dragMoved and Window._OpenRadial then
-                            radialFired = true
-                            pcall(Window._OpenRadial, FloatingWindow, Holder)
-                        end
-                    end)
-                end)
-                FloatClick.InputEnded:Connect(function(input)
-                    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-                        holdToken = holdToken + 1
-                    end
-                end)
-                FloatClick.MouseButton1Click:Connect(function()
-                    if dragging then return end
-                    if radialFired then radialFired = false return end
-                    state = not state
-                    playSound(Sounds.Click, 0.5)
-                    updateFloatVisual()
-                    tog.SetValue(state)
-                    pcall(cb, state)
-                end)
-
-                local function syncGlow()
-                    if FloatingGlow and FloatingGlow.Parent then
-                        FloatingGlow.Size = UDim2.fromOffset(FloatingWindow.Size.X.Offset + 16, FloatingWindow.Size.Y.Offset + 12)
-                        FloatingGlow.Position = UDim2.new(FloatingWindow.Position.X.Scale, FloatingWindow.Position.X.Offset - 8, FloatingWindow.Position.Y.Scale, FloatingWindow.Position.Y.Offset - 6)
-                    end
-                end
-                syncGlow()
-                track(FloatingWindow:GetPropertyChangedSignal("Position"):Connect(syncGlow))
-
-
-                local function clampFloatingWindow()
-                    if not FloatingWindow or not FloatingWindow.Parent then return end
-
-                    local viewport = Window.ScreenGui.AbsoluteSize
-                    local windowSize = FloatingWindow.AbsoluteSize
-                    if viewport.X <= 0 or viewport.Y <= 0 or windowSize.X <= 0 or windowSize.Y <= 0 then
-                        return
-                    end
-
-                    local margin = 8
-                    local pos = FloatingWin
+          

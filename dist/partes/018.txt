@@ -1,4 +1,7 @@
-ize = 17,
+
+        TextColor3 = Theme.Text,
+        Font = Enum.Font.GothamBlack,
+        TextSize = 17,
         TextXAlignment = Enum.TextXAlignment.Left,
         ZIndex = 1002,
     }, GlobalSearch.Panel)
@@ -956,36 +959,32 @@ ize = 17,
     -- 20/12 (tema de cristal, pedido de un usuario): con Theme.Glass las superficies pintadas con el tema (atributo ThemeRole)
     -- quedan semitransparentes y se ve el juego detras de la ventana, como un vidrio. Guarda la transparencia original en el
     -- atributo YYGlassOrig y la devuelve al cambiar a un tema sin vidrio. Lo que se crea despues (tarjetas, pestañas) tambien.
-    local GLASS_ROLES = { Background = 1, Secondary = 1, AccentOff = 0.6, PillBackground = 0.6 }
+    -- 20/12 v2 (Nick: "revisa la barra de Spotify, eso buscamos"): vidrio ahumado igual que los controles de Spotify:
+    -- fondo oscuro semitransparente + capa de humo "spotify-glass" encima + borde gris fino. Main lleva Glass.Alpha y lo
+    -- que esta encima Glass.Inner (mas transparente) para que las capas no se apilen hasta quedar solidas.
+    local GLASS_ROLES = { Background = 1, Secondary = 1, AccentOff = 0.8, PillBackground = 0.8 }
     local glassConn = nil
-    local function glassOne(obj)
-        if not obj:IsA("GuiObject") then return end
-        local glass = Theme.Glass
-        local role = obj:GetAttribute("ThemeRole")
-        local peso = role and GLASS_ROLES[role]
-        local orig = obj:GetAttribute("YYGlassOrig")
-        if glass and peso then
-            if orig == nil then
-                orig = obj.BackgroundTransparency
-                if orig >= 1 then return end
-                obj:SetAttribute("YYGlassOrig", orig)
-            end
-            obj.BackgroundTransparency = math.max(orig, glass.Alpha * peso)
-        elseif orig ~= nil then
-            obj.BackgroundTransparency = orig
-            obj:SetAttribute("YYGlassOrig", nil)
+    local function glassDecor(obj, on)
+        local haze, line = obj:FindFirstChild("YYGlassHaze"), obj:FindFirstChild("YYGlassStroke")
+        if not on then
+            if haze then haze:Destroy() end
+            if line then line:Destroy() end
+            return
         end
-    end
-    local function applyGlassMode()
-        -- SetTheme no repinta Main (solo sus descendientes) y con vidrio su color se ve: se pinta aca y se devuelve al salir
-        if Theme.Glass then
-            if Main:GetAttribute("YYGlassColor") == nil then Main:SetAttribute("YYGlassColor", Main.BackgroundColor3) end
-            Main.BackgroundColor3 = Theme.Background
-        elseif Main:GetAttribute("YYGlassColor") ~= nil then
-            Main.BackgroundColor3 = Main:GetAttribute("YYGlassColor")
-            Main:SetAttribute("YYGlassColor", nil)
+        if not obj:IsA("Frame") then return end
+        if not line and not obj:FindFirstChildOfClass("UIStroke") then
+            line = Instance.new("UIStroke")
+            line.Name = "YYGlassStroke"
+            line.Color = Color3.fromRGB(105, 105, 110)
+            line.Transparency = 0.75
+            line.Thickness = 1
+            line.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+            line.Parent = obj
         end
-        pcall(glassOne, Main)
-        for _, obj in ipairs(Main:GetDescendants()) do pcall(glassOne, obj) end
-        -- toggles sueltos (ventanitas flotantes fuera de Main)
-        for _, floatData in ipairs(Window and Window.FloatingTo
+        -- la capa de humo no entra en marcos con lista/grilla (la acomodaria como un elemento mas)
+        if not haze and not obj:FindFirstChildWhichIsA("UIGridStyleLayout") then
+            haze = Instance.new("ImageLabel")
+            haze.Name = "YYGlassHaze"
+            haze.Size = UDim2.fromScale(1, 1)
+            haze.BackgroundTransparency = 1
+            haze.Im
