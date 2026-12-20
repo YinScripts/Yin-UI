@@ -115,13 +115,15 @@ local function paso(self, dt)
 	G.saltoPrevio = salto
 end
 
+G.paso = paso
 if not G.hooked then
 	local Movement = require(RS.Objects.Game.Character.Client.Movement)
 	local old = Movement.Update
 	Movement.Update = function(self, dt, ...)
 		local r = old(self, dt, ...)
 		if self.Character and self.Character == LP.Character then
-			local ok, err = pcall(paso, self, dt or 1 / 60)
+			G.mov = self
+			local ok, err = pcall(G.paso, self, dt or 1 / 60)
 			if not ok and G.lastErr ~= err then G.lastErr = err; warn("[YinGrind] " .. tostring(err)) end
 		end
 		return r
