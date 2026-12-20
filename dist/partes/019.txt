@@ -95,6 +95,7 @@ ChildOfClass("UIStroke")) then
     -- DepthOfField con desenfoque cercano: lo que se ve a traves del vidrio sale borroso. Solo desenfoca el mundo 3D y
     -- depende de la calidad grafica. El DepthOfField se llama YYGlassBlur y los Shaders lo saltean (no lo toman como suyo).
     local glassBlur = nil
+    local glassBlurDestroyHooked = false
     local function glassBlurSet(on)
         if not on then
             if glassBlur then
@@ -108,6 +109,15 @@ ChildOfClass("UIStroke")) then
         if glassBlur and glassBlur.Part.Parent and glassBlur.Fx.Parent then return end
         glassBlurSet(false)
         local Lighting = game:GetService("Lighting")
+        -- arreglo 20/12: al cerrar la ventana con la X quedaban la pieza y el efecto (la conexión se corta antes de
+        -- poder limpiarlos) y al volver a abrir se duplicaban. Se borran los que hayan quedado de antes.
+        for _, holder in ipairs({ Lighting, workspace.CurrentCamera }) do
+            if holder then
+                for _, child in ipairs(holder:GetChildren()) do
+                    if child.Name == "YYGlassBlur" then pcall(function() child:Destroy() end) end
+                end
+            end
+        end
         local fx = Instance.new("DepthOfFieldEffect")
         fx.Name = "YYGlassBlur"
         fx.FarIntensity = 0
@@ -157,6 +167,11 @@ ChildOfClass("UIStroke")) then
         end)
         track(me.Conn)
         glassBlur = me
+        -- al destruirse la ventana (X / recargar) se limpia en el acto
+        if not glassBlurDestroyHooked then
+            glassBlurDestroyHooked = true
+            Main.Destroying:Connect(function() pcall(glassBlurSet, false) end)
+        end
     end
     local function applyGlassMode()
         pcall(glassShineSet, Theme.Glass ~= nil)
@@ -867,32 +882,4 @@ ChildOfClass("UIStroke")) then
     -- pestañas creadas después (las del script): con Navidad activo reciben el contorno (una sola pasada por frame)
     TabList.DescendantAdded:Connect(function()
         if Theme.FullBackground ~= true or Window._FullBgQueued then return end
-        Window._FullBgQueued = true
-        task.defer(function()
-            Window._FullBgQueued = false
-            Window._ApplyFullBackground()
-        end)
-    end)
-
-
-    local Overlay = mk("Frame", {
-        Size = UDim2.new(1, 0, 1, 0),
-        BackgroundTransparency = 1,
-        ZIndex = 200,
-    }, Main)
-
-    local currentDropdownClose = nil
-
-    local function attachDropdownBehavior(Holder, Click, Chevron, optionsCount, buildPopupContents)
-        local isOpen = false
-        local closePopup
-
-        local function open()
-            if currentDropdownClose then currentDropdownClose() end
-            isOpen = true
-            Chevron.Text = "^"
-
-            local backdrop = mk("TextButton", {
-                Parent = Overlay,
-                Size = UDim2.new(1, 0, 1, 0),
-                BackgroundTranspare
+      
