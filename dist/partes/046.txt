@@ -1,4 +1,9 @@
-ltinIndex].name or selectedBuiltin),"Function: "..tostring(list[builtinIndex].name or selectedBuiltin))
+ not available.");return end
+        local ok,list=pcall(opts.listBuiltins)
+        if not ok or type(list)~="table" or #list==0 then say("Todavía no hay funciones disponibles.","No functions available yet.");return end
+        builtinIndex=builtinIndex % #list + 1
+        selectedBuiltin=list[builtinIndex].id
+        tr(builtinButton,"Función: "..tostring(list[builtinIndex].name or selectedBuiltin),"Function: "..tostring(list[builtinIndex].name or selectedBuiltin))
     end)
     function showPosts(append)
         if busy then return end
@@ -107,6 +112,16 @@ ltinIndex].name or selectedBuiltin),"Function: "..tostring(list[builtinIndex].na
                     end
                 end
 
+                local isLogo=post.category=="other" and type(post.data)=="table" and post.data.kind=="logo" and type(post.data.logo)=="string"
+                -- logo sin imagen propia: se muestra la primera capa del logo
+                if isLogo and not hasImage then
+                    local okL,dec=pcall(function() return http:JSONDecode(post.data.logo:match("^YYLOGO1:(.+)$") or "") end)
+                    local first=okL and type(dec)=="table" and type(dec.Layers)=="table" and type(dec.Layers[1])=="table" and tostring(dec.Layers[1].Image or "") or ""
+                    if first:match("^rbxassetid://%d+$") or first:match("^rbxthumb://") then
+                        local prev=add("ImageLabel",{Name="LogoPreview",Size=UDim2.fromOffset(72,72),LayoutOrder=5,BackgroundTransparency=1,
+                            Image=first,ScaleType=Enum.ScaleType.Fit},card)
+                    end
+                end
                 if hasImage then
                     local thumb=add("ImageLabel",{Name="PostImage",Size=UDim2.new(1,0,0,170),LayoutOrder=5,
                         BackgroundColor3=Color3.fromRGB(55,53,65),BackgroundTransparency=0.35,Image="",ScaleType=Enum.ScaleType.Crop},card)
@@ -140,7 +155,7 @@ ltinIndex].name or selectedBuiltin),"Function: "..tostring(list[builtinIndex].na
                 local applies=math.max(0,tonumber(post.applies) or 0)
                 local appliesLabel=add("TextLabel",{Name="ApplyCount",Size=UDim2.fromOffset(70,40),Position=UDim2.fromOffset(92,0),
                     BackgroundTransparency=1,Text="✓ "..applies,TextColor3=Color3.fromRGB(200,200,205),Font=Enum.Font.GothamBold,
-                    TextSize=13,TextXAlignment=Enum.TextXAlignment.Left,Visible=post.category~="other"},actionRow)
+                    TextSize=13,TextXAlignment=Enum.TextXAlignment.Left,Visible=post.category~="other" or isLogo},actionRow)
                 style(appliesLabel,"dim")
                 local function paintLike()
                     entry.likes=count
@@ -162,8 +177,8 @@ ltinIndex].name or selectedBuiltin),"Function: "..tostring(list[builtinIndex].na
                         else say("No se pudo actualizar el like. Intentá de nuevo.","Couldn't update the like. Try again.") end
                     end)
                 end)
-                if post.category~="other" then
-                    local apply=button(isCode and "Ver código" or "Aplicar",isCode and "View code" or "Apply",actionRow)
+                if post.category~="other" or isLogo then
+                    local apply=button(isCode and "Ver código" or (isLogo and "Usar logo" or "Aplicar"),isCode and "View code" or (isLogo and "Use logo" or "Apply"),actionRow)
                     apply.Name="PostApply";apply.Size=UDim2.fromOffset(112,38);apply.Position=UDim2.new(1,canDelete and -230 or -112,0,1)
                     apply.BackgroundTransparency=0.14;apply.TextSize=13;style(apply,"accent")
                     -- 20/12: "Probar" un tema: se aplica unos segundos y vuelve el tuyo
@@ -309,8 +324,18 @@ ltinIndex].name or selectedBuiltin),"Function: "..tostring(list[builtinIndex].na
         paintChips()
         statsGroupButton.Visible=category=="config"
         modeButton.Visible=category=="toggle";builtinButton.Visible=category=="toggle" and mode=="builtin";codeBox.Visible=category=="toggle" and mode=="code"
+        logoButton.Visible=category=="logo"
         codeViewer.Text="";codeViewer.Visible=false;copyCode.Visible=false;hideCode.Visible=false
     end
+    logoButton.MouseButton1Click:Connect(function()
+        if type(opts.listLogos)~="function" then return end
+        local ok,list=pcall(opts.listLogos)
+        if not ok or type(list)~="table" or #list==0 then say("Todavía no creaste logos (pestaña Logo > Estudio).","You haven't made any logos yet (Logo tab > Studio).");return end
+        logoIndex=logoIndex % #list + 1
+        selectedLogo=list[logoIndex].id
+        tr(logoButton,"Logo: "..tostring(list[logoIndex].name),"Logo: "..tostring(list[logoIndex].name))
+        if name.Text:match("^%s*$") then name.Text=tostring(list[logoIndex].name) end
+    end)
     for _,c in ipairs(categoryChips) do
         c.button.MouseButton1Click:Connect(function() if not busy then setCategory(c.id) end end)
     end
@@ -322,12 +347,16 @@ ltinIndex].name or selectedBuiltin),"Function: "..tostring(list[builtinIndex].na
         if name.Text:match("^%s*$") then say("Escribí un nombre.","Write a name."); return end
         local action=mode=="visual" and {type="visual"} or (mode=="builtin" and {type="builtin",id=selectedBuiltin} or {type="code",code=codeBox.Text})
         if category=="config" then action={stats=true,group=statsGroup} end
+        if category=="logo" then
+            if not selectedLogo then say("Elegí cuál de tus logos compartir.","Pick which of your logos to share.") return end
+            action={id=selectedLogo}
+        end
         local ok,data,reason=pcall(opts.capture,category,action)
         if not ok or type(data) ~= "table" then if ok and type(reason)=="string" then say(reason,reason) else say("No se pudieron leer los ajustes.","Couldn't read the settings.") end; return end
         local encodedOk,encoded=pcall(function() return http:JSONEncode(data) end)
         if not encodedOk or #encoded>15000 then say("La selección es demasiado grande para publicar.","The selection is too big to publish.");return end
         local body={title=name.Text,description=description.Text,author=player.Name,authorId=tostring(player.UserId),
-            category=category,image=image.Text,data=data}
+            category=category=="logo" and "other" or category,image=image.Text,data=data}
         busy=true
         say("Publicando...","Publishing...")
         task.spawn(function()
@@ -338,7 +367,7 @@ ltinIndex].name or selectedBuiltin),"Function: "..tostring(list[builtinIndex].na
             if not root.Parent then return end
             busy=false
             if success then say("Publicado.","Published.") else say("No se pudo publicar. Revisá los datos.","Couldn't publish. Check the data.") end
-            if success then filter=category;showComposer(false);showPosts() end
+            if success then filter=category=="logo" and "other" or category;showComposer(false);showPosts() end
         end)
     end)
     showPosts()
@@ -667,57 +696,4 @@ return function(host)
     assert(type(host)=="table" and type(host.load)=="function" and type(host.save)=="function" and type(host.create)=="function")
     local ok,loaded,items=pcall(host.load)
     local writable=ok and loaded==true and type(items)=="table"
-    local records,created={},{}
-    local function valid(id,title)
-        return type(id)=="string" and #id>0 and #id<=200 and not id:find("[%c]")
-            and type(title)=="string" and #title>0 and #title<=60 and not title:find("[%c]")
-    end
-    local function same(a,id,title) return a.id==id and a.title==title end
-    local function key(id,title) return id.."\0"..title end
-    if writable then
-        if #items>100 then writable=false end
-        for k in pairs(items) do
-            if type(k)~="number" or k%1~=0 or k<1 or k>#items then writable=false;break end
-        end
-        local seen,titles={},{}
-        for _,v in ipairs(items) do
-            if type(v)~="table" or not valid(v.id,v.title) or seen[key(v.id,v.title)] or titles[v.title] then writable=false;break end
-            seen[key(v.id,v.title)]=true;titles[v.title]=true;records[#records+1]={id=v.id,title=v.title}
-        end
-    end
-    if not writable then records={} end
-    local function save()
-        if not writable then return false end
-        local okSave,result=pcall(host.save,records)
-        return okSave and result==true
-    end
-    local store={}
-    function store.restore()
-        if not writable then return end
-        for _,item in ipairs(records) do
-            local k=key(item.id,item.title)
-            if not created[k] then
-                created[k]=true
-                local made,result=pcall(host.create,item.id,item.title)
-                if not made or result~=true then created[k]=nil end
-            end
-        end
-    end
-    function store.install(id,title)
-        if not writable or not valid(id,title) then return false end
-        for _,item in ipairs(records) do
-            if same(item,id,title) then store.restore();return created[key(id,title)]==true end
-            if item.title==title then return false end
-        end
-        if #records>=100 then return false end
-        records[#records+1]={id=id,title=title}
-        if not save() then table.remove(records);return false end
-        store.restore()
-        if not created[key(id,title)] then
-            table.remove(records);save();return false
-        end
-        return true
-    end
-    function store.forget(id,title)
-        if not writable then return false end
-        for i,item in ipairs(records)
+   

@@ -108,9 +108,9 @@ return function(window, opts)
     -- 20/12: las 4 categorias a la vista (antes un boton que iba rotando)
     local selectCategory=add("Frame",{Name="CategoryPicker",Size=UDim2.new(1,0,0,44),BackgroundTransparency=1,LayoutOrder=nextOrder()})
     local categoryChips={}
-    for i,item in ipairs({{"theme","Temas","Themes"},{"config","Ajustes","Settings"},{"toggle","Toggles","Toggles"},{"other","Otros","Other"}}) do
+    for i,item in ipairs({{"theme","Temas","Themes"},{"config","Ajustes","Settings"},{"toggle","Toggles","Toggles"},{"logo","Logo","Logo"},{"other","Otros","Other"}}) do
         local chip=button(item[2],item[3],selectCategory)
-        chip.Name="Category_"..item[1];chip.Size=UDim2.new(.25,-4,1,0);chip.Position=UDim2.new((i-1)*.25,2,0,0);chip.TextSize=12
+        chip.Name="Category_"..item[1];chip.Size=UDim2.new(.2,-4,1,0);chip.Position=UDim2.new((i-1)*.2,2,0,0);chip.TextSize=12
         categoryChips[#categoryChips+1]={button=chip,id=item[1]}
     end
     local name=textbox("Nombre de la publicación","Post name",60)
@@ -121,6 +121,10 @@ return function(window, opts)
     local statsGroupIndex,statsGroup=0,nil
     local modeButton=button("Toggle: solo diseño","Toggle: design only")
     local builtinButton=button("Función: seleccionar","Function: select")
+    -- 20/12: compartir tus logos flotantes propios (Estudio de logos). Se publican en "Otros" con data.kind = "logo"
+    local logoButton=button("Logo: elegir uno tuyo","Logo: pick one of yours")
+    logoButton.Visible=false
+    local selectedLogo,logoIndex=nil,0
     local codeBox=textbox("Código para compartir (revisar antes de usar)","Code to share (review before using)",8000)
     codeBox.MultiLine=true;codeBox.TextWrapped=true;codeBox.Size=UDim2.new(1,0,0,140)
     codeBox.TextYAlignment=Enum.TextYAlignment.Top
@@ -147,7 +151,7 @@ return function(window, opts)
     -- El feed ocupa la parte superior; el formulario se muestra únicamente desde +.
     cards.LayoutOrder=3;loadMore.LayoutOrder=4
     selectCategory.LayoutOrder=101;name.LayoutOrder=102;description.LayoutOrder=103;image.LayoutOrder=104
-    statsGroupButton.LayoutOrder=105;modeButton.LayoutOrder=105;builtinButton.LayoutOrder=106;codeBox.LayoutOrder=107
+    statsGroupButton.LayoutOrder=105;modeButton.LayoutOrder=105;builtinButton.LayoutOrder=106;logoButton.LayoutOrder=106;codeBox.LayoutOrder=107
     publish.LayoutOrder=108
     codeViewer.LayoutOrder=10;copyCode.LayoutOrder=11;hideCode.LayoutOrder=12
     local cancel=button("Volver al feed","Back to feed");cancel.LayoutOrder=109
@@ -157,6 +161,7 @@ return function(window, opts)
         statsGroupButton.Visible=value and category=="config"
         modeButton.Visible=value and category=="toggle"
         builtinButton.Visible=value and category=="toggle" and mode=="builtin"
+        logoButton.Visible=value and category=="logo"
         codeBox.Visible=value and category=="toggle" and mode=="code"
         cards.Visible=not value;toolbar.Visible=not value
         if value then loadMore.Visible=false end
@@ -377,6 +382,16 @@ return function(window, opts)
                     end
                 end
 
+                local isLogo=post.category=="other" and type(post.data)=="table" and post.data.kind=="logo" and type(post.data.logo)=="string"
+                -- logo sin imagen propia: se muestra la primera capa del logo
+                if isLogo and not hasImage then
+                    local okL,dec=pcall(function() return http:JSONDecode(post.data.logo:match("^YYLOGO1:(.+)$") or "") end)
+                    local first=okL and type(dec)=="table" and type(dec.Layers)=="table" and type(dec.Layers[1])=="table" and tostring(dec.Layers[1].Image or "") or ""
+                    if first:match("^rbxassetid://%d+$") or first:match("^rbxthumb://") then
+                        local prev=add("ImageLabel",{Name="LogoPreview",Size=UDim2.fromOffset(72,72),LayoutOrder=5,BackgroundTransparency=1,
+                            Image=first,ScaleType=Enum.ScaleType.Fit},card)
+                    end
+                end
                 if hasImage then
                     local thumb=add("ImageLabel",{Name="PostImage",Size=UDim2.new(1,0,0,170),LayoutOrder=5,
                         BackgroundColor3=Color3.fromRGB(55,53,65),BackgroundTransparency=0.35,Image="",ScaleType=Enum.ScaleType.Crop},card)
@@ -410,7 +425,7 @@ return function(window, opts)
                 local applies=math.max(0,tonumber(post.applies) or 0)
                 local appliesLabel=add("TextLabel",{Name="ApplyCount",Size=UDim2.fromOffset(70,40),Position=UDim2.fromOffset(92,0),
                     BackgroundTransparency=1,Text="✓ "..applies,TextColor3=Color3.fromRGB(200,200,205),Font=Enum.Font.GothamBold,
-                    TextSize=13,TextXAlignment=Enum.TextXAlignment.Left,Visible=post.category~="other"},actionRow)
+                    TextSize=13,TextXAlignment=Enum.TextXAlignment.Left,Visible=post.category~="other" or isLogo},actionRow)
                 style(appliesLabel,"dim")
                 local function paintLike()
                     entry.likes=count
@@ -432,8 +447,8 @@ return function(window, opts)
                         else say("No se pudo actualizar el like. Intentá de nuevo.","Couldn't update the like. Try again.") end
                     end)
                 end)
-                if post.category~="other" then
-                    local apply=button(isCode and "Ver código" or "Aplicar",isCode and "View code" or "Apply",actionRow)
+                if post.category~="other" or isLogo then
+                    local apply=button(isCode and "Ver código" or (isLogo and "Usar logo" or "Aplicar"),isCode and "View code" or (isLogo and "Use logo" or "Apply"),actionRow)
                     apply.Name="PostApply";apply.Size=UDim2.fromOffset(112,38);apply.Position=UDim2.new(1,canDelete and -230 or -112,0,1)
                     apply.BackgroundTransparency=0.14;apply.TextSize=13;style(apply,"accent")
                     -- 20/12: "Probar" un tema: se aplica unos segundos y vuelve el tuyo
@@ -579,8 +594,18 @@ return function(window, opts)
         paintChips()
         statsGroupButton.Visible=category=="config"
         modeButton.Visible=category=="toggle";builtinButton.Visible=category=="toggle" and mode=="builtin";codeBox.Visible=category=="toggle" and mode=="code"
+        logoButton.Visible=category=="logo"
         codeViewer.Text="";codeViewer.Visible=false;copyCode.Visible=false;hideCode.Visible=false
     end
+    logoButton.MouseButton1Click:Connect(function()
+        if type(opts.listLogos)~="function" then return end
+        local ok,list=pcall(opts.listLogos)
+        if not ok or type(list)~="table" or #list==0 then say("Todavía no creaste logos (pestaña Logo > Estudio).","You haven't made any logos yet (Logo tab > Studio).");return end
+        logoIndex=logoIndex % #list + 1
+        selectedLogo=list[logoIndex].id
+        tr(logoButton,"Logo: "..tostring(list[logoIndex].name),"Logo: "..tostring(list[logoIndex].name))
+        if name.Text:match("^%s*$") then name.Text=tostring(list[logoIndex].name) end
+    end)
     for _,c in ipairs(categoryChips) do
         c.button.MouseButton1Click:Connect(function() if not busy then setCategory(c.id) end end)
     end
@@ -592,12 +617,16 @@ return function(window, opts)
         if name.Text:match("^%s*$") then say("Escribí un nombre.","Write a name."); return end
         local action=mode=="visual" and {type="visual"} or (mode=="builtin" and {type="builtin",id=selectedBuiltin} or {type="code",code=codeBox.Text})
         if category=="config" then action={stats=true,group=statsGroup} end
+        if category=="logo" then
+            if not selectedLogo then say("Elegí cuál de tus logos compartir.","Pick which of your logos to share.") return end
+            action={id=selectedLogo}
+        end
         local ok,data,reason=pcall(opts.capture,category,action)
         if not ok or type(data) ~= "table" then if ok and type(reason)=="string" then say(reason,reason) else say("No se pudieron leer los ajustes.","Couldn't read the settings.") end; return end
         local encodedOk,encoded=pcall(function() return http:JSONEncode(data) end)
         if not encodedOk or #encoded>15000 then say("La selección es demasiado grande para publicar.","The selection is too big to publish.");return end
         local body={title=name.Text,description=description.Text,author=player.Name,authorId=tostring(player.UserId),
-            category=category,image=image.Text,data=data}
+            category=category=="logo" and "other" or category,image=image.Text,data=data}
         busy=true
         say("Publicando...","Publishing...")
         task.spawn(function()
@@ -608,7 +637,7 @@ return function(window, opts)
             if not root.Parent then return end
             busy=false
             if success then say("Publicado.","Published.") else say("No se pudo publicar. Revisá los datos.","Couldn't publish. Check the data.") end
-            if success then filter=category;showComposer(false);showPosts() end
+            if success then filter=category=="logo" and "other" or category;showComposer(false);showPosts() end
         end)
     end)
     showPosts()
@@ -1164,7 +1193,20 @@ return function(deps)
             if not toggle then return nil end
             return toggle.inspect(data)
         end,
+        -- 20/12: logos flotantes propios (IconCatalog.Custom del Estudio de logos)
+        listLogos = function()
+            local C = IconCatalog and IconCatalog.Custom
+            local out = {}
+            if C then for _, id in ipairs(C.Order) do local r = C.Logos[id]; if r then out[#out + 1] = {id = id, name = r.Name} end end end
+            return out
+        end,
         capture = function(category, action)
+            if category == "logo" then
+                local C = IconCatalog and IconCatalog.Custom
+                local rec = C and type(action) == "table" and C.Logos[action.id]
+                if not rec then return nil, "Elegí un logo" end
+                return {kind="logo", version=1, logo=C.Export(rec)}
+            end
             if category == "other" then return {kind="other",version=1} end
             if category == "toggle" and toggle then return toggle.capture(action) end
             if category == "config" and config then return config.capture(action) end
@@ -1176,6 +1218,20 @@ return function(deps)
             return adapter.preview(data, 6)
         end,
         apply = function(category, data, title)
+            if category == "other" and type(data) == "table" and data.kind == "logo" then
+                local C = IconCatalog and IconCatalog.Custom
+                if not C then return false, "Logos no disponibles" end
+                local rec = C.Import(data.logo)
+                if not rec then return false, "Logo inválido" end
+                local _, why = C.Put(rec)
+                if why == "max" then return false, "Llegaste al máximo de logos propios" end
+                local key = C.Key(rec.Id)
+                SavedConfig.SelectedLogoIcon = key
+                pcall(SaveConfig)
+                pcall(ApplyLogoIcon, key)
+                pcall(function() LP.studio.RefreshCards() end)
+                return true, "Logo agregado a tus logos y puesto"
+            end
             if category == "toggle" and toggle then return toggle.apply(data,title) end
             if category == "config" and config then return config.apply(data) end
             if category ~= "theme" then return false, "Aplicar configuraciones todavía no está disponible" end
