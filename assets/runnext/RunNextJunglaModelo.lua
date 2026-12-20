@@ -11,7 +11,7 @@ local TEX = {madera = 71241699768280, paja = 113568975444563, chapa_militar = 92
 local PASTO, BARRO = 109850963981384, 132766680161452
 local MONTANAS = {87758123872247, 96387744974219, 110428635638729, 105915525818857}
 local ALTO = {Palmera = 23.307, ArbolSelva = 37.879, Helecho = 1.585, Arbusto = 5.057, Roca = 4.68, RocaGrande = 8.58, TroncoCaido = 4.351, Jeep = 6.202, Camioneta = 7.003, Auto = 4.759, Avion = 13.164, Casita = 13.931, Muelle = 3.7, Puente = 4.2, Cajas = 4.5, Barriles = 3.2}
-local Y = {Muelle = -1.5} -- el muelle tiene los postes hundidos en el agua
+local Y = {Muelle = -1.5, Avion = -2.5} -- el muelle tiene los postes hundidos en el agua. 20/12 (Nick: el avion flotaba): la rueda rota marcaba el piso; se hunde 2.5
 local CHOCA = {Avion = true, Casita = true, Jeep = true, Camioneta = true, Auto = true, Roca = true, RocaGrande = true,
 	TroncoCaido = true, Cajas = true, Barriles = true, Puente = true, Muelle = true}
 local SOLO_TRONCO = {Palmera = true, ArbolSelva = true} -- en los arboles solo choca el tronco
@@ -203,7 +203,7 @@ return function()
 		local b = parte(mapa, "Orilla", Vector3.new(0.2, (r + 2.5) * 2, (r + 2.5) * 2), cf + Vector3.new(0, 0.02, 0), COL_BARRO, Enum.Material.Mud)
 		b.CanCollide = false
 		b.Shape = Enum.PartType.Cylinder
-		local a = parte(carpetaAgua, "AguaJungla", Vector3.new(0.2, r * 2, r * 2), cf + Vector3.new(0, AGUA_Y - 0.1, 0), COL_AGUA, Enum.Material.SmoothPlastic, 0.35)
+		local a = parte(carpetaAgua, "AguaJungla", Vector3.new(0.2, r * 2, r * 2), cf + Vector3.new(0, AGUA_Y - 0.1, 0), COL_AGUA, Enum.Material.SmoothPlastic, 1)
 		a.Shape = Enum.PartType.Cylinder
 		a.Reflectance = 0.25
 		a.CanCollide, a.CanTouch = false, false
@@ -218,13 +218,22 @@ return function()
 				local o = parte(mapa, "Orilla", Vector3.new((rio.r + 2.5) * 2, 0.2, largo), cf + Vector3.new(0, 0.02, 0), COL_BARRO, Enum.Material.Mud)
 				o.CanCollide = false
 				textura(o, BARRO, 14)
-				local w = parte(carpetaAgua, "AguaJungla", Vector3.new(rio.r * 2, 0.2, largo), cf + Vector3.new(0, AGUA_Y - 0.1, 0), COL_AGUA, Enum.Material.SmoothPlastic, 0.35)
+				local w = parte(carpetaAgua, "AguaJungla", Vector3.new(rio.r * 2, 0.2, largo), cf + Vector3.new(0, AGUA_Y - 0.1, 0), COL_AGUA, Enum.Material.SmoothPlastic, 1)
 				w.Reflectance = 0.25
 				w.CanCollide, w.CanTouch = false, false
 			end
 		end
 	end
 	for _, c in ipairs(LAYOUT.charcos) do redondo(c[1], c[2], c[3]) end
+	-- 20/12 (Nick: el agua se veia poco profesional): las partes de agua quedan invisibles (solo sirven para los pasos) y el agua
+	-- que se ve es agua de Terrain que pone cada cliente (RunNextPasosAgua) con estos datos.
+	local datosAgua = {rios = {}, charcos = LAYOUT.charcos}
+	for _, rio in ipairs(LAYOUT.rios) do
+		local pts = {}
+		for i = 1, #rio do pts[i] = rio[i] end
+		table.insert(datosAgua.rios, {r = rio.r, pts = pts})
+	end
+	mapa:SetAttribute("Agua", game:GetService("HttpService"):JSONEncode(datosAgua))
 
 	-- ===== objetos fijos =====
 	local ocupado = {}
