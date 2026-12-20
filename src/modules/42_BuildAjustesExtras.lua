@@ -68,6 +68,10 @@ local function BuildAjustesExtras(Window, AutoTabAjustes, getSlidersHidden, setS
         not Window.GetSnowEnabled or Window.GetSnowEnabled(), function(state)
         if Window.SetSnowEnabled then Window.SetSnowEnabled(state) end
     end)
+    AutoTabAjustes:CreateToggle("Interfaz 3D (beta)", "3D interface (beta)",
+        Window.Get3DEnabled and Window.Get3DEnabled() or false, function(state)
+        if Window.Set3DEnabled then Window.Set3DEnabled(state) end
+    end)
     AutoTabAjustes:CreateToggle("Animación de pestañas", "Tab animation",
         not Window.GetTabAnimEnabled or Window.GetTabAnimEnabled(), function(state)
         if Window.SetTabAnimEnabled then Window.SetTabAnimEnabled(state) end

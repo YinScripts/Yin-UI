@@ -1,4 +1,8 @@
-ChildOfClass("UIStroke")) then
+           if sheen then sheen:Destroy() end
+            return
+        end
+        if not (obj:IsA("Frame") or obj:IsA("TextButton") or obj:IsA("ImageButton")) then return end
+        if not rim and (obj == Main or not obj:FindFirstChildOfClass("UIStroke")) then
             rim = Instance.new("UIStroke")
             rim.Name = "YYGlassRim"
             rim.Color = Color3.new(1, 1, 1)
@@ -675,6 +679,86 @@ ChildOfClass("UIStroke")) then
     pcall(function()
         if isfile and isfile("Yin_Yang_Snow.txt") and readfile("Yin_Yang_Snow.txt") == "off" then Snow.Enabled = false end
     end)
+    -- 20/12 (Nick): "Interfaz 3D" (Ajustes, apagada por defecto). La ventana (el mismo Main) se dibuja en una SurfaceGui
+    -- sobre un panel invisible delante de la camara, del mismo tamaño en pantalla, que se inclina un poco hacia donde
+    -- tocas. Al apagarla vuelve a la ScreenGui normal. En 3D la ventana queda fija en el centro (no se arrastra).
+    local UI3D = { Enabled = false, State = nil }
+    pcall(function()
+        if isfile and isfile("Yin_Yang_3D.txt") and readfile("Yin_Yang_3D.txt") == "on" then UI3D.Enabled = true end
+    end)
+    local function ui3dOff()
+        local st = UI3D.State
+        if not st then return end
+        UI3D.State = nil
+        pcall(function() st.Conn:Disconnect() end)
+        pcall(function()
+            if ScreenGui.Parent then
+                Main.Parent = ScreenGui
+                Main.Position = st.Pos
+            end
+        end)
+        pcall(function() st.Surf:Destroy() end)
+        pcall(function() st.Part:Destroy() end)
+    end
+    local function ui3dOn()
+        if UI3D.State or not ScreenGui.Parent then return end
+        local PPS = 100
+        local part = Instance.new("Part")
+        part.Name = "YY3DPanel"
+        part.Anchored = true
+        part.CanCollide = false
+        part.CanQuery = false
+        part.CanTouch = false
+        part.CastShadow = false
+        part.Transparency = 1
+        part.Size = Vector3.new(math.max(Main.AbsoluteSize.X, 10) / PPS, math.max(Main.AbsoluteSize.Y, 10) / PPS, 0.05)
+        local surf = Instance.new("SurfaceGui")
+        surf.Name = "YY3D"
+        surf.Adornee = part
+        surf.Face = Enum.NormalId.Back
+        surf.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+        surf.PixelsPerStud = PPS
+        surf.AlwaysOnTop = true
+        surf.LightInfluence = 0
+        surf.ZIndexBehavior = ScreenGui.ZIndexBehavior
+        surf.ResetOnSpawn = false
+        surf.Parent = ScreenGui.Parent
+        local st = { Part = part, Surf = surf, Pos = Main.Position, TX = 0, TY = 0 }
+        UI3D.State = st
+        Main.Parent = surf
+        Main.Position = UDim2.fromScale(0.5, 0.5)
+        st.Conn = RunService.RenderStepped:Connect(function(dt)
+            if not ScreenGui.Parent then ui3dOff() return end
+            local cam = workspace.CurrentCamera
+            if not cam then return end
+            if part.Parent ~= cam then part.Parent = cam end
+            -- el panel copia el tamaño de la ventana (maximizar / plataforma) y la ventana queda centrada
+            local w, h = Main.AbsoluteSize.X, Main.AbsoluteSize.Y
+            if w > 4 and h > 4 then
+                local want = Vector3.new(w / PPS, h / PPS, 0.05)
+                if (part.Size - want).Magnitude > 0.001 then part.Size = want end
+            end
+            if Main.Position ~= UDim2.fromScale(0.5, 0.5) then Main.Position = UDim2.fromScale(0.5, 0.5) end
+            local vp = cam.ViewportSize
+            local d = part.Size.Y * vp.Y / (math.max(h, 1) * 2 * math.tan(math.rad(cam.FieldOfView / 2)))
+            local mp = UserInputService:GetMouseLocation()
+            local tx = math.clamp((mp.X / vp.X - 0.5) * 2, -1, 1)
+            local ty = math.clamp((mp.Y / vp.Y - 0.5) * 2, -1, 1)
+            local k = math.min(dt * 6, 1) -- suave, para que no salte al tocar
+            st.TX = st.TX + (tx - st.TX) * k
+            st.TY = st.TY + (ty - st.TY) * k
+            part.CFrame = cam.CFrame * CFrame.new(0, 0, -d) * CFrame.Angles(math.rad(-st.TY * 6), math.rad(-st.TX * 8), 0)
+        end)
+    end
+    ScreenGui.Destroying:Connect(function() pcall(ui3dOff) end)
+    function Window.Get3DEnabled() return UI3D.Enabled end
+    function Window.Set3DEnabled(on)
+        UI3D.Enabled = on == true
+        pcall(function() if writefile then writefile("Yin_Yang_3D.txt", UI3D.Enabled and "on" or "off") end end)
+        if UI3D.Enabled then pcall(ui3dOn) else pcall(ui3dOff) end
+    end
+    if UI3D.Enabled then task.delay(1.5, function() if UI3D.Enabled then pcall(ui3dOn) end end) end
+
     function Window.GetSnowEnabled() return Snow.Enabled end
     function Window.SetSnowEnabled(on)
         Snow.Enabled = on == true
@@ -806,78 +890,4 @@ ChildOfClass("UIStroke")) then
         TabAnim.Veil = veil
         local tv = TweenService:Create(veil, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 })
         tv:Play()
-        tv.Completed:Connect(function() pcall(function() veil:Destroy() end) if TabAnim.Veil == veil then TabAnim.Veil = nil end end)
-
-        -- pastilla que se desliza (solo si se ven las dos pestañas en la lista)
-        local a, b = prev and prev.Button, new.Button
-        if not (a and b and a ~= b and a.Parent and a.Parent == b.Parent and a.Visible and b.Visible) then return end
-        if a.AbsoluteSize.X < 4 or b.AbsoluteSize.X < 4 then return end
-        if TabAnim.Ghost then pcall(function() TabAnim.Ghost:Destroy() end) end
-        local origin = Body.AbsolutePosition
-        local ghost = mk("Frame", {
-            Name = "YYTabGhost",
-            Position = UDim2.fromOffset(a.AbsolutePosition.X - origin.X, a.AbsolutePosition.Y - origin.Y),
-            Size = UDim2.fromOffset(a.AbsoluteSize.X, a.AbsoluteSize.Y),
-            BackgroundColor3 = Theme.TabActive or Theme.Accent,
-            BackgroundTransparency = 0.15,
-            BorderSizePixel = 0,
-            ZIndex = 8,
-        }, Body)
-        pcall(function() ghost.Interactable = false end)
-        local bc = b:FindFirstChildOfClass("UICorner")
-        mk("UICorner", { CornerRadius = bc and bc.CornerRadius or UDim.new(0, 8) }, ghost)
-        mk("UIStroke", { Color = Theme.Accent, Thickness = 1, Transparency = 0.5 }, ghost)
-        TabAnim.Ghost = ghost
-        -- la pestaña nueva se pinta al llegar la pastilla
-        b.BackgroundTransparency = 1
-        local move = TweenService:Create(ghost, TweenInfo.new(0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
-            Position = UDim2.fromOffset(b.AbsolutePosition.X - origin.X, b.AbsolutePosition.Y - origin.Y),
-            Size = UDim2.fromOffset(b.AbsoluteSize.X, b.AbsoluteSize.Y),
-        })
-        move:Play()
-        move.Completed:Connect(function()
-            if new.Page.Visible then
-                TweenService:Create(b, TweenInfo.new(0.12), { BackgroundTransparency = 0 }):Play()
-            end
-            local fade = TweenService:Create(ghost, TweenInfo.new(0.14), { BackgroundTransparency = 1 })
-            fade:Play()
-            fade.Completed:Connect(function()
-                pcall(function() ghost:Destroy() end)
-                if TabAnim.Ghost == ghost then TabAnim.Ghost = nil end
-            end)
-        end)
-    end
-
-    function Window._ApplyFullBackground()
-        if not (BackgroundArt and BackgroundArt.Parent) then return end
-        local full = Theme.FullBackground == true
-        local artCorner = BackgroundArt:FindFirstChildOfClass("UICorner")
-        if full then
-            BackgroundArt.Parent = Main
-            BackgroundArt.AnchorPoint = Vector2.new(0, 0)
-            BackgroundArt.Position = UDim2.new(0, 0, 0, 0)
-            BackgroundArt.Size = UDim2.new(1, 0, 1, 0)
-            local mainCorner = Main:FindFirstChildOfClass("UICorner")
-            if artCorner and mainCorner then artCorner.CornerRadius = mainCorner.CornerRadius end
-        else
-            BackgroundArt.Parent = ContentArea
-            BackgroundArt.AnchorPoint = Vector2.new(0, 0.5)
-            local inset = Window.CompactNavigation and 58 or 0
-            BackgroundArt.Position = UDim2.new(0, -inset, 0.5, 0)
-            BackgroundArt.Size = UDim2.new(1, 15 + inset, 1, 30)
-            if artCorner then artCorner.CornerRadius = UDim.new(0, 8) end
-        end
-        local video = Window.BackgroundVideo
-        if video then
-            local inset = Window.CompactNavigation and 58 or 0
-            video.Position = UDim2.new(0, -inset, 0.5, 0)
-            video.Size = UDim2.new(1, 15 + inset, 1, 30)
-        end
-        TopBar.BackgroundTransparency = full and 1 or (Theme.Glass and 1 or 0) -- 20/12: con tema de cristal la barra tambien es vidrio
-        -- textos legibles sobre la imagen (solo Navidad): contorno oscuro en el título, la insignia, el texto de
-        -- abajo del boombox y los nombres de las pestañas. Con otro tema se restaura el contorno que tenían.
-        local function strokeText(obj)
-            if not (obj:IsA("TextLabel") or obj:IsA("TextButton")) then return end
-            if not (obj:GetAttribute("NavidadTextStroke") or obj:IsDescendantOf(TabList)) then return end
-            if full then
-                if obj:GetAttribute(
+        tv.Complete

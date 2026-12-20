@@ -1733,6 +1733,86 @@
     pcall(function()
         if isfile and isfile("Yin_Yang_Snow.txt") and readfile("Yin_Yang_Snow.txt") == "off" then Snow.Enabled = false end
     end)
+    -- 20/12 (Nick): "Interfaz 3D" (Ajustes, apagada por defecto). La ventana (el mismo Main) se dibuja en una SurfaceGui
+    -- sobre un panel invisible delante de la camara, del mismo tamaño en pantalla, que se inclina un poco hacia donde
+    -- tocas. Al apagarla vuelve a la ScreenGui normal. En 3D la ventana queda fija en el centro (no se arrastra).
+    local UI3D = { Enabled = false, State = nil }
+    pcall(function()
+        if isfile and isfile("Yin_Yang_3D.txt") and readfile("Yin_Yang_3D.txt") == "on" then UI3D.Enabled = true end
+    end)
+    local function ui3dOff()
+        local st = UI3D.State
+        if not st then return end
+        UI3D.State = nil
+        pcall(function() st.Conn:Disconnect() end)
+        pcall(function()
+            if ScreenGui.Parent then
+                Main.Parent = ScreenGui
+                Main.Position = st.Pos
+            end
+        end)
+        pcall(function() st.Surf:Destroy() end)
+        pcall(function() st.Part:Destroy() end)
+    end
+    local function ui3dOn()
+        if UI3D.State or not ScreenGui.Parent then return end
+        local PPS = 100
+        local part = Instance.new("Part")
+        part.Name = "YY3DPanel"
+        part.Anchored = true
+        part.CanCollide = false
+        part.CanQuery = false
+        part.CanTouch = false
+        part.CastShadow = false
+        part.Transparency = 1
+        part.Size = Vector3.new(math.max(Main.AbsoluteSize.X, 10) / PPS, math.max(Main.AbsoluteSize.Y, 10) / PPS, 0.05)
+        local surf = Instance.new("SurfaceGui")
+        surf.Name = "YY3D"
+        surf.Adornee = part
+        surf.Face = Enum.NormalId.Back
+        surf.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+        surf.PixelsPerStud = PPS
+        surf.AlwaysOnTop = true
+        surf.LightInfluence = 0
+        surf.ZIndexBehavior = ScreenGui.ZIndexBehavior
+        surf.ResetOnSpawn = false
+        surf.Parent = ScreenGui.Parent
+        local st = { Part = part, Surf = surf, Pos = Main.Position, TX = 0, TY = 0 }
+        UI3D.State = st
+        Main.Parent = surf
+        Main.Position = UDim2.fromScale(0.5, 0.5)
+        st.Conn = RunService.RenderStepped:Connect(function(dt)
+            if not ScreenGui.Parent then ui3dOff() return end
+            local cam = workspace.CurrentCamera
+            if not cam then return end
+            if part.Parent ~= cam then part.Parent = cam end
+            -- el panel copia el tamaño de la ventana (maximizar / plataforma) y la ventana queda centrada
+            local w, h = Main.AbsoluteSize.X, Main.AbsoluteSize.Y
+            if w > 4 and h > 4 then
+                local want = Vector3.new(w / PPS, h / PPS, 0.05)
+                if (part.Size - want).Magnitude > 0.001 then part.Size = want end
+            end
+            if Main.Position ~= UDim2.fromScale(0.5, 0.5) then Main.Position = UDim2.fromScale(0.5, 0.5) end
+            local vp = cam.ViewportSize
+            local d = part.Size.Y * vp.Y / (math.max(h, 1) * 2 * math.tan(math.rad(cam.FieldOfView / 2)))
+            local mp = UserInputService:GetMouseLocation()
+            local tx = math.clamp((mp.X / vp.X - 0.5) * 2, -1, 1)
+            local ty = math.clamp((mp.Y / vp.Y - 0.5) * 2, -1, 1)
+            local k = math.min(dt * 6, 1) -- suave, para que no salte al tocar
+            st.TX = st.TX + (tx - st.TX) * k
+            st.TY = st.TY + (ty - st.TY) * k
+            part.CFrame = cam.CFrame * CFrame.new(0, 0, -d) * CFrame.Angles(math.rad(-st.TY * 6), math.rad(-st.TX * 8), 0)
+        end)
+    end
+    ScreenGui.Destroying:Connect(function() pcall(ui3dOff) end)
+    function Window.Get3DEnabled() return UI3D.Enabled end
+    function Window.Set3DEnabled(on)
+        UI3D.Enabled = on == true
+        pcall(function() if writefile then writefile("Yin_Yang_3D.txt", UI3D.Enabled and "on" or "off") end end)
+        if UI3D.Enabled then pcall(ui3dOn) else pcall(ui3dOff) end
+    end
+    if UI3D.Enabled then task.delay(1.5, function() if UI3D.Enabled then pcall(ui3dOn) end end) end
+
     function Window.GetSnowEnabled() return Snow.Enabled end
     function Window.SetSnowEnabled(on)
         Snow.Enabled = on == true

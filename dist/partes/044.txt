@@ -1,4 +1,122 @@
-      break
+ local countLabel = mk("TextLabel", {
+            Parent = Card,
+            Size = UDim2.new(1, -22, 0, 16),
+            Position = UDim2.new(0, 11, 1, -27),
+            BackgroundTransparency = 1,
+            Text = GetText(tostring(#SpotifyState.UserSongs) .. " canciones propias", tostring(#SpotifyState.UserSongs) .. " personal songs"),
+            Font = Enum.Font.GothamMedium,
+            TextSize = 9,
+            TextColor3 = Color3.fromRGB(205, 235, 215),
+            TextXAlignment = Enum.TextXAlignment.Left,
+            ZIndex = 14,
+        })
+        countLabel.Name = "MySongsCount"
+        countLabel:SetAttribute("MySongsCountLabel", true)
+        countLabel:SetAttribute("TextSpanish", tostring(#SpotifyState.UserSongs) .. " canciones propias")
+        countLabel:SetAttribute("TextEnglish", tostring(#SpotifyState.UserSongs) .. " personal songs")
+
+        bindRowTap(Card, function()
+            SpotifyState.FavoritesView = false
+            SpotifyState.MySongsView = true
+            SongList.CanvasPosition = Vector2.new(0, 0)
+            SongSearchBox.Text = ""
+            refreshSpotifyCatalogMode()
+        end)
+        Card.MouseEnter:Connect(function()
+            TweenService:Create(Card, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                BackgroundColor3 = Color3.fromRGB(28, 78, 58)
+            }):Play()
+            TweenService:Create(CardScale, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Scale = 1.025}):Play()
+        end)
+        Card.MouseLeave:Connect(function()
+            TweenService:Create(Card, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                BackgroundColor3 = Color3.fromRGB(18, 43, 36)
+            }):Play()
+            TweenService:Create(CardScale, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Scale = 1}):Play()
+        end)
+        return Card
+    end
+
+    FavPage.HEART_ON = asset(116559368303288)
+    FavPage.HEART_OFF = asset(116559368303288)
+    FavPage.PLAY = asset(135609604299893)
+    FavPage.PAUSE = asset(74873705394436)
+    FavPage.SEARCH = asset(121018724060431)
+    FavPage.HERO_H = 216
+    FavPage.covers = {}
+    FavPage.rows = {}
+    FavPage.history = {}
+    FavPage.signature = nil
+    FavPage.open = false
+    FavPage.query = ""
+
+    FavPage.text = function(label, es, en)
+        label:SetAttribute("TextSpanish", es)
+        label:SetAttribute("TextEnglish", en)
+        label.Text = GetText(es, en)
+    end
+
+    FavPage.tween = function(obj, t, props)
+        TweenService:Create(obj, TweenInfo.new(t, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), props):Play()
+    end
+
+    FavPage.likedList = function()
+        local list = {}
+        for i = 1, #SpotifyState.Catalog do
+            if isLiked(i) then
+                list[#list + 1] = i
+            end
+        end
+        return list
+    end
+
+    FavPage.randomFrom = function(list, exclude)
+        if #list == 0 then
+            return nil
+        end
+        if #list == 1 then
+            return list[1]
+        end
+        local pick = exclude
+        local guard = 0
+        while pick == exclude and guard < 20 do
+            pick = list[math.random(1, #list)]
+            guard = guard + 1
+        end
+        return pick
+    end
+
+    FavPage.neighbor = function(fromIndex, dir)
+        local list
+        if SpotifyState.FavQueue then
+            list = FavPage.likedList()
+        elseif SpotifyState.Shuffle then
+            list = {}
+            for i = 1, #SpotifyState.Catalog do
+                list[i] = i
+            end
+        else
+            return nil
+        end
+        if #list == 0 then
+            return nil
+        end
+        if SpotifyState.Shuffle then
+            if dir < 0 then
+                local back = table.remove(FavPage.history)
+                if back and SpotifyState.Catalog[back] then
+                    return back
+                end
+            else
+                FavPage.remember(fromIndex)
+            end
+            return FavPage.randomFrom(list, fromIndex)
+        end
+        local pos = nil
+        for p, idx in ipairs(list) do
+            if idx == fromIndex then
+                pos = p
+                break
             end
         end
         if not pos then
@@ -1088,105 +1206,4 @@ clearSongRows = function()
             if type(remoteResult.Catalog) == "table" then
                 catalogData = remoteResult.Catalog
             elseif type(remoteResult.catalog) == "table" then
-                catalogData = remoteResult.catalog
-            else
-                catalogData = remoteResult
-            end
-        else
-            warn("[Spotify] No se pudo cargar el catálogo remoto: " .. tostring(remoteResult))
-        end
-
-        if type(catalogData) ~= "table" then
-            catalogData = {}
-        end
-
-        SpotifyState.CatalogLoaded = true
-        renderCatalog(catalogData)
-        updateSpotifyCanvas()
-        -- Arreglo (Nick: "al entrar a Spotify la primera vez se congela medio segundo"): la primera vez que se abría
-        -- la pestaña, el layout veía tarjetas sin medir y re-armaba TODO el catálogo de golpe. Ahora se hace acá,
-        -- en segundo plano y con la pestaña cerrada, así al abrirla ya está listo y no hay nada que rehacer.
-        task.delay(0.5, function()
-            if SPage.Visible then return end
-            local t0 = os.clock()
-            pcall(refreshSpotifyUILayout)
-            SpotifyState._PrewarmMs = math.floor((os.clock() - t0) * 1000)
-        end)
-    end
-
-    do
-        local staticTranslations = {
-            ["Favoritos"] = "Favorites",
-            ["Tus canciones favoritas"] = "Your favorite songs",
-            ["Ajustes de reproducción"] = "Playback settings",
-            ["El catálogo se carga desde GitHub"] = "The catalog loads from GitHub",
-        }
-        for _, element in ipairs(SpotifyShell:GetDescendants()) do
-            if element:IsA("TextLabel") or element:IsA("TextButton") then
-                local english = staticTranslations[element.Text]
-                if english then
-                    element:SetAttribute("TextSpanish", element.Text)
-                    element:SetAttribute("TextEnglish", english)
-                    element.Text = GetText(element.Text, english)
-                end
-            end
-        end
-    end
-
-    table.insert(YLang.Listeners, function()
-        local titleSpanish, titleEnglish = "Selecciona una canción", "Select a song"
-        if PlayerSongTitle.Text == titleSpanish or PlayerSongTitle.Text == titleEnglish then
-            PlayerSongTitle.Text = GetText(titleSpanish, titleEnglish)
-        end
-        local artistSpanish, artistEnglish = "El catálogo se carga desde GitHub", "The catalog loads from GitHub"
-        if PlayerSongArtist.Text == artistSpanish or PlayerSongArtist.Text == artistEnglish then
-            PlayerSongArtist.Text = GetText(artistSpanish, artistEnglish)
-        end
-        local metaPairs = {
-            {"Esperando canción", "Waiting for a song"},
-            {"Pausado por el temporizador", "Paused by sleep timer"},
-            {"Reproducción pausada", "Playback paused"},
-            {"Reproducción activa", "Playback active"},
-        }
-        for _, pair in ipairs(metaPairs) do
-            if PlayerMeta.Text == pair[1] or PlayerMeta.Text == pair[2] then
-                PlayerMeta.Text = GetText(pair[1], pair[2])
-                break
-            end
-        end
-        if FP.Title and (FP.Title.Text == titleSpanish or FP.Title.Text == titleEnglish) then
-            FP.Title.Text = GetText(titleSpanish, titleEnglish)
-        end
-    end)
-
-    SpotifyPages:JumpTo(PlayerPage)
-    refreshSpotifyCatalogMode()
-    syncPlaybackUI()
-    pcall(refreshSpotifyUILayout)
-    updateSongListCanvas()
-    updateSpotifyCanvas()
-    task.defer(function()
-        pcall(updateSongListCanvas)
-        pcall(updateSpotifyCanvas)
-    end)
-    task.spawn(loadCatalogFromRemote)
-
-    RepeatBtn.MouseButton1Click:Connect(function()
-        SpotifyState.IsRepeat = not SpotifyState.IsRepeat
-        if SpotifyState.CurrentSound then
-            pcall(function()
-                SpotifyState.CurrentSound.Looped = SpotifyState.IsRepeat
-                if SpotifyState.IsRepeat and SpotifyState.CurrentSound.TimePosition > 0 then
-                    local len = SpotifyState.CurrentSound.TimeLength
-                    if len > 0 and (len - SpotifyState.CurrentSound.TimePosition) < 0.5 then
-                        SpotifyState.CurrentSound.TimePosition = 0
-                        SpotifyState.CurrentSound:Play()
-                    end
-                end
-            end)
-        end
-        syncPlaybackUI()
-    end)
-
-    LikeBtn.MouseButton1Click:Connect(function()
- 
+                ca

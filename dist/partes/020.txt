@@ -1,4 +1,78 @@
-"NavOrigStrokeT") == nil then
+d:Connect(function() pcall(function() veil:Destroy() end) if TabAnim.Veil == veil then TabAnim.Veil = nil end end)
+
+        -- pastilla que se desliza (solo si se ven las dos pestañas en la lista)
+        local a, b = prev and prev.Button, new.Button
+        if not (a and b and a ~= b and a.Parent and a.Parent == b.Parent and a.Visible and b.Visible) then return end
+        if a.AbsoluteSize.X < 4 or b.AbsoluteSize.X < 4 then return end
+        if TabAnim.Ghost then pcall(function() TabAnim.Ghost:Destroy() end) end
+        local origin = Body.AbsolutePosition
+        local ghost = mk("Frame", {
+            Name = "YYTabGhost",
+            Position = UDim2.fromOffset(a.AbsolutePosition.X - origin.X, a.AbsolutePosition.Y - origin.Y),
+            Size = UDim2.fromOffset(a.AbsoluteSize.X, a.AbsoluteSize.Y),
+            BackgroundColor3 = Theme.TabActive or Theme.Accent,
+            BackgroundTransparency = 0.15,
+            BorderSizePixel = 0,
+            ZIndex = 8,
+        }, Body)
+        pcall(function() ghost.Interactable = false end)
+        local bc = b:FindFirstChildOfClass("UICorner")
+        mk("UICorner", { CornerRadius = bc and bc.CornerRadius or UDim.new(0, 8) }, ghost)
+        mk("UIStroke", { Color = Theme.Accent, Thickness = 1, Transparency = 0.5 }, ghost)
+        TabAnim.Ghost = ghost
+        -- la pestaña nueva se pinta al llegar la pastilla
+        b.BackgroundTransparency = 1
+        local move = TweenService:Create(ghost, TweenInfo.new(0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+            Position = UDim2.fromOffset(b.AbsolutePosition.X - origin.X, b.AbsolutePosition.Y - origin.Y),
+            Size = UDim2.fromOffset(b.AbsoluteSize.X, b.AbsoluteSize.Y),
+        })
+        move:Play()
+        move.Completed:Connect(function()
+            if new.Page.Visible then
+                TweenService:Create(b, TweenInfo.new(0.12), { BackgroundTransparency = 0 }):Play()
+            end
+            local fade = TweenService:Create(ghost, TweenInfo.new(0.14), { BackgroundTransparency = 1 })
+            fade:Play()
+            fade.Completed:Connect(function()
+                pcall(function() ghost:Destroy() end)
+                if TabAnim.Ghost == ghost then TabAnim.Ghost = nil end
+            end)
+        end)
+    end
+
+    function Window._ApplyFullBackground()
+        if not (BackgroundArt and BackgroundArt.Parent) then return end
+        local full = Theme.FullBackground == true
+        local artCorner = BackgroundArt:FindFirstChildOfClass("UICorner")
+        if full then
+            BackgroundArt.Parent = Main
+            BackgroundArt.AnchorPoint = Vector2.new(0, 0)
+            BackgroundArt.Position = UDim2.new(0, 0, 0, 0)
+            BackgroundArt.Size = UDim2.new(1, 0, 1, 0)
+            local mainCorner = Main:FindFirstChildOfClass("UICorner")
+            if artCorner and mainCorner then artCorner.CornerRadius = mainCorner.CornerRadius end
+        else
+            BackgroundArt.Parent = ContentArea
+            BackgroundArt.AnchorPoint = Vector2.new(0, 0.5)
+            local inset = Window.CompactNavigation and 58 or 0
+            BackgroundArt.Position = UDim2.new(0, -inset, 0.5, 0)
+            BackgroundArt.Size = UDim2.new(1, 15 + inset, 1, 30)
+            if artCorner then artCorner.CornerRadius = UDim.new(0, 8) end
+        end
+        local video = Window.BackgroundVideo
+        if video then
+            local inset = Window.CompactNavigation and 58 or 0
+            video.Position = UDim2.new(0, -inset, 0.5, 0)
+            video.Size = UDim2.new(1, 15 + inset, 1, 30)
+        end
+        TopBar.BackgroundTransparency = full and 1 or (Theme.Glass and 1 or 0) -- 20/12: con tema de cristal la barra tambien es vidrio
+        -- textos legibles sobre la imagen (solo Navidad): contorno oscuro en el título, la insignia, el texto de
+        -- abajo del boombox y los nombres de las pestañas. Con otro tema se restaura el contorno que tenían.
+        local function strokeText(obj)
+            if not (obj:IsA("TextLabel") or obj:IsA("TextButton")) then return end
+            if not (obj:GetAttribute("NavidadTextStroke") or obj:IsDescendantOf(TabList)) then return end
+            if full then
+                if obj:GetAttribute("NavOrigStrokeT") == nil then
                     obj:SetAttribute("NavOrigStrokeT", obj.TextStrokeTransparency)
                     obj:SetAttribute("NavOrigStrokeC", obj.TextStrokeColor3)
                 end
@@ -976,65 +1050,4 @@
                 local orbitStroke = stroke(orbit, Theme.Stroke, 1, 1)
                 local dot = mk("TextButton", {
                     AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(cx, cy), Size = UDim2.fromOffset(26, 26),
-                    BackgroundTransparency = 1, Text = "", AutoButtonColor = false, ZIndex = 2003,
-                }, overlay)
-                local pills = {}
-                local function shade(c, f) return c:Lerp(Color3.new(0, 0, 0), f) end
-                local function paint(p)
-                    local on = p.fn.Get()
-                    local bg = on and Theme.Accent or Theme.Background
-                    local tc = on and (Theme.AccentText or getContrastColor(Theme.Accent)) or Theme.Text
-                    p.btn.BackgroundColor3 = bg
-                    p.label.TextColor3 = Color3.new(1, 1, 1)
-                    -- el texto se oscurece desde la mitad hacia la derecha
-                    p.grad.Color = ColorSequence.new({
-                        ColorSequenceKeypoint.new(0, tc),
-                        ColorSequenceKeypoint.new(0.5, tc),
-                        ColorSequenceKeypoint.new(1, shade(tc, 0.55)),
-                    })
-                    p.stroke.Color = on and Theme.Accent or Theme.Stroke
-                    p.baseStroke = on and 0.1 or 0.45
-                end
-                -- aviso al prender/apagar: tarjeta abajo al centro con punto de estado, nombre y "Activado/Desactivado"
-                local toast
-                local function showToast(name, on)
-                    if toast then toast:Destroy() end
-                    local accent = on and Theme.Accent or Theme.TextDim
-                    toast = mk("Frame", {
-                        AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, 10), Size = UDim2.fromOffset(0, 46),
-                        AutomaticSize = Enum.AutomaticSize.X, BackgroundColor3 = Theme.Background, BackgroundTransparency = 1,
-                        ZIndex = 2006,
-                    }, overlay)
-                    corner(toast, 14)
-                    local ts = stroke(toast, accent, 1.5, 1)
-                    mk("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 18) }, toast)
-                    mk("UIListLayout", {
-                        FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center,
-                        Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder,
-                    }, toast)
-                    local badge = mk("Frame", {
-                        Size = UDim2.fromOffset(22, 22), BackgroundColor3 = accent, BackgroundTransparency = 1, LayoutOrder = 1, ZIndex = 2007,
-                    }, toast)
-                    corner(badge, 999)
-                    local mark = mk("TextLabel", {
-                        Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = on and "✓" or "–",
-                        TextColor3 = on and (Theme.AccentText or getContrastColor(Theme.Accent)) or Theme.Background,
-                        Font = Enum.Font.GothamBlack, TextSize = 13, TextTransparency = 1, ZIndex = 2008,
-                    }, badge)
-                    local texts = mk("Frame", {
-                        Size = UDim2.fromOffset(0, 34), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1,
-                        LayoutOrder = 2, ZIndex = 2007,
-                    }, toast)
-                    local title = mk("TextLabel", {
-                        Size = UDim2.fromOffset(0, 18), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1,
-                        Text = name, TextColor3 = Theme.Text, Font = Enum.Font.GothamBold, TextSize = 13,
-                        TextXAlignment = Enum.TextXAlignment.Left, TextTransparency = 1, ZIndex = 2008,
-                    }, texts)
-                    local sub = mk("TextLabel", {
-                        Position = UDim2.fromOffset(0, 18), Size = UDim2.fromOffset(0, 14), AutomaticSize = Enum.AutomaticSize.X,
-                        BackgroundTransparency = 1, Text = on and GetText("Activado", "Enabled") or GetText("Desactivado", "Disabled"),
-                        TextColor3 = on and Theme.Accent or Theme.TextDim, Font = Enum.Font.GothamMedium, TextSize = 11,
-                        TextXAlignment = Enum.TextXAlignment.Left, TextTransparency = 1, ZIndex = 2008,
-                    }, texts)
-                    local mine = toast
-                    -- entra sub
+                    BackgroundTransparency = 1, 
