@@ -1,4 +1,169 @@
-.type=="builtin" and findBuiltin(action.id) or nil
+    local ok = pcall(io.write, pathname, value)
+        return ok and read(pathname) == value
+    end
+    return function()
+        local encoded, data = pcall(function() return io.encode(io.snapshot()) end)
+        if not encoded or type(data) ~= "string" or data == "" then return false end
+        local checked, present = pcall(io.exists, path)
+        if not checked or type(present) ~= "boolean" then return false end
+        local previous
+        if present then
+            previous = read(path)
+            if not previous or not writeChecked(backup, previous) then return false end
+        end
+        if writeChecked(path, data) then return true end
+        if previous then writeChecked(path, previous) end
+        return false
+    end
+end
+
+        end)()
+        local attachBridge = (function()
+-- Une los componentes de Comunidad con el registro de temas de una ventana Yin-UI.
+-- El código que vive dentro de CreateWindow entrega las funciones privadas necesarias.
+return function(deps)
+    assert(type(deps) == "table" and type(deps.window) == "table", "Falta ventana")
+    assert(type(deps.makeThemeAdapter) == "function", "Falta adaptador de temas")
+    assert(type(deps.makeImageResolver) == "function", "Falta resolutor de imágenes")
+    assert(type(deps.createTab) == "function", "Falta interfaz de Comunidad")
+    assert(type(deps.request) == "function", "El ejecutor no admite HTTP")
+    assert(type(deps.apiUrl) == "string" and deps.apiUrl ~= "", "Falta URL de Comunidad")
+    for _, name in ipairs({"getCurrentTheme", "themeExists", "installTheme", "activateTheme", "removeTheme"}) do
+        assert(type(deps[name]) == "function", "Falta función de temas: " .. name)
+    end
+    local adapter = deps.makeThemeAdapter({
+        getCurrentTheme = deps.getCurrentTheme,
+        themeExists = deps.themeExists,
+        installTheme = deps.installTheme,
+        activateTheme = deps.activateTheme,
+        removeTheme = deps.removeTheme,
+    })
+    local resolve = deps.makeImageResolver(deps.request)
+    local config = type(deps.makeConfigAdapter) == "function" and deps.makeConfigAdapter(deps.window) or nil
+    local toggle = type(deps.makeToggleAdapter)=="function" and type(deps.toggleHost)=="table" and deps.makeToggleAdapter(deps.toggleHost) or nil
+    local options = {
+        apiUrl = deps.apiUrl,
+        request = deps.request,
+        getTheme = deps.getTheme,
+        bindThemeRefresh = deps.bindThemeRefresh,
+        bindNavIcon = deps.bindNavIcon,
+        resolveImage = resolve,
+        listBuiltins = deps.listBuiltins,
+        configGroups = config and config.groups or nil,
+        inspectToggle = function(data)
+            if not toggle then return nil end
+            return toggle.inspect(data)
+        end,
+        capture = function(category, action)
+            if category == "other" then return {kind="other",version=1} end
+            if category == "toggle" and toggle then return toggle.capture(action) end
+            if category == "config" and config then return config.capture(action) end
+            if category ~= "theme" then return nil, "Compartir configuraciones todavía no está disponible" end
+            return adapter.capture(category)
+        end,
+        preview = function(category, data)
+            if category ~= "theme" or type(adapter.preview) ~= "function" then return false, "Solo temas" end
+            return adapter.preview(data, 6)
+        end,
+        apply = function(category, data, title)
+            if category == "toggle" and toggle then return toggle.apply(data,title) end
+            if category == "config" and config then return config.apply(data) end
+            if category ~= "theme" then return false, "Aplicar configuraciones todavía no está disponible" end
+            return adapter.apply(category, data)
+        end,
+    }
+    return deps.createTab(deps.window, options)
+end
+
+        end)()
+
+        local settings = type(options.Comunidad) == "table" and options.Comunidad or {}
+        local communityUrl = settings.apiUrl or "https://yin-comunidad-api.pixel-aventura.workers.dev"
+        local httpRequest = settings.request or (syn and syn.request) or (http and http.request) or fluxus_request or http_request or request
+        assert(type(httpRequest) == "function", "El ejecutor no admite HTTP")
+        assert(type(communityUrl) == "string" and communityUrl ~= "", "Falta URL de Comunidad")
+        local persist = function() return false end
+        if type(readfile) == "function" and type(writefile) == "function" and type(isfile) == "function" then
+            persist = makePersist({path=CUSTOM_THEMES_FILE, read=readfile, write=writefile, exists=isfile,
+                encode=function(value) return HttpService:JSONEncode(value) end,
+                snapshot=function() return {Themes=CustomThemes, Order=CustomThemeOrder} end})
+        end
+        local host = makeHooks({
+            customThemes=CustomThemes, customOrder=CustomThemeOrder, palettes=ThemePalettes,
+            backgrounds=ThemeBackgroundImages, videos=ThemeBackgroundVideos,
+            sounds=ThemeClickSounds, icons=ThemeTabIcons,
+            currentName=function() return Window.CurrentTheme end,
+            paletteToArray=colorToArray, applyRuntime=applyCustomThemeToRuntime,
+            clearRuntime=function(name)
+                ThemePalettes[name]=nil; ThemeBackgroundImages[name]=nil; ThemeBackgroundVideos[name]=nil
+                ThemeClickSounds[name]=nil; ThemeTabIcons[name]=nil
+            end,
+            persist=persist,
+            setTheme=function(name) Window:SetTheme(name); return Window.CurrentTheme == name end,
+            refresh=function() if Window._RefreshCommunityThemes then Window._RefreshCommunityThemes() end end,
+        })
+        host.window=Window; host.apiUrl=communityUrl; host.request=httpRequest
+        host.makeThemeAdapter=makeThemeAdapter; host.makeImageResolver=makeImageResolver
+        host.makeConfigAdapter=makeConfigAdapter; host.createTab=makeCommunityTab
+        host.getTheme=function()return Theme end
+        local navIcons={}
+        local function refreshNavIcons()
+            for _,item in ipairs(navIcons) do
+                local source
+                for _,tab in pairs(Window.Tabs or {}) do
+                    if (tab.NameEnglish==item.en or tab.NameSpanish==item.es) and tab.IconLabel then source=tab.IconLabel;break end
+                end
+                if source then
+                    item.image.Image=source.Image;item.image.ImageColor3=source.ImageColor3
+                    if item.source~=source then
+                        item.source=source
+                        source:GetPropertyChangedSignal("Image"):Connect(function()
+                            if item.image.Parent and item.source==source then item.image.Image=source.Image;item.image.ImageColor3=source.ImageColor3 end
+                        end)
+                    end
+                else
+                    YinIcons.applyTab(item.image,item.en,item.es)
+                end
+            end
+        end
+        host.bindNavIcon=function(image,en,es)
+            table.insert(navIcons,{image=image,en=en,es=es});refreshNavIcons()
+        end
+        host.bindThemeRefresh=function(refresh)
+            local setTheme=Window.SetTheme
+            Window.SetTheme=function(self,...)
+                local result=setTheme(self,...)
+                pcall(refresh);pcall(refreshNavIcons)
+                return result
+            end
+        end
+        host.makeToggleAdapter=makeToggleAdapter
+        local studio=FloatingPillV5.Studio
+        local installed
+        local function findBuiltin(id)
+            for _,entry in ipairs(Window._GlobalOptionRegistry or {}) do
+                if entry.Tab~=Window.CommunityTab and entry.Id==id and entry.Kind=="Toggle" and type(entry.GetValue)=="function" and type(entry.SetValue)=="function" then return entry end
+            end
+        end
+        host.listBuiltins=function()
+            local result={}
+            for _,entry in ipairs(Window._GlobalOptionRegistry or {}) do
+                if entry.Tab~=Window.CommunityTab and entry.Kind=="Toggle" and type(entry.Id)=="string" and type(entry.GetValue)=="function" and type(entry.SetValue)=="function" then
+                    table.insert(result,{id=entry.Id,name=entry.NameSpanish or entry.Id})
+                end
+            end
+            return result
+        end
+        host.toggleHost={
+            sanitizeDesign=function(data)
+                if type(data)~="table" then return nil end
+                return studio.Sanitize(data,false)
+            end,
+            captureDesign=function() return studio.Copy(studio.Data.Global) end,
+            hasBuiltin=function(id) return findBuiltin(id)~=nil end,
+            applyDesign=function(design,action,title)
+                if type(readfile)~="function" or type(writefile)~="function" or type(isfile)~="function" then return false end
+                local target=action.type=="builtin" and findBuiltin(action.id) or nil
                 if action.type=="builtin" and not target then return false end
                 local save=makePersist({path=studio.File,read=readfile,write=writefile,exists=isfile,
                     encode=function(value) return HttpService:JSONEncode(value) end,

@@ -59,26 +59,34 @@ return function(window, opts)
         return obj
     end
     local function nextOrder() order = order + 1; return order end
-    local function label(text, height)
+    -- 20/12: textos en español e inglés (TextSpanish/TextEnglish: la libreria los cambia sola al cambiar de idioma)
+    local function T(es, en) return GetText(es, en or es) end
+    local function tr(obj, es, en)
+        obj:SetAttribute("TextSpanish", es); obj:SetAttribute("TextEnglish", en or es); obj.Text = T(es, en)
+    end
+    local function label(es, en, height)
         local obj=add("TextLabel", {Size=UDim2.new(1,0,0,height or 25),BackgroundTransparency=1,
-            Text=text,TextColor3=Color3.fromRGB(240,240,245),Font=Enum.Font.Gotham,
+            Text=T(es,en),TextColor3=Color3.fromRGB(240,240,245),Font=Enum.Font.Gotham,
             TextSize=14,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,LayoutOrder=nextOrder()})
+        obj:SetAttribute("TextSpanish", es); obj:SetAttribute("TextEnglish", en or es)
         style(obj,"text");return obj
     end
-    local function button(text, parent)
+    local function button(es, en, parent)
         local b=add("TextButton", {Size=UDim2.new(1,0,0,58),BackgroundColor3=Color3.fromRGB(63,53,84),BackgroundTransparency=0.43,
-            Text=text,TextColor3=Color3.fromRGB(255,255,255),Font=Enum.Font.GothamBold,
+            Text=T(es,en),TextColor3=Color3.fromRGB(255,255,255),Font=Enum.Font.GothamBold,
             TextSize=14,AutoButtonColor=true,LayoutOrder=nextOrder()},parent)
+        b:SetAttribute("TextSpanish", es); b:SetAttribute("TextEnglish", en or es)
         add("UICorner",{CornerRadius=UDim.new(0,11)},b)
         local line=add("UIStroke",{Thickness=1,Transparency=0.68},b);style(line,"stroke")
         style(b,"button")
         return b
     end
-    local function textbox(hint, maxLength)
+    local function textbox(es, en, maxLength)
         local box=add("TextBox",{Size=UDim2.new(1,0,0,58),BackgroundColor3=Color3.fromRGB(38,38,47),BackgroundTransparency=0.43,
-            Text="",PlaceholderText=hint,TextColor3=Color3.fromRGB(255,255,255),
+            Text="",PlaceholderText=T(es,en),TextColor3=Color3.fromRGB(255,255,255),
             PlaceholderColor3=Color3.fromRGB(180,180,190),Font=Enum.Font.Gotham,
             TextSize=14,ClearTextOnFocus=false,TextXAlignment=Enum.TextXAlignment.Left,LayoutOrder=nextOrder()})
+        box:SetAttribute("PlaceholderSpanish", es); box:SetAttribute("PlaceholderEnglish", en or es)
         add("UICorner",{CornerRadius=UDim.new(0,11)},box)
         add("UIPadding",{PaddingLeft=UDim.new(0,14),PaddingRight=UDim.new(0,14)},box)
         local line=add("UIStroke",{Thickness=1,Transparency=0.68},box);style(line,"stroke")
@@ -89,40 +97,52 @@ return function(window, opts)
         return box
     end
     local toolbar=add("Frame",{Name="CommunityToolbar",Size=UDim2.new(1,0,0,44),BackgroundTransparency=1,LayoutOrder=1})
-    local search=textbox("Buscar en publicaciones cargadas",80)
-    search.Name="CommunitySearch";search.Parent=toolbar;search.Size=UDim2.new(1,-106,1,0);search.Position=UDim2.fromOffset(0,0)
-    local status=label("Preparando comunidad...",20)
+    local search=textbox("Buscar en publicaciones cargadas","Search loaded posts",80)
+    search.Name="CommunitySearch";search.Parent=toolbar;search.Size=UDim2.new(1,-212,1,0);search.Position=UDim2.fromOffset(0,0)
+    local status=label("Preparando comunidad...","Loading community...",20)
     status.Name="CommunityStatus";status.LayoutOrder=2;status.TextSize=12;style(status,"dim")
+    local function say(es, en) tr(status, es, en) end
     local category="theme"
     local filter="all"
     local composing=false
-    local selectCategory=button("Categoría: Temas")
-    local name=textbox("Nombre de la publicación",60)
-    local description=textbox("Descripción",240)
-    local image=textbox("Imagen: ID de Roblox o enlace directo de GitHub",500)
-    local statsGroupButton=button("Compartir ajustes: Todas las pestañas")
+    -- 20/12: las 4 categorias a la vista (antes un boton que iba rotando)
+    local selectCategory=add("Frame",{Name="CategoryPicker",Size=UDim2.new(1,0,0,44),BackgroundTransparency=1,LayoutOrder=nextOrder()})
+    local categoryChips={}
+    for i,item in ipairs({{"theme","Temas","Themes"},{"config","Ajustes","Settings"},{"toggle","Toggles","Toggles"},{"other","Otros","Other"}}) do
+        local chip=button(item[2],item[3],selectCategory)
+        chip.Name="Category_"..item[1];chip.Size=UDim2.new(.25,-4,1,0);chip.Position=UDim2.new((i-1)*.25,2,0,0);chip.TextSize=12
+        categoryChips[#categoryChips+1]={button=chip,id=item[1]}
+    end
+    local name=textbox("Nombre de la publicación","Post name",60)
+    local description=textbox("Descripción","Description",240)
+    local image=textbox("Imagen: ID de Roblox o enlace directo de GitHub","Image: Roblox ID or direct GitHub link",500)
+    local statsGroupButton=button("Compartir ajustes: Todas las pestañas","Share settings: All tabs")
     statsGroupButton.Name="ConfigGroupSelector";statsGroupButton.Visible=false
     local statsGroupIndex,statsGroup=0,nil
-    local modeButton=button("Toggle: solo diseño")
-    local builtinButton=button("Función: seleccionar")
-    local codeBox=textbox("Código para compartir (revisar antes de usar)",8000)
+    local modeButton=button("Toggle: solo diseño","Toggle: design only")
+    local builtinButton=button("Función: seleccionar","Function: select")
+    local codeBox=textbox("Código para compartir (revisar antes de usar)","Code to share (review before using)",8000)
     codeBox.MultiLine=true;codeBox.TextWrapped=true;codeBox.Size=UDim2.new(1,0,0,140)
     codeBox.TextYAlignment=Enum.TextYAlignment.Top
     modeButton.Visible=false;builtinButton.Visible=false;codeBox.Visible=false
     local mode,selectedBuiltin,builtinIndex="visual",nil,0
-    local codeViewer=textbox("Código de la publicación",8000)
+    local codeViewer=textbox("Código de la publicación","Post code",8000)
     codeViewer.MultiLine=true;codeViewer.TextEditable=false;codeViewer.TextWrapped=true;codeViewer.TextYAlignment=Enum.TextYAlignment.Top;codeViewer.Size=UDim2.new(1,0,0,140);codeViewer.Visible=false
-    local copyCode=button("Copiar código")
+    local copyCode=button("Copiar código","Copy code")
     copyCode.Visible=false
-    local hideCode=button("Cerrar código")
+    local hideCode=button("Cerrar código","Close code")
     hideCode.Visible=false
-    local publish=button("Publicar")
-    local refresh=button("↻  Actualizar",toolbar)
+    local publish=button("Publicar","Publish")
+    local refresh=button("↻  Actualizar","↻  Refresh",toolbar)
     refresh.Name="CommunityRefresh";refresh.Size=UDim2.fromOffset(98,44);refresh.Position=UDim2.new(1,-98,0,0);refresh.TextSize=12
+    -- 20/12: orden del feed (sobre lo cargado): nuevos / mas gustados / mias
+    local sortMode="new"
+    local sortButton=button("Nuevos","Newest",toolbar)
+    sortButton.Name="CommunitySort";sortButton.Size=UDim2.fromOffset(100,44);sortButton.Position=UDim2.new(1,-204,0,0);sortButton.TextSize=12
     local cards=add("Frame",{Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,
         BackgroundTransparency=1,LayoutOrder=nextOrder()})
     add("UIListLayout",{Padding=UDim.new(0,8),SortOrder=Enum.SortOrder.LayoutOrder},cards)
-    local loadMore=button("Cargar más")
+    local loadMore=button("Cargar más","Load more")
     loadMore.Visible=false
     -- El feed ocupa la parte superior; el formulario se muestra únicamente desde +.
     cards.LayoutOrder=3;loadMore.LayoutOrder=4
@@ -130,7 +150,7 @@ return function(window, opts)
     statsGroupButton.LayoutOrder=105;modeButton.LayoutOrder=105;builtinButton.LayoutOrder=106;codeBox.LayoutOrder=107
     publish.LayoutOrder=108
     codeViewer.LayoutOrder=10;copyCode.LayoutOrder=11;hideCode.LayoutOrder=12
-    local cancel=button("Volver al feed");cancel.LayoutOrder=109
+    local cancel=button("Volver al feed","Back to feed");cancel.LayoutOrder=109
     local function showComposer(value)
         composing=value
         selectCategory.Visible=value;name.Visible=value;description.Visible=value;image.Visible=value;publish.Visible=value;cancel.Visible=value
@@ -160,25 +180,48 @@ return function(window, opts)
         local query=string.lower(search.Text or ""):match("^%s*(.-)%s*$")
         local visible=0
         for _,entry in ipairs(searchableCards) do
-            local matches=query=="" or string.find(entry.text,query,1,true)~=nil
+            local matches=(query=="" or string.find(entry.text,query,1,true)~=nil) and (sortMode~="mine" or entry.mine)
             entry.card.Visible=matches
             if matches then visible=visible+1 end
+            entry.card.LayoutOrder=sortMode=="likes" and (-(entry.likes or 0)*10000+entry.idx) or entry.idx
         end
         if query~="" then
-            status.Text=tostring(visible).." resultados en publicaciones cargadas"
+            say(tostring(visible).." resultados en publicaciones cargadas",tostring(visible).." results in loaded posts")
         else
-            status.Text=#searchableCards==0 and "Todavía no hay publicaciones." or tostring(#searchableCards).." publicaciones cargadas"
+            if #searchableCards==0 then say("Todavía no hay publicaciones.","No posts yet.") else say(tostring(#searchableCards).." publicaciones cargadas",tostring(#searchableCards).." posts loaded") end
         end
     end
     search:GetPropertyChangedSignal("Text"):Connect(filterCards)
+    sortButton.MouseButton1Click:Connect(function()
+        sortMode=sortMode=="new" and "likes" or (sortMode=="likes" and "mine" or "new")
+        if sortMode=="new" then tr(sortButton,"Nuevos","Newest") elseif sortMode=="likes" then tr(sortButton,"Más ♥","Most ♥") else tr(sortButton,"Mías","Mine") end
+        filterCards()
+    end)
+    -- 20/12: fecha de la publicacion ("hace 2 h"); createdAt puede venir en ms, en s o como texto ISO
+    local function ago(v)
+        local t=tonumber(v)
+        if not t and type(v)=="string" then
+            local ok,dt=pcall(function() return DateTime.fromIsoDate(v) end)
+            if ok and dt then t=dt.UnixTimestamp end
+        end
+        if not t then return nil end
+        if t>1e12 then t=t/1000 end
+        local d=math.max(0,os.time()-t)
+        if d<60 then return "hace un momento","just now" end
+        if d<3600 then local m=math.floor(d/60) return "hace "..m.." min",m.." min ago" end
+        if d<86400 then local h=math.floor(d/3600) return "hace "..h.." h",h.." h ago" end
+        local dd=math.floor(d/86400)
+        if dd<30 then return "hace "..dd.." d",dd.." d ago" end
+        local mo=math.floor(dd/30) return "hace "..mo.." mes"..(mo>1 and "es" or ""),mo.." mo ago"
+    end
     local function clearCards()
         searchableCards={}
         for _,child in ipairs(cards:GetChildren()) do if child:IsA("GuiObject") then child:Destroy() end end
     end
     copyCode.MouseButton1Click:Connect(function()
-        if type(setclipboard)~="function" then status.Text="Tu ejecutor no permite copiar.";return end
+        if type(setclipboard)~="function" then say("Tu ejecutor no permite copiar.","Your executor can't copy.");return end
         local ok=pcall(setclipboard,codeViewer.Text)
-        status.Text=ok and "Código copiado. Revisalo antes de usarlo." or "No se pudo copiar."
+        if ok then say("Código copiado. Revisalo antes de usarlo.","Code copied. Review it before using it.") else say("No se pudo copiar.","Couldn't copy.") end
     end)
     hideCode.MouseButton1Click:Connect(function() codeViewer.Text="";codeViewer.Visible=false;copyCode.Visible=false;hideCode.Visible=false end)
     statsGroupButton.MouseButton1Click:Connect(function()
@@ -186,20 +229,20 @@ return function(window, opts)
         if type(groups)~="table" then groups={} end
         statsGroupIndex=(statsGroupIndex+1)%(#groups+1)
         statsGroup=statsGroupIndex==0 and nil or groups[statsGroupIndex]
-        statsGroupButton.Text=statsGroup and ("Compartir ajustes: "..statsGroup) or "Compartir ajustes: Todas las pestañas"
+        if statsGroup then tr(statsGroupButton,"Compartir ajustes: "..statsGroup,"Share settings: "..statsGroup) else tr(statsGroupButton,"Compartir ajustes: Todas las pestañas","Share settings: All tabs") end
     end)
     modeButton.MouseButton1Click:Connect(function()
         mode=mode=="visual" and "builtin" or (mode=="builtin" and "code" or "visual")
-        modeButton.Text=mode=="visual" and "Toggle: solo diseño" or (mode=="builtin" and "Toggle: función existente" or "Toggle: código")
+        if mode=="visual" then tr(modeButton,"Toggle: solo diseño","Toggle: design only") elseif mode=="builtin" then tr(modeButton,"Toggle: función existente","Toggle: existing function") else tr(modeButton,"Toggle: código","Toggle: code") end
         builtinButton.Visible=mode=="builtin";codeBox.Visible=mode=="code"
     end)
     builtinButton.MouseButton1Click:Connect(function()
-        if type(opts.listBuiltins)~="function" then status.Text="Funciones no disponibles.";return end
+        if type(opts.listBuiltins)~="function" then say("Funciones no disponibles.","Functions not available.");return end
         local ok,list=pcall(opts.listBuiltins)
-        if not ok or type(list)~="table" or #list==0 then status.Text="Todavía no hay funciones disponibles.";return end
+        if not ok or type(list)~="table" or #list==0 then say("Todavía no hay funciones disponibles.","No functions available yet.");return end
         builtinIndex=builtinIndex % #list + 1
         selectedBuiltin=list[builtinIndex].id
-        builtinButton.Text="Función: "..tostring(list[builtinIndex].name or selectedBuiltin)
+        tr(builtinButton,"Función: "..tostring(list[builtinIndex].name or selectedBuiltin),"Function: "..tostring(list[builtinIndex].name or selectedBuiltin))
     end)
     local function showPosts(append)
         if busy then return end
@@ -208,23 +251,24 @@ return function(window, opts)
         if append then path=path..(filter=="all" and "?" or "&").."before="..nextCursor end
         if not append then nextCursor=nil;loadMore.Visible=false;clearCards() end
         busy=true
-        status.Text="Cargando publicaciones..."
+        say("Cargando publicaciones...","Loading posts...")
         task.spawn(function()
             local ok,res=pcall(call,"GET",path)
             if not root.Parent then return end
             if not ok or type(res) ~= "table" or type(res.posts) ~= "table" then
-                status.Text="No se pudo cargar la comunidad."
+                say("No se pudo cargar la comunidad.","Couldn't load the community.")
                 busy=false
                 return
             end
             nextCursor=type(res.nextCursor)=="string" and res.nextCursor:match("^%d+$") and res.nextCursor or nil
             loadMore.Visible=nextCursor~=nil
-            status.Text=#res.posts == 0 and "Todavía no hay publicaciones." or tostring(#res.posts).." publicaciones"
+            if #res.posts == 0 then say("Todavía no hay publicaciones.","No posts yet.") else say(tostring(#res.posts).." publicaciones",tostring(#res.posts).." posts") end
             for _,post in ipairs(res.posts) do
                 local imageValue=tostring(post.image or ""):match("^%s*(.-)%s*$")
                 local hasImage=imageValue~=""
                 local card=add("Frame",{Name="CommunityPost",Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,
                     BackgroundColor3=Color3.fromRGB(29,31,35),BackgroundTransparency=0,BorderSizePixel=0,LayoutOrder=nextOrder()},cards)
+                card:SetAttribute("ThemeRole","Secondary");style(card,"card")
                 add("UICorner",{CornerRadius=UDim.new(0,12)},card)
                 local cardLine=add("UIStroke",{Thickness=1,Transparency=0.60},card);style(cardLine,"stroke")
                 add("UIPadding",{PaddingTop=UDim.new(0,12),PaddingBottom=UDim.new(0,12),PaddingLeft=UDim.new(0,14),PaddingRight=UDim.new(0,14)},card)
@@ -235,21 +279,47 @@ return function(window, opts)
                 local avatar=add("ImageLabel",{Name="AuthorAvatar",Size=UDim2.fromOffset(36,36),Position=UDim2.fromOffset(0,0),
                     BackgroundTransparency=0.45,Image=authorId:match("^%d+$") and ("rbxthumb://type=AvatarHeadShot&id="..authorId.."&w=150&h=150") or ""},header)
                 add("UICorner",{CornerRadius=UDim.new(1,0)},avatar);style(avatar,"card")
-                local authorLabel=add("TextLabel",{Name="AuthorName",Size=UDim2.new(1,-46,1,0),Position=UDim2.fromOffset(46,0),
+                local whenEs,whenEn=ago(post.createdAt)
+                local authorLabel=add("TextLabel",{Name="AuthorName",Size=UDim2.new(1,-46,whenEs and 0.55 or 1,0),Position=UDim2.fromOffset(46,0),
                     BackgroundTransparency=1,Text="@"..authorName,RichText=false,TextTruncate=Enum.TextTruncate.AtEnd,
                     TextColor3=Color3.fromRGB(240,240,245),Font=Enum.Font.GothamBold,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left},header)
+                style(authorLabel,"text")
+                if whenEs then
+                    local when=add("TextLabel",{Name="PostDate",Size=UDim2.new(1,-46,0.45,0),Position=UDim2.new(0,46,0.55,0),
+                        BackgroundTransparency=1,Text=T(whenEs,whenEn),TextColor3=Color3.fromRGB(170,170,180),Font=Enum.Font.Gotham,
+                        TextSize=11,TextXAlignment=Enum.TextXAlignment.Left},header)
+                    when:SetAttribute("TextSpanish",whenEs);when:SetAttribute("TextEnglish",whenEn);style(when,"dim")
+                end
 
                 local titleLabel=add("TextLabel",{Name="PostTitle",Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,LayoutOrder=2,
                     BackgroundTransparency=1,Text=tostring(post.title or ""),RichText=false,TextWrapped=true,
                     TextColor3=Color3.fromRGB(255,255,255),Font=Enum.Font.GothamBold,TextSize=15,TextXAlignment=Enum.TextXAlignment.Left},card)
+                style(titleLabel,"text")
 
                 local detailLabel=add("TextLabel",{Name="PostDescription",Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,LayoutOrder=3,
                     BackgroundTransparency=1,Text=tostring(post.description or ""),Visible=tostring(post.description or "")~="",RichText=false,TextWrapped=true,
                     TextYAlignment=Enum.TextYAlignment.Top,TextColor3=Color3.fromRGB(235,235,239),
                     Font=Enum.Font.Gotham,TextSize=15,LineHeight=1.2,TextXAlignment=Enum.TextXAlignment.Left},card)
+                style(detailLabel,"text")
+                -- 20/12: temas: los colores en circulitos (como en la pestaña Temas)
+                local palette=post.category=="theme" and type(post.data)=="table" and type(post.data.theme)=="table" and type(post.data.theme.Palette)=="table" and post.data.theme.Palette or nil
+                if palette then
+                    local dots=add("Frame",{Name="PostPalette",Size=UDim2.new(1,0,0,22),BackgroundTransparency=1,LayoutOrder=4},card)
+                    local x=0
+                    for _,key in ipairs({"Background","Secondary","AccentOff","Accent","ToggleOn","Text"}) do
+                        local c=palette[key]
+                        if type(c)=="table" and tonumber(c[1]) and tonumber(c[2]) and tonumber(c[3]) then
+                            local dot=add("Frame",{Size=UDim2.fromOffset(20,20),Position=UDim2.fromOffset(x,1),BorderSizePixel=0,
+                                BackgroundColor3=Color3.fromRGB(math.clamp(c[1],0,255),math.clamp(c[2],0,255),math.clamp(c[3],0,255))},dots)
+                            add("UICorner",{CornerRadius=UDim.new(1,0)},dot)
+                            local ring=add("UIStroke",{Thickness=1,Transparency=0.5},dot);style(ring,"stroke")
+                            x=x+26
+                        end
+                    end
+                end
 
                 if hasImage then
-                    local thumb=add("ImageLabel",{Name="PostImage",Size=UDim2.new(1,0,0,170),LayoutOrder=4,
+                    local thumb=add("ImageLabel",{Name="PostImage",Size=UDim2.new(1,0,0,170),LayoutOrder=5,
                         BackgroundColor3=Color3.fromRGB(55,53,65),BackgroundTransparency=0.35,Image="",ScaleType=Enum.ScaleType.Crop},card)
                     add("UICorner",{CornerRadius=UDim.new(0,9)},thumb);style(thumb,"card")
                     if imageValue:match("^%d+$") then thumb.Image="rbxassetid://"..imageValue
@@ -260,10 +330,12 @@ return function(window, opts)
                         end)
                     end
                 end
-                searchableCards[#searchableCards+1]={card=card,text=string.lower(tostring(post.title or "").." "..tostring(post.description or "").." "..authorName)}
+                local entry={card=card,idx=card.LayoutOrder,mine=authorId==tostring(player.UserId),likes=math.max(0,tonumber(post.likes) or 0),
+                    text=string.lower(tostring(post.title or "").." "..tostring(post.description or "").." "..authorName)}
+                searchableCards[#searchableCards+1]=entry
                 local isCode=post.category=="toggle" and type(post.data)=="table" and type(post.data.action)=="table" and post.data.action.type=="code"
                 local canDelete=adminKey and type(post.id)=="string" and post.id:match("^[%da-fA-F%-]+$") and #post.id==36
-                local actionRow=add("Frame",{Name="PostActions",Size=UDim2.new(1,0,0,40),BackgroundTransparency=1,LayoutOrder=5},card)
+                local actionRow=add("Frame",{Name="PostActions",Size=UDim2.new(1,0,0,40),BackgroundTransparency=1,LayoutOrder=6},card)
                 local likeButton=add("TextButton",{Name="LikeButton",Size=UDim2.fromOffset(88,40),BackgroundTransparency=1,
                     Text="",AutoButtonColor=true},actionRow)
                 local heart=add("ImageLabel",{Name="LikeHeart",Size=UDim2.fromOffset(22,22),Position=UDim2.fromOffset(2,9),
@@ -273,7 +345,9 @@ return function(window, opts)
                     TextSize=13,TextXAlignment=Enum.TextXAlignment.Left},likeButton)
                 local liked=post.liked==true
                 local count=math.max(0,tonumber(post.likes) or 0)
+                style(countLabel,"text")
                 local function paintLike()
+                    entry.likes=count
                     countLabel.Text=tostring(count)
                     heart.ImageColor3=liked and Color3.fromRGB(255,78,133) or Color3.fromRGB(200,200,200)
                     heart.ImageTransparency=liked and 0 or 0.35
@@ -289,29 +363,40 @@ return function(window, opts)
                         if not card.Parent then return end
                         if ok and type(result)=="table" and type(result.liked)=="boolean" and type(result.likes)=="number" then
                             liked=result.liked;count=math.max(0,result.likes);paintLike()
-                        else status.Text="No se pudo actualizar el like. Intentá de nuevo." end
+                        else say("No se pudo actualizar el like. Intentá de nuevo.","Couldn't update the like. Try again.") end
                     end)
                 end)
                 if post.category~="other" then
-                    local apply=button(isCode and "Ver código" or "Aplicar",actionRow)
+                    local apply=button(isCode and "Ver código" or "Aplicar",isCode and "View code" or "Apply",actionRow)
                     apply.Name="PostApply";apply.Size=UDim2.fromOffset(112,38);apply.Position=UDim2.new(1,canDelete and -230 or -112,0,1)
                     apply.BackgroundTransparency=0.14;apply.TextSize=13;style(apply,"accent")
+                    -- 20/12: "Probar" un tema: se aplica unos segundos y vuelve el tuyo
+                    if post.category=="theme" and type(opts.preview)=="function" then
+                        local try=button("Probar","Try",actionRow)
+                        try.Name="PostTry";try.Size=UDim2.fromOffset(100,38);try.Position=UDim2.new(1,(canDelete and -230 or -112)-106,0,1);try.TextSize=13
+                        try.MouseButton1Click:Connect(function()
+                            local okP,res,why=pcall(opts.preview,post.category,post.data)
+                            if okP and res then say("Probando el tema 6 segundos...","Trying the theme for 6 seconds...")
+                            else local w=okP and type(why)=="string" and why or "No se pudo probar." say(w,w) end
+                        end)
+                    end
                     apply.MouseButton1Click:Connect(function()
                         if isCode then
-                            if type(opts.inspectToggle)~="function" then status.Text="Código no disponible.";return end
+                            if type(opts.inspectToggle)~="function" then say("Código no disponible.","Code not available.");return end
                             local okInspect,safe=pcall(opts.inspectToggle,post.data)
-                            if not okInspect or not safe or not safe.action or type(safe.action.code)~="string" then status.Text="Código inválido.";return end
+                            if not okInspect or not safe or not safe.action or type(safe.action.code)~="string" then say("Código inválido.","Invalid code.");return end
                             codeViewer.Text=safe.action.code;codeViewer.Visible=true;copyCode.Visible=true;hideCode.Visible=true
-                            status.Text="Revisá el código antes de usarlo. El autor no está verificado."
+                            say("Revisá el código antes de usarlo. El autor no está verificado.","Review the code before using it. The author is not verified.")
                             return
                         end
-                        if type(opts.apply)~="function" then status.Text="Aplicar todavía no está disponible.";return end
+                        if type(opts.apply)~="function" then say("Aplicar todavía no está disponible.","Apply is not available yet.");return end
                         local okApply,result,reason=pcall(opts.apply,post.category,post.data,post.title)
-                        status.Text=okApply and result~=false and (type(reason)=="string" and reason or "Aplicado.") or (okApply and type(reason)=="string" and reason or "No se pudo aplicar.")
+                        if okApply and result~=false then if type(reason)=="string" then say(reason,reason) else say("Aplicado.","Applied.") end
+                        elseif okApply and type(reason)=="string" then say(reason,reason) else say("No se pudo aplicar.","Couldn't apply.") end
                     end)
                 end
                 if canDelete then
-                    local remove=button("Eliminar",actionRow)
+                    local remove=button("Eliminar","Delete",actionRow)
                     remove.Size=UDim2.fromOffset(112,38)
                     remove.Position=UDim2.new(1,-112,0,1)
                     local confirmDelete=false
@@ -319,12 +404,12 @@ return function(window, opts)
                         if busy or not adminKey then return end
                         if not confirmDelete then
                             confirmDelete=true
-                            remove.Text="¿Eliminar?"
-                            status.Text="Tocá otra vez para eliminar esta publicación."
+                            tr(remove,"¿Eliminar?","Delete?")
+                            say("Tocá otra vez para eliminar esta publicación.","Tap again to delete this post.")
                             return
                         end
                         busy=true
-                        status.Text="Eliminando publicación..."
+                        say("Eliminando publicación...","Deleting post...")
                         local secret=adminKey
                         task.spawn(function()
                             local okDelete,result=pcall(call,"DELETE","/posts/"..post.id,nil,secret)
@@ -332,10 +417,10 @@ return function(window, opts)
                             busy=false
                             if okDelete and type(result)=="table" and result.deleted==true then
                                 if card.Parent then card:Destroy() end
-                                status.Text="Publicación eliminada."
+                                say("Publicación eliminada.","Post deleted.")
                                 showPosts()
                             else
-                                status.Text="No se pudo eliminar. Revisá la clave."
+                                say("No se pudo eliminar. Revisá la clave.","Couldn't delete. Check the key.")
                             end
                         end)
                     end)
@@ -356,12 +441,12 @@ return function(window, opts)
     local function syncNav()nav.Visible=page.Visible end
     page:GetPropertyChangedSignal("Visible"):Connect(syncNav);syncNav()
     page.Size=UDim2.new(1,0,1,-58)
-    local categories={{"Temas","theme"},{"Ajustes","config"},{"+","compose"},{"Toggles","toggle"},{"Otros","other"}}
+    local categories={{"Temas","theme","Themes"},{"Ajustes","config","Settings"},{"+","compose","+"},{"Toggles","toggle","Toggles"},{"Otros","other","Other"}}
     local navButtons={}
     for i,item in ipairs(categories) do
         local b=Instance.new("TextButton");b.Name="CommunityNav"..i;b.Size=UDim2.new(.2,-2,1,-8);b.Position=UDim2.new((i-1)*.2,1,0,4)
         b.BackgroundColor3=item[2]=="compose" and Color3.fromRGB(158,72,210) or Color3.fromRGB(38,35,48)
-        b.Text=item[1];b.TextColor3=Color3.fromRGB(255,255,255);b.Font=Enum.Font.GothamBold;b.TextSize=item[2]=="compose" and 26 or 12;b.ZIndex=31;b.Parent=nav
+        b.Text=T(item[1],item[3]);b:SetAttribute("TextSpanish",item[1]);b:SetAttribute("TextEnglish",item[3]);b.TextColor3=Color3.fromRGB(255,255,255);b.Font=Enum.Font.GothamBold;b.TextSize=item[2]=="compose" and 26 or 12;b.ZIndex=31;b.Parent=nav
         style(b,"nav")
         b.BackgroundTransparency=1
         b.AutoButtonColor=false
@@ -411,34 +496,40 @@ return function(window, opts)
         adminKey=type(value)=="string" and value~="" and value or nil
         showPosts()
     end
-    selectCategory.MouseButton1Click:Connect(function()
-        if busy then return end
-        category=category=="theme" and "config" or (category=="config" and "toggle" or (category=="toggle" and "other" or "theme"))
-        selectCategory.Text=category=="theme" and "Categoría: Temas" or (category=="config" and "Categoría: Configuraciones" or (category=="toggle" and "Categoría: Toggles" or "Categoría: Otros"))
+    local function paintChips()
+        for _,c in ipairs(categoryChips) do style(c.button,c.id==category and "accent" or "button") end
+    end
+    local function setCategory(id)
+        category=id
+        paintChips()
         statsGroupButton.Visible=category=="config"
         modeButton.Visible=category=="toggle";builtinButton.Visible=category=="toggle" and mode=="builtin";codeBox.Visible=category=="toggle" and mode=="code"
         codeViewer.Text="";codeViewer.Visible=false;copyCode.Visible=false;hideCode.Visible=false
-    end)
+    end
+    for _,c in ipairs(categoryChips) do
+        c.button.MouseButton1Click:Connect(function() if not busy then setCategory(c.id) end end)
+    end
+    paintChips()
     refresh.MouseButton1Click:Connect(function() showPosts() end)
     publish.MouseButton1Click:Connect(function()
         if busy then return end
-        if type(opts.capture) ~= "function" then status.Text="Publicar todavía no está disponible."; return end
-        if name.Text:match("^%s*$") then status.Text="Escribí un nombre."; return end
+        if type(opts.capture) ~= "function" then say("Publicar todavía no está disponible.","Publishing is not available yet."); return end
+        if name.Text:match("^%s*$") then say("Escribí un nombre.","Write a name."); return end
         local action=mode=="visual" and {type="visual"} or (mode=="builtin" and {type="builtin",id=selectedBuiltin} or {type="code",code=codeBox.Text})
         if category=="config" then action={stats=true,group=statsGroup} end
         local ok,data,reason=pcall(opts.capture,category,action)
-        if not ok or type(data) ~= "table" then status.Text=ok and type(reason)=="string" and reason or "No se pudieron leer los ajustes."; return end
+        if not ok or type(data) ~= "table" then if ok and type(reason)=="string" then say(reason,reason) else say("No se pudieron leer los ajustes.","Couldn't read the settings.") end; return end
         local encodedOk,encoded=pcall(function() return http:JSONEncode(data) end)
-        if not encodedOk or #encoded>15000 then status.Text="La selección es demasiado grande para publicar.";return end
+        if not encodedOk or #encoded>15000 then say("La selección es demasiado grande para publicar.","The selection is too big to publish.");return end
         local body={title=name.Text,description=description.Text,author=player.Name,authorId=tostring(player.UserId),
             category=category,image=image.Text,data=data}
         busy=true
-        status.Text="Publicando..."
+        say("Publicando...","Publishing...")
         task.spawn(function()
             local success=pcall(call,"POST","/posts",body)
             if not root.Parent then return end
             busy=false
-            status.Text=success and "Publicado." or "No se pudo publicar. Revisá los datos."
+            if success then say("Publicado.","Published.") else say("No se pudo publicar. Revisá los datos.","Couldn't publish. Check the data.") end
             if success then filter=category;showComposer(false);showPosts() end
         end)
     end)
@@ -537,6 +628,25 @@ return function(host)
             return false, "No se pudo aplicar"
         end
         return true, candidate
+    end
+    -- 20/12: "Probar": instala el tema como "Vista previa", lo activa y a los segundos vuelve al que tenias y lo borra
+    function adapter.preview(data, seconds)
+        if type(data) ~= "table" or data.version ~= 1 then return false, "Tema incompatible" end
+        local safe, err = normalize(data.theme)
+        if not safe then return false, err end
+        local prev = host.getCurrentTheme()
+        local temp = "Vista previa"
+        if prev == temp then return false, "Ya estás probando un tema" end
+        pcall(host.removeTheme, temp)
+        local ok, installed = pcall(host.installTheme, temp, safe)
+        if not ok or installed ~= true then return false, "No se pudo probar" end
+        local active, result = pcall(host.activateTheme, temp)
+        if not active or result == false then pcall(host.removeTheme, temp) return false, "No se pudo probar" end
+        task.delay(seconds or 6, function()
+            if host.getCurrentTheme() == temp and prev then pcall(host.activateTheme, prev) end
+            pcall(host.removeTheme, temp)
+        end)
+        return true
     end
     return adapter
 end
@@ -982,6 +1092,10 @@ return function(deps)
             if category == "config" and config then return config.capture(action) end
             if category ~= "theme" then return nil, "Compartir configuraciones todavía no está disponible" end
             return adapter.capture(category)
+        end,
+        preview = function(category, data)
+            if category ~= "theme" or type(adapter.preview) ~= "function" then return false, "Solo temas" end
+            return adapter.preview(data, 6)
         end,
         apply = function(category, data, title)
             if category == "toggle" and toggle then return toggle.apply(data,title) end
