@@ -1,4 +1,52 @@
-niPlayer then SpotifyState.RefreshMiniPlayer(current / total) end
+und:Stop()
+            end)
+            safeDestroy(SpotifyState.CurrentSound)
+            SpotifyState.CurrentSound = nil
+        end
+    end
+
+    local function syncPlaybackUI()
+        if SpotifyState.CurrentSound then
+            PlayPauseBtn.Image = SpotifyState.IsPlaying and asset(74873705394436) or asset(135609604299893)
+        else
+            PlayPauseBtn.Image = asset(135609604299893)
+        end
+
+        RepeatBtn.ImageColor3 = SpotifyState.IsRepeat and spotifyGreen or spotifyText
+        LikeBtn.ImageColor3 = isLiked(SpotifyState.SelectedIndex) and spotifyGreen or spotifyText
+
+        if isLiked(SpotifyState.SelectedIndex) then
+            LikeBtn.Image = asset(116559368303288)
+        else
+            LikeBtn.Image = asset(116559368303288)
+        end
+        refreshSpotifyFloatingPlayer()
+        if SpotifyState.RefreshMiniPlayer then SpotifyState.RefreshMiniPlayer() end
+        if SpotifyState.RefreshBoombox then SpotifyState.RefreshBoombox() end
+        if SpotifyState.OnPlaybackChanged then
+            pcall(SpotifyState.OnPlaybackChanged)
+        end
+    end
+
+    local function updateProgress(track, sound)
+        local total = track and durationToSeconds(track.Duration) or 0
+        if sound and sound.TimeLength and sound.TimeLength > 0 then
+            total = math.max(total, math.floor(sound.TimeLength))
+        end
+        total = math.max(total, 1)
+
+        local current = 0
+        if sound and sound.TimePosition then
+            current = math.floor(sound.TimePosition)
+        end
+
+        ProgressTimeLeft.Text = secondsToClock(current)
+        ProgressTimeRight.Text = (track and track.IsUserSong and sound and sound.TimeLength > 0)
+            and secondsToClock(sound.TimeLength)
+            or (track and track.Duration or secondsToClock(total))
+        ProgressFill.Size = UDim2.new(clamp(current / total, 0, 1), 0, 1, 0)
+        refreshSpotifyFloatingPlayer()
+        if SpotifyState.RefreshMiniPlayer then SpotifyState.RefreshMiniPlayer(current / total) end
         if SpotifyState.RefreshBoombox then SpotifyState.RefreshBoombox() end
     end
 
@@ -979,30 +1027,4 @@ niPlayer then SpotifyState.RefreshMiniPlayer(current / total) end
             SpotifyState.CurrentPausedPosition = 0
             syncPlaybackUI()
         end)
-        function B.layout()
-            if not B.active then return end
-            -- AbsoluteSize ya incluye MainScale; convertir a unidades locales evita aplicar la escala dos veces.
-            local parentScale = math.max(MainScale.Scale, 0.01)
-            local width = math.clamp((TopBar.AbsoluteSize.X / parentScale) * 0.37, 180, 280)
-            BoomboxPill.Size = UDim2.fromOffset(width, 30)
-            BoomboxPill.Position = UDim2.new(0.5, -width / 2, 0, 3)
-            BannerFrame.Position = UDim2.new(0.5, -width / 2 - 6, 0, 18)
-        end
-        TopBar:GetPropertyChangedSignal("AbsoluteSize"):Connect(B.layout)
-        MainScale:GetPropertyChangedSignal("Scale"):Connect(B.layout)
-
-        -- "Estás escuchando" (pedido de Nick): cada tanto, mientras suena una canción, la info de la cabecera
-        -- (título, artista, tiempo y barra) se va hacia arriba y entra desde abajo "ESTÁS ESCUCHANDO" con el nombre
-        -- de la canción; a los ~2.5 s vuelve todo como estaba. La tapa y los botones no se mueven.
-        B.listen = mk("Frame", {Parent = B.root, Position = UDim2.fromOffset(42, 0),
-            Size = UDim2.new(1, -166, 1, 0), BackgroundTransparency = 1, ClipsDescendants = true, ZIndex = 15})
-        B.listenHead = mk("TextLabel", {Parent = B.listen, Position = UDim2.fromOffset(0, 5),
-            Size = UDim2.new(1, 0, 0, 11), BackgroundTransparency = 1,
-            Text = GetText("ESTÁS ESCUCHANDO", "NOW LISTENING"), TextColor3 = Theme.Accent,
-            Font = Enum.Font.GothamBlack, TextSize = 9, TextXAlignment = Enum.TextXAlignment.Left,
-            TextTransparency = 1, ZIndex = 16})
-        B.listenHead:SetAttribute("ThemeTextRole", "Accent")
-        B.listenHead:SetAttribute("TextSpanish", "ESTÁS ESCUCHANDO")
-        B.listenHead:SetAttribute("TextEnglish", "NOW LISTENING")
-        B.listenSong = mk("TextLabel", {Parent = B.listen, Position = UDim2.fromOffset(0, 17),
-            Size = UDim2.new(1, 0, 0, 18), Backgr
+        function B

@@ -1740,11 +1740,44 @@
     pcall(function()
         if isfile and isfile("Yin_Yang_3D.txt") and readfile("Yin_Yang_3D.txt") == "on" then UI3D.Enabled = true end
     end)
+    -- 20/12 (Nick eligio la opcion 2): Roblox dibuja las ScreenGui del juego siempre encima de lo 3D, asi que mientras
+    -- la ventana 3D esta abierta se apagan las GUIs del juego (las de PlayerGui) y vuelven solas al minimizar/cerrar
+    -- Yin Yang o apagar el 3D. Si el juego vuelve a prender una mientras tanto, se apaga de nuevo.
+    local GameGuis = { Active = false, Saved = {}, Conns = {} }
+    local function gameGuisHide(on)
+        if on == GameGuis.Active then return end
+        GameGuis.Active = on
+        local pg = game:GetService("Players").LocalPlayer:FindFirstChildOfClass("PlayerGui")
+        if on then
+            if not pg then return end
+            local function take(gui)
+                if not gui:IsA("ScreenGui") or gui == ScreenGui or GameGuis.Saved[gui] ~= nil then return end
+                GameGuis.Saved[gui] = gui.Enabled
+                if gui.Enabled then gui.Enabled = false end
+                table.insert(GameGuis.Conns, gui:GetPropertyChangedSignal("Enabled"):Connect(function()
+                    if GameGuis.Active and gui.Enabled then
+                        GameGuis.Saved[gui] = true
+                        gui.Enabled = false
+                    end
+                end))
+            end
+            for _, gui in ipairs(pg:GetChildren()) do pcall(take, gui) end
+            table.insert(GameGuis.Conns, pg.ChildAdded:Connect(function(gui) task.defer(function() pcall(take, gui) end) end))
+        else
+            for _, c in ipairs(GameGuis.Conns) do pcall(function() c:Disconnect() end) end
+            GameGuis.Conns = {}
+            for gui, was in pairs(GameGuis.Saved) do
+                pcall(function() if gui.Parent then gui.Enabled = was end end)
+            end
+            GameGuis.Saved = {}
+        end
+    end
     local function ui3dOff()
         local st = UI3D.State
         if not st then return end
         UI3D.State = nil
         pcall(function() st.Conn:Disconnect() end)
+        pcall(gameGuisHide, false)
         pcall(function()
             if ScreenGui.Parent then
                 Main.Parent = ScreenGui
@@ -1783,6 +1816,8 @@
         Main.Position = UDim2.fromScale(0.5, 0.5)
         st.Conn = RunService.RenderStepped:Connect(function(dt)
             if not ScreenGui.Parent then ui3dOff() return end
+            local open = Main.Visible and ScreenGui.Enabled
+            if open ~= GameGuis.Active then pcall(gameGuisHide, open) end
             local cam = workspace.CurrentCamera
             if not cam then return end
             if part.Parent ~= cam then part.Parent = cam end

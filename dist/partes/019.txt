@@ -686,11 +686,44 @@
     pcall(function()
         if isfile and isfile("Yin_Yang_3D.txt") and readfile("Yin_Yang_3D.txt") == "on" then UI3D.Enabled = true end
     end)
+    -- 20/12 (Nick eligio la opcion 2): Roblox dibuja las ScreenGui del juego siempre encima de lo 3D, asi que mientras
+    -- la ventana 3D esta abierta se apagan las GUIs del juego (las de PlayerGui) y vuelven solas al minimizar/cerrar
+    -- Yin Yang o apagar el 3D. Si el juego vuelve a prender una mientras tanto, se apaga de nuevo.
+    local GameGuis = { Active = false, Saved = {}, Conns = {} }
+    local function gameGuisHide(on)
+        if on == GameGuis.Active then return end
+        GameGuis.Active = on
+        local pg = game:GetService("Players").LocalPlayer:FindFirstChildOfClass("PlayerGui")
+        if on then
+            if not pg then return end
+            local function take(gui)
+                if not gui:IsA("ScreenGui") or gui == ScreenGui or GameGuis.Saved[gui] ~= nil then return end
+                GameGuis.Saved[gui] = gui.Enabled
+                if gui.Enabled then gui.Enabled = false end
+                table.insert(GameGuis.Conns, gui:GetPropertyChangedSignal("Enabled"):Connect(function()
+                    if GameGuis.Active and gui.Enabled then
+                        GameGuis.Saved[gui] = true
+                        gui.Enabled = false
+                    end
+                end))
+            end
+            for _, gui in ipairs(pg:GetChildren()) do pcall(take, gui) end
+            table.insert(GameGuis.Conns, pg.ChildAdded:Connect(function(gui) task.defer(function() pcall(take, gui) end) end))
+        else
+            for _, c in ipairs(GameGuis.Conns) do pcall(function() c:Disconnect() end) end
+            GameGuis.Conns = {}
+            for gui, was in pairs(GameGuis.Saved) do
+                pcall(function() if gui.Parent then gui.Enabled = was end end)
+            end
+            GameGuis.Saved = {}
+        end
+    end
     local function ui3dOff()
         local st = UI3D.State
         if not st then return end
         UI3D.State = nil
         pcall(function() st.Conn:Disconnect() end)
+        pcall(gameGuisHide, false)
         pcall(function()
             if ScreenGui.Parent then
                 Main.Parent = ScreenGui
@@ -729,6 +762,8 @@
         Main.Position = UDim2.fromScale(0.5, 0.5)
         st.Conn = RunService.RenderStepped:Connect(function(dt)
             if not ScreenGui.Parent then ui3dOff() return end
+            local open = Main.Visible and ScreenGui.Enabled
+            if open ~= GameGuis.Active then pcall(gameGuisHide, open) end
             local cam = workspace.CurrentCamera
             if not cam then return end
             if part.Parent ~= cam then part.Parent = cam end
@@ -849,45 +884,4 @@
         corner(bar, 999)
         mk("UIStroke", { Color = Theme.Accent, Thickness = 2, Transparency = 0.55 }, bar)
         local st = mk("UIStroke", {
-            Name = "YYActiveStroke",
-            Color = Theme.Accent,
-            Thickness = 1,
-            Transparency = 0.45,
-            ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-        }, b)
-        local g = mk("UIGradient", {
-            Transparency = NumberSequence.new({
-                NumberSequenceKeypoint.new(0, 0),
-                NumberSequenceKeypoint.new(1, 0.85),
-            }),
-        }, st)
-        -- la barrita aparece estirándose
-        bar.Size = UDim2.new(0, 3, 0, 0)
-        if not (PerfOpt and PerfOpt.Flags and PerfOpt.Flags.NoDecorAnim) then
-            TweenService:Create(bar, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = UDim2.new(0, 3, 0.56, 0) }):Play()
-        else
-            bar.Size = UDim2.new(0, 3, 0.56, 0)
-        end
-    end
-
-    function Window._AnimateTabSwitch(prev, new)
-        if not TabAnim.Enabled or (PerfOpt and PerfOpt.Flags and PerfOpt.Flags.NoDecorAnim) then return end
-        if not (new and new.Page) then return end
-        -- contenido: entra desde 18 px más abajo + velo del fondo que se desvanece
-        local page = new.Page
-        page.Position = UDim2.fromOffset(0, 18)
-        TweenService:Create(page, TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Position = UDim2.new(0, 0, 0, 0) }):Play()
-        if TabAnim.Veil then pcall(function() TabAnim.Veil:Destroy() end) end
-        local veil = mk("Frame", {
-            Name = "YYTabVeil",
-            Size = UDim2.new(1, 0, 1, 0),
-            BackgroundColor3 = Theme.Background,
-            BackgroundTransparency = 0.45,
-            BorderSizePixel = 0,
-            ZIndex = 45,
-        }, ContentArea)
-        pcall(function() veil.Interactable = false end)
-        TabAnim.Veil = veil
-        local tv = TweenService:Create(veil, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 })
-        tv:Play()
-        tv.Complete
+            N

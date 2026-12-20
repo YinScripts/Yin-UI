@@ -1,4 +1,55 @@
-talogData = remoteResult.catalog
+Catalog + 1)
+                if normalized then
+                    normalized.IsUserSong = true
+                    table.insert(SpotifyState.UserSongs, normalized)
+                    table.insert(SpotifyState.Catalog, normalized)
+                end
+            end
+        end
+
+        if #SpotifyState.Catalog == 0 then
+            -- Spotify no muestra estado del catálogo en la vista visual.
+            PlayerSongTitle.Text = GetText("Catálogo vacío", "Empty catalog")
+            PlayerSongArtist.Text = GetText("Revisa el repositorio remoto", "Check the remote repository")
+            PlayerMeta.Text = GetText("Sin canciones disponibles", "No songs available")
+            AlbumArt.Image = ""
+            ProgressTimeLeft.Text = "0:00"
+            ProgressTimeRight.Text = "0:00"
+            ProgressFill.Size = UDim2.new(0, 0, 1, 0)
+            syncPlaybackUI()
+            return
+        end
+
+        -- Spotify no muestra el contador del catálogo en la vista visual.
+        loadSpotifyFavorites()
+        renderSongRows()
+        updateSongListCanvas()
+        updateSpotifyCanvas()
+
+        local order = getRenderOrder()
+        selectTrack(order[1] or 1)
+        updateProgress(SpotifyState.Catalog[1], SpotifyState.CurrentSound)
+        syncPlaybackUI()
+    end
+
+    local function loadCatalogFromRemote()
+        destroyAllSpotifySounds()
+        local catalogData = nil
+
+        local okRemote, remoteResult = pcall(function()
+            local raw = YYCache.Get(SPOTIFY_CATALOG_URL) or error("sin datos")
+            local loader = loadstring(raw)
+            if not loader then
+                error("loadstring_failed")
+            end
+            return loader()
+        end)
+
+        if okRemote and type(remoteResult) == "table" then
+            if type(remoteResult.Catalog) == "table" then
+                catalogData = remoteResult.Catalog
+            elseif type(remoteResult.catalog) == "table" then
+                catalogData = remoteResult.catalog
             else
                 catalogData = remoteResult
             end
@@ -778,44 +829,4 @@ return function(window, opts)
                         end
                         if type(opts.apply)~="function" then status.Text="Aplicar todavía no está disponible.";return end
                         local okApply,result,reason=pcall(opts.apply,post.category,post.data,post.title)
-                        status.Text=okApply and result~=false and (type(reason)=="string" and reason or "Aplicado.") or (okApply and type(reason)=="string" and reason or "No se pudo aplicar.")
-                    end)
-                end
-                if canDelete then
-                    local remove=button("Eliminar",actionRow)
-                    remove.Size=UDim2.fromOffset(112,38)
-                    remove.Position=UDim2.new(1,-112,0,1)
-                    local confirmDelete=false
-                    remove.MouseButton1Click:Connect(function()
-                        if busy or not adminKey then return end
-                        if not confirmDelete then
-                            confirmDelete=true
-                            remove.Text="¿Eliminar?"
-                            status.Text="Tocá otra vez para eliminar esta publicación."
-                            return
-                        end
-                        busy=true
-                        status.Text="Eliminando publicación..."
-                        local secret=adminKey
-                        task.spawn(function()
-                            local okDelete,result=pcall(call,"DELETE","/posts/"..post.id,nil,secret)
-                            if not root.Parent then return end
-                            busy=false
-                            if okDelete and type(result)=="table" and result.deleted==true then
-                                if card.Parent then card:Destroy() end
-                                status.Text="Publicación eliminada."
-                                showPosts()
-                            else
-                                status.Text="No se pudo eliminar. Revisá la clave."
-                            end
-                        end)
-                    end)
-                end
-            end
-            filterCards()
-            busy=false
-        end)
-    end
-    loadMore.MouseButton1Click:Connect(function() showPosts(true) end)
-    local resetNavSelection
-    -- Barra fija en el contenedor de la pág
+                        status.Text=okApply and result~=false and (type(reason)=="string" and reas
