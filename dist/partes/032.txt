@@ -1,4 +1,31 @@
- self.ContactParts[sourcePart]
+ false, false, false
+            core.Material = Enum.Material.Glass
+            core.Parent = self.ContactRig
+            self.ContactCore = core
+        end
+        local extents = Vector3.new(3, 5, 2)
+        pcall(function() extents = character:GetExtentsSize() end)
+        self.ContactCore.Size = Vector3.new(
+            math.clamp(extents.X * 0.52, 0.90, 4.8),
+            0.026,
+            math.clamp(extents.Z * 0.52, 0.90, 4.8)
+        )
+        self.ContactCore.CFrame = CFrame.fromMatrix(hit.Position + normal * 0.019, right, normal, back)
+        if self.OilSheen then
+            self.ContactCore.Color = root.Color:Lerp(Color3.fromHSV((os.clock() * 0.07) % 1, 0.62, 1), 0.55)
+        else
+            self.ContactCore.Color = root.Color:Lerp(Color3.fromRGB(158, 198, 246), 0.46)
+        end
+        self.ContactCore.Transparency = math.clamp(0.95 - self.ContactStrength * 0.18 * wetFactor * distanceFade, 0.76, 0.93)
+
+        local active, index = {}, 0
+        for _, sourcePart in ipairs(character:GetDescendants()) do
+            if sourcePart:IsA("BasePart") and sourcePart.Transparency < 0.95 and sourcePart.Name ~= "HumanoidRootPart" then
+                if index >= 18 then break end
+                local sourceHit = workspace:Raycast(sourcePart.Position + normal * 0.14, -normal * 9, params)
+                if sourceHit and sourceHit.Instance and math.abs(sourceHit.Normal.Y) >= 0.28 then
+                    index = index + 1
+                    local proxy = self.ContactParts[sourcePart]
                     if not proxy or not proxy.Parent then
                         proxy = Instance.new("Part")
                         proxy.Name = "ContactReflection"
@@ -995,30 +1022,4 @@
         return part
     end
 
-    -- Salpicadura: anillo que se abre en el piso + dos gotitas que rebotan (corona)
-    function ShaderRain:_spawnSplash(position, center)
-        local limit = shaderQualityProfile().rainSplashes
-        if self.SplashSpawned >= 4 or not self.Rig then return end
-        if (position - center).Magnitude > 38 then return end
-        self.SplashSpawned = self.SplashSpawned + 1
-        local index = self.SplashCursor
-        self.SplashCursor = index % limit + 1
-        local splash = self.Splashes[index]
-        if not splash or not splash.part.Parent then
-            local ring = ShaderRain._splashPart("YinYangShader_RainSplash", Enum.PartType.Cylinder, self.Rig)
-            local bits = {}
-            for bit = 1, 2 do
-                bits[bit] = {part = ShaderRain._splashPart("YinYangShader_RainBit", Enum.PartType.Ball, self.Rig), velocity = Vector3.new(0, 0, 0), position = position}
-            end
-            splash = {part = ring, bits = bits, age = 1, life = 0.3, size = 1, position = position}
-            self.Splashes[index] = splash
-        end
-        splash.age = 0
-        splash.life = self.Random:NextNumber(0.24, 0.38)
-        splash.size = self.Random:NextNumber(0.6, 1.3)
-        splash.position = position + Vector3.new(0, 0.03, 0)
-        for _, bit in ipairs(splash.bits or {}) do
-            local angle = self.Random:NextNumber() * math.pi * 2
-            local spread = self.Random:NextNumber(2.2, 4.2)
-            bit.position = splash.position
-            bit.velocity = Vector3.new(math.cos(angle) * spread, se
+    -- Salpicadura: anillo que se abre en el piso + dos gotitas 

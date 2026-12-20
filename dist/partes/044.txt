@@ -1,4 +1,50 @@
-e,
+        break
+            end
+        end
+        if not pos then
+            return list[dir > 0 and 1 or #list]
+        end
+        pos = pos + dir
+        if pos > #list then pos = 1 end
+        if pos < 1 then pos = #list end
+        return list[pos]
+    end
+
+    FavPage.remember = function(index)
+        if index and SpotifyState.Catalog[index] then
+            table.insert(FavPage.history, index)
+            if #FavPage.history > 50 then
+                table.remove(FavPage.history, 1)
+            end
+        end
+    end
+
+    FavPage.play = function(index)
+        if SpotifyState.CurrentTrack and SpotifyState.SelectedIndex ~= index then
+            FavPage.remember(SpotifyState.SelectedIndex)
+        end
+        SpotifyState.FavQueue = true
+        playTrack(index)
+    end
+
+    FavPage.totalText = function(list)
+        local seconds = 0
+        for _, index in ipairs(list) do
+            local song = SpotifyState.Catalog[index]
+            if song then
+                seconds = seconds + durationToSeconds(song.Duration)
+            end
+        end
+        local minutes = math.max(1, math.floor(seconds / 60 + 0.5))
+        if minutes >= 60 then
+            local h, m = math.floor(minutes / 60), minutes % 60
+            return string.format("%d h %d min", h, m), string.format("%d hr %d min", h, m)
+        end
+        return string.format("%d min", minutes), string.format("%d min", minutes)
+    end
+
+    FavPage.Root = mk("Frame", {
+        Parent = CatalogPage,
         Size = UDim2.new(1, 0, 1, -90),
         Position = UDim2.new(1, 0, 0, 0),
         BackgroundColor3 = Color3.fromRGB(18, 18, 18),
@@ -1143,31 +1189,3 @@ clearSongRows = function()
     end)
 
     LikeBtn.MouseButton1Click:Connect(function()
-        toggleTrackLike(SpotifyState.SelectedIndex)
-    end)
-
-    -- arreglo (consola de Nick: "Fire is not a valid member of RBXScriptSignal"): un evento de Roblox no se
-    -- puede disparar con :Fire(). Ahora el aro de afuera llama a la misma función del botón, y solo si el toque
-    -- cae fuera del botón (si cae adentro, el botón ya lo maneja: así no se pausa y reanuda dos veces).
-    local spotifyPlayPauseClick
-    PlayPauseBtnOuter.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.Touch or
-           input.UserInputType == Enum.UserInputType.MouseButton1 then
-            local p, a0, sz = input.Position, PlayPauseBtn.AbsolutePosition, PlayPauseBtn.AbsoluteSize
-            local inside = p.X >= a0.X and p.X <= a0.X + sz.X and p.Y >= a0.Y and p.Y <= a0.Y + sz.Y
-            if not inside and spotifyPlayPauseClick then spotifyPlayPauseClick() end
-        end
-    end)
-
-    spotifyPlayPauseClick = function()
-        if SpotifyState.CurrentSound then
-            if SpotifyState.IsPlaying then
-                SpotifyState.IsPlaying = false
-                pcall(function()
-                    SpotifyState.CurrentPausedPosition = math.max(0, tonumber(SpotifyState.CurrentSound.TimePosition) or 0)
-                    SpotifyState.CurrentSound:Pause()
-                end)
-                PlayerMeta.Text = GetText("Reproducción pausada", "Playback paused")
-            else
-                SpotifyState.IsPlaying = true
-             

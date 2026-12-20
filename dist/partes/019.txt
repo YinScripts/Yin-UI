@@ -22,7 +22,23 @@ ChildOfClass("UIStroke")) then
             sheen.Parent = obj
         end
     end
-    local function glassOne(obj)
+    local glassOne
+    -- arreglo 20/12 (Nick: "al abrir la GUI en Glass queda todo blanco, se arregla cambiando de tema"): lo que aparece
+    -- con animacion (nace invisible, BackgroundTransparency 1, y despues se vuelve 0) quedaba blanco y solido, porque
+    -- el vidrio se aplicaba cuando todavia era invisible. Ahora cada superficie se vigila: si el script le cambia la
+    -- transparencia, ese valor pasa a ser el original y se vuelve a aplicar el vidrio encima.
+    local function glassWatch(obj)
+        if obj:GetAttribute("YYGlassWatch") then return end
+        obj:SetAttribute("YYGlassWatch", true)
+        obj:GetPropertyChangedSignal("BackgroundTransparency"):Connect(function()
+            if not Theme.Glass then return end
+            local applied = obj:GetAttribute("YYGlassApplied")
+            if applied and math.abs(obj.BackgroundTransparency - applied) < 0.001 then return end
+            obj:SetAttribute("YYGlassOrig", obj.BackgroundTransparency)
+            pcall(glassOne, obj)
+        end)
+    end
+    function glassOne(obj)
         if not obj:IsA("GuiObject") then return end
         local glass = Theme.Glass
         local role = obj:GetAttribute("ThemeRole")
@@ -31,20 +47,28 @@ ChildOfClass("UIStroke")) then
         if glass and peso then
             if orig == nil then
                 orig = obj.BackgroundTransparency
-                if orig >= 1 then return end
                 obj:SetAttribute("YYGlassOrig", orig)
             end
-            -- v3 (Nick: "una sola imagen como Navidad"): Main lleva el tinte y el humo; lo demas con rol Background
-            -- (lista de pestañas, barras, paginas) queda sin fondo para que esa imagen se vea entera
-            if obj ~= Main and role == "Background" then
-                obj.BackgroundTransparency = 1
+            glassWatch(obj)
+            local target
+            if orig >= 1 then
+                target = orig -- invisible por ahora: se queda asi (si aparece despues, glassWatch lo agarra)
+            elseif role == "Background" and (obj:IsA("TextButton") or obj:IsA("ImageButton")) then
+                target = orig -- botones de pestañas: su fondo lo maneja la pestaña activa (TransparentTabs)
+            elseif obj ~= Main and role == "Background" then
+                -- v3 (Nick: "una sola imagen como Navidad"): lo demas con rol Background (lista de pestañas, barras,
+                -- paginas) queda sin fondo para que el fondo de la ventana se vea entero
+                target = 1
             else
-                obj.BackgroundTransparency = math.max(orig, (obj == Main and glass.Alpha or glass.Inner) * peso)
+                target = math.max(orig, (obj == Main and glass.Alpha or glass.Inner) * peso)
                 if role == "Background" or role == "Secondary" then glassDecor(obj, true) end
             end
+            obj:SetAttribute("YYGlassApplied", target)
+            obj.BackgroundTransparency = target
         elseif orig ~= nil then
-            obj.BackgroundTransparency = orig
+            obj:SetAttribute("YYGlassApplied", nil)
             obj:SetAttribute("YYGlassOrig", nil)
+            obj.BackgroundTransparency = orig
             glassDecor(obj, false)
         end
     end
@@ -856,31 +880,4 @@ ChildOfClass("UIStroke")) then
             if not (obj:IsA("TextLabel") or obj:IsA("TextButton")) then return end
             if not (obj:GetAttribute("NavidadTextStroke") or obj:IsDescendantOf(TabList)) then return end
             if full then
-                if obj:GetAttribute("NavOrigStrokeT") == nil then
-                    obj:SetAttribute("NavOrigStrokeT", obj.TextStrokeTransparency)
-                    obj:SetAttribute("NavOrigStrokeC", obj.TextStrokeColor3)
-                end
-                obj.TextStrokeColor3 = Color3.new(0, 0, 0)
-                obj.TextStrokeTransparency = 0.35
-            elseif obj:GetAttribute("NavOrigStrokeT") ~= nil then
-                obj.TextStrokeTransparency = obj:GetAttribute("NavOrigStrokeT")
-                obj.TextStrokeColor3 = obj:GetAttribute("NavOrigStrokeC")
-                obj:SetAttribute("NavOrigStrokeT", nil)
-                obj:SetAttribute("NavOrigStrokeC", nil)
-            end
-        end
-        for _, obj in ipairs(TabList:GetDescendants()) do strokeText(obj) end
-        for _, obj in ipairs(TopBar:GetDescendants()) do strokeText(obj) end
-        for _, obj in ipairs(Main:GetChildren()) do strokeText(obj) end
-        if Boom and Boom.Icon then
-            local isNav = Window._ApplyNavidadIcon(Boom.Icon)
-            Boom.Icon.Size = isNav and UDim2.new(0, 22, 0, 22) or UDim2.new(0, 14, 0, 14)
-            Boom.Icon.ImageColor3 = isNav and Color3.new(1, 1, 1) or getContrastColor(Theme.Accent)
-        end
-        for _, img in ipairs(Window._NavidadIcons) do
-            if img.Parent then Window._ApplyNavidadIcon(img) end
-        end
-        for _, item in ipairs(Window._SegNavIcons) do pcall(Window._RefreshSegIcon, item) end
-        pcall(Window._SetSnow, full)
-    end
-    Window
+                if obj:GetAttribut
