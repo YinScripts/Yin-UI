@@ -48,14 +48,19 @@ if A.tipo == "mover" then
 		end)
 		out[1] = out[1] .. " salto=" .. (mv and "Movement de Evade" or "Humanoid.Jump")
 	end
+	local ultimoSalto = 0
 	local conn = RS.Heartbeat:Connect(function()
 		local _, h = root()
 		if h then
 			if metodo == "humanoid" and dir.Magnitude > 0 then h:Move(dir, true) end
 			if A.saltar then
 				if mv then
-					mv.JumpHeldDown = true
-					if h.FloorMaterial ~= Enum.Material.Air then pcall(mv.JumpReact, mv) end
+					-- probado: soltar (JumpHeldDown=false) y volver a apretar (JumpReact) cada vez que toca el piso
+					if h.FloorMaterial ~= Enum.Material.Air and os.clock() - ultimoSalto > 0.2 then
+						ultimoSalto = os.clock()
+						mv.JumpHeldDown = false
+						pcall(mv.JumpReact, mv)
+					end
 				else h.Jump = true end
 			end
 		end
