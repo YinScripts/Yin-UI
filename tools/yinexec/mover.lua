@@ -5,7 +5,8 @@ local RS = game:GetService("RunService")
 local P = Players.LocalPlayer
 local cam = workspace.CurrentCamera
 local function root() local c = P.Character return c and (c:FindFirstChild("HumanoidRootPart") or c.PrimaryPart), c and c:FindFirstChildOfClass("Humanoid") end
-local function yaw(v) return math.deg(math.atan2(-v.X, -v.Z)) end
+-- rumbo en grados: 0 = mirando a -Z, positivo = girado a la derecha (como una brujula)
+local function yaw(v) return -math.deg(math.atan2(-v.X, -v.Z)) end
 local function f1(n) return string.format("%.1f", n) end
 local function foto(tag, t0)
 	local r, h = root()
@@ -37,11 +38,26 @@ if A.tipo == "mover" then
 	local dur = math.clamp(A.segundos or 1, 0.05, 25)
 	local n = math.clamp(math.floor(A.muestras or 4), 1, 20)
 	G.YXJoyVec = dir
+	-- saltar: en Evade el boton de saltar no usa Humanoid.Jump sino Movement (JumpReact/JumpHeldDown)
+	local mv = nil
+	if A.saltar then
+		pcall(function()
+			local cs = require(game:GetService("ReplicatedStorage").Services.Asset.CharacterService)
+			local c = cs:GetLocalCharacter()
+			if c and c.Movement and type(c.Movement.JumpReact) == "function" then mv = c.Movement end
+		end)
+		out[1] = out[1] .. " salto=" .. (mv and "Movement de Evade" or "Humanoid.Jump")
+	end
 	local conn = RS.Heartbeat:Connect(function()
 		local _, h = root()
 		if h then
 			if metodo == "humanoid" and dir.Magnitude > 0 then h:Move(dir, true) end
-			if A.saltar then h.Jump = true end
+			if A.saltar then
+				if mv then
+					mv.JumpHeldDown = true
+					if h.FloorMaterial ~= Enum.Material.Air then pcall(mv.JumpReact, mv) end
+				else h.Jump = true end
+			end
 		end
 	end)
 	for i = 1, n do
@@ -49,6 +65,7 @@ if A.tipo == "mover" then
 		out[#out + 1] = foto("t" .. i, t0)
 	end
 	conn:Disconnect()
+	if mv then mv.JumpHeldDown = false end
 	if not A.mantener then G.YXJoyVec = nil end
 	out[#out + 1] = A.mantener and "joystick sigue apretado (mover con segundos=0 y adelante=0 para soltar)" or "joystick suelto"
 	return table.concat(out, "\n")
@@ -62,7 +79,7 @@ elseif A.tipo == "camara" then
 		objetivo = yaw(Vector3.new(d.X, 0, d.Z))
 	end
 	local delta = objetivo and ((objetivo - antes + 540) % 360 - 180) or (A.grados or 0)
-	-- grados positivos = girar a la derecha (en Roblox el yaw crece a la izquierda)
+	-- grados positivos = girar a la derecha (en CFrame.Angles el angulo positivo gira a la izquierda)
 	local rad = math.rad(-delta)
 	-- metodo: CameraService de Evade si existe, si no la camara normal
 	local svc = nil
@@ -86,7 +103,7 @@ elseif A.tipo == "camara" then
 	task.wait(0.15)
 	local despues = yaw(cam.CFrame.LookVector)
 	return string.format("metodo=%s antes=%s° despues=%s° pedido=%s°%s", svc and "CameraService" or "Camera", f1(antes), f1(despues), f1(delta),
-		math.abs(((despues - antes - (-delta)) + 540) % 360 - 180) > 20 and "  (OJO: la camara no giro lo pedido; el juego la controla de otra forma)" or "")
+		math.abs(((despues - antes - delta) + 540) % 360 - 180) > 20 and "  (OJO: la camara no giro lo pedido; el juego la controla de otra forma)" or "")
 else -- plataforma
 	if G.YXSky then pcall(function() G.YXSky.c:Disconnect() end) pcall(function() G.YXSky.p:Destroy() end) G.YXSky = nil end
 	if A.accion == "quitar" then return "plataforma quitada" end
