@@ -1,4 +1,140 @@
-ype.MouseMovement then
+a song"),
+        Font = Enum.Font.GothamBlack,
+        TextSize = 22,
+        TextColor3 = spotifyText,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        ZIndex = 12,
+    })
+
+    local PlayerSongArtist = mk("TextLabel", {
+        Parent = InfoFrame,
+        Size = UDim2.new(1, 0, 0, 20),
+        Position = UDim2.new(0, 0, 0, 32),
+        BackgroundTransparency = 1,
+        Text = GetText("El catálogo se carga desde GitHub", "The catalog loads from GitHub"),
+        Font = Enum.Font.GothamMedium,
+        TextSize = 14,
+        TextColor3 = spotifyDim,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        ZIndex = 12,
+    })
+
+    local PlayerMeta = mk("TextLabel", {
+        Parent = InfoFrame,
+        Size = UDim2.new(1, 0, 0, 16),
+        Position = UDim2.new(0, 0, 0, 56),
+        BackgroundTransparency = 1,
+        Text = GetText("Esperando canción", "Waiting for a song"),
+        Font = Enum.Font.GothamMedium,
+        TextSize = 11,
+        TextColor3 = spotifyDim,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        ZIndex = 12,
+    })
+
+    local ProgressTrack = mk("Frame", {
+        Parent = NowPlayingCard,
+        Size = UDim2.new(1, -28, 0, 5),
+        Position = UDim2.new(0, 14, 0, 306),
+        BackgroundColor3 = Color3.fromRGB(58, 58, 58),
+        BorderSizePixel = 0,
+        ZIndex = 12,
+    })
+    corner(ProgressTrack, 999)
+
+    local SeekThumb = mk("Frame", {
+        Parent = ProgressTrack,
+        Size = UDim2.fromOffset(13, 13),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.new(0, 0, 0.5, 0),
+        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+        BorderSizePixel = 0,
+        ZIndex = 15,
+        Visible = false,
+    })
+    corner(SeekThumb, 999)
+
+    local SeekTooltip = mk("Frame", {
+        Parent = ProgressTrack,
+        Size = UDim2.fromOffset(52, 26),
+        AnchorPoint = Vector2.new(0.5, 1),
+        Position = UDim2.new(0, 0, 0, -8),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ZIndex = 16,
+        Visible = false,
+    })
+    corner(SeekTooltip, 6)
+    local SeekTooltipLabel = mk("TextLabel", {
+        Parent = SeekTooltip,
+        Size = UDim2.new(1, 0, 1, 0),
+        BackgroundTransparency = 1,
+        Text = "0:00",
+        Font = Enum.Font.GothamBlack,
+        TextSize = 14,
+        TextColor3 = Color3.fromRGB(255, 255, 255),
+        TextXAlignment = Enum.TextXAlignment.Center,
+        ZIndex = 17,
+    })
+
+    local ProgressFill = mk("Frame", {
+        Parent = ProgressTrack,
+        Size = UDim2.new(0, 0, 1, 0),
+        BackgroundColor3 = spotifyGreen,
+        BorderSizePixel = 0,
+        ZIndex = 13,
+    })
+    corner(ProgressFill, 999)
+
+    SeekHitbox = mk("TextButton", {
+        Parent = NowPlayingCard,
+        Size = UDim2.new(1, -28, 0, 28),
+        Position = UDim2.new(0, 14, 0, 295),
+        BackgroundTransparency = 1,
+        Text = "",
+        AutoButtonColor = false,
+        ZIndex = 22,
+    })
+
+    isSeeking = false
+    local seekInput = nil
+
+    local spotifySwipe = {
+        input = nil,
+        start = nil,
+        moved = false,
+        threshold = 24,
+    }
+
+    track(UserInputService.InputBegan:Connect(function(input)
+        if input.UserInputType ~= Enum.UserInputType.Touch and input.UserInputType ~= Enum.UserInputType.MouseButton1 then
+            return
+        end
+        local pos = SpotifyShell.AbsolutePosition
+        local size = SpotifyShell.AbsoluteSize
+        if input.Position.X < pos.X or input.Position.X > pos.X + size.X
+            or input.Position.Y < pos.Y or input.Position.Y > pos.Y + size.Y then
+            return
+        end
+        local seekPos = SeekHitbox.AbsolutePosition
+        local seekSize = SeekHitbox.AbsoluteSize
+        if input.Position.X >= seekPos.X and input.Position.X <= seekPos.X + seekSize.X
+            and input.Position.Y >= seekPos.Y and input.Position.Y <= seekPos.Y + seekSize.Y then
+            return
+        end
+        spotifySwipe.input = input
+        spotifySwipe.start = input.Position
+        spotifySwipe.moved = false
+    end))
+
+    track(UserInputService.InputChanged:Connect(function(input)
+        if not spotifySwipe.input or not spotifySwipe.start then
+            return
+        end
+        if input.UserInputType ~= Enum.UserInputType.Touch and input.UserInputType ~= Enum.UserInputType.MouseMovement then
             return
         end
         local delta = input.Position - spotifySwipe.start
@@ -1007,119 +1143,4 @@ ype.MouseMovement then
             task.wait()
             layoutRefreshQueued = false
             if Main.Visible and SPage.Visible and MainScale.Scale == 1 then
-                local t0 = os.clock()
-                pcall(refreshSpotifyUILayout)
-                local ms = math.floor((os.clock() - t0) * 1000)
-                if ms >= 60 then
-                    -- diagnóstico: si al abrir Spotify todavía tarda, queda anotado en consola cuánto y por qué
-                    print(("[Spotify] layout al abrir: %d ms (precalentado: %s ms)"):format(ms, tostring(SpotifyState._PrewarmMs)))
-                end
-            end
-        end)
-    end
-
-    SPage:GetPropertyChangedSignal("Visible"):Connect(queueSpotifyLayoutRefresh)
-    Main:GetPropertyChangedSignal("Visible"):Connect(queueSpotifyLayoutRefresh)
-    SPage:GetPropertyChangedSignal("AbsoluteSize"):Connect(queueSpotifyLayoutRefresh)
-    SongList:GetPropertyChangedSignal("AbsoluteSize"):Connect(queueSpotifyLayoutRefresh)
-    ContentArea:GetPropertyChangedSignal("AbsoluteSize"):Connect(queueSpotifyLayoutRefresh)
-
-    local function isLiked(index)
-        return SpotifyState.CurrentLiked[index] == true
-    end
-
-    local function loadSpotifyFavorites()
-        SpotifyState.CurrentLiked = {}
-        local savedFavorites = type(SavedConfig.SpotifyFavorites) == "table" and SavedConfig.SpotifyFavorites or {}
-        for index, track in ipairs(SpotifyState.Catalog) do
-            if savedFavorites[tostring(track.Id)] == true then
-                SpotifyState.CurrentLiked[index] = true
-            end
-        end
-    end
-
-    local function saveSpotifyFavorite(index)
-        local track = SpotifyState.Catalog[index]
-        if not track then
-            return
-        end
-        SavedConfig.SpotifyFavorites = type(SavedConfig.SpotifyFavorites) == "table" and SavedConfig.SpotifyFavorites or {}
-        local id = tostring(track.Id)
-        if SpotifyState.CurrentLiked[index] == true then
-            SavedConfig.SpotifyFavorites[id] = true
-        else
-            SavedConfig.SpotifyFavorites[id] = nil
-        end
-        SaveConfig()
-    end
-
-    local function updateTrackRow(rowData, index)
-        local track = SpotifyState.Catalog[index]
-        if not rowData or not rowData.Row or not track then
-            return
-        end
-
-        applySpotifyRowLayout(rowData)
-
-        local active = (index == SpotifyState.SelectedIndex)
-        rowData.Row.BackgroundColor3 = active and Color3.fromRGB(38, 38, 44) or Color3.fromRGB(22, 22, 26)
-
-        if rowData.Accent then
-            rowData.Accent.Visible = active
-        end
-
-        if rowData.Cover then
-            -- anti-lag (pedido de Nick): la portada de cada tarjeta se resuelve en segundo plano (ver requestRowCover)
-            rowData.Cover.Image = requestRowCover(track, rowData)
-        end
-
-        if rowData.Title then
-            rowData.Title.Text = track.Name
-            rowData.Title.TextColor3 = active and spotifyGreen or spotifyText
-        end
-
-        if rowData.Artist then
-            rowData.Artist.Text = track.Artist
-            rowData.Artist.TextColor3 = active and Color3.fromRGB(100, 220, 120) or spotifyDim
-        end
-
-        if rowData.Duration then
-            rowData.Duration.Text = track.Duration
-        end
-
-        if rowData.Plus then
-            pcall(function()
-                rowData.Plus.BackgroundTransparency = 1
-                rowData.Plus.Image = asset(116559368303288)
-                rowData.Plus.ImageColor3 = spotifyText
-            end)
-        end
-
-        if rowData.Play then
-            pcall(function()
-                rowData.Play.Image = asset(135609604299893)
-                rowData.Play.ImageTransparency = 0
-                rowData.Play.BackgroundTransparency = 1
-                rowData.Play.ImageColor3 = spotifyText
-            end)
-        end
-    end
-
-    local function refreshAllRows()
-        for i, rowData in pairs(SpotifyState.RowButtons) do
-            updateTrackRow(rowData, i)
-        end
-    end
-
-    renderSongRows = function()
-        -- Reutilizar tarjetas evita destruir y reconstruir todo el catálogo al cambiar de vista.
-        local order = getVisibleRenderOrder()
-        local displayOrder = 1
-        local query = normalizeSearchText(SpotifyState.SearchQuery or "")
-        local showTiles = not SpotifyState.FavoritesView and not SpotifyState.MySongsView and query == ""
-        local visible = {}
-        for _, index in ipairs(order) do visible[index] = true end
-
-        for index, rowData in pairs(SpotifyState.RowButtons) do
-            if rowData.Row and rowData.Row.Parent then
-                local shouldShow = visible[in
+                

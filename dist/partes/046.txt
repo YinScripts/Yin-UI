@@ -1,4 +1,84 @@
-ompartir ajustes: "..statsGroup,"Share settings: "..statsGroup) else tr(statsGroupButton,"Compartir ajustes: Todas las pestañas","Share settings: All tabs") end
+
+    local searchableCards={}
+    -- 20/12: tokens de dueño (el servidor los da una sola vez al publicar): permiten borrar tus propias publicaciones
+    local OWNER_FILE="yyc/comu_owner.json"
+    local ownerTokens={}
+    pcall(function()
+        if type(isfile)=="function" and isfile(OWNER_FILE) then
+            local d=http:JSONDecode(readfile(OWNER_FILE))
+            if type(d)=="table" then ownerTokens=d end
+        end
+    end)
+    local function saveTokens()
+        pcall(function()
+            if type(writefile)~="function" then return end
+            if type(makefolder)=="function" and type(isfolder)=="function" and not isfolder("yyc") then makefolder("yyc") end
+            writefile(OWNER_FILE,http:JSONEncode(ownerTokens))
+        end)
+    end
+    local function filterCards()
+        local query=string.lower(search.Text or ""):match("^%s*(.-)%s*$")
+        local visible=0
+        for _,entry in ipairs(searchableCards) do
+            local matches=(query=="" or string.find(entry.text,query,1,true)~=nil) and (sortMode~="mine" or entry.mine)
+            entry.card.Visible=matches
+            if matches then visible=visible+1 end
+            entry.card.LayoutOrder=entry.idx
+        end
+        if query~="" then
+            say(tostring(visible).." resultados en publicaciones cargadas",tostring(visible).." results in loaded posts")
+        else
+            if #searchableCards==0 then say("Todavía no hay publicaciones.","No posts yet.") else say(tostring(#searchableCards).." publicaciones cargadas",tostring(#searchableCards).." posts loaded") end
+        end
+    end
+    -- busqueda: filtra al instante lo cargado y, si dejás de escribir 0.7 s, busca en TODAS las publicaciones (servidor)
+    local searchSeq=0
+    local showPosts
+    search:GetPropertyChangedSignal("Text"):Connect(function()
+        filterCards()
+        searchSeq=searchSeq+1
+        local mySeq=searchSeq
+        task.delay(0.7,function() if mySeq==searchSeq and showPosts then showPosts() end end)
+    end)
+    sortButton.MouseButton1Click:Connect(function()
+        sortMode=sortMode=="new" and "likes" or (sortMode=="likes" and "applies" or (sortMode=="applies" and "mine" or "new"))
+        if sortMode=="new" then tr(sortButton,"Nuevos","Newest") elseif sortMode=="likes" then tr(sortButton,"Más ♥","Most ♥")
+        elseif sortMode=="applies" then tr(sortButton,"Más usados","Most used") else tr(sortButton,"Mías","Mine") end
+        if showPosts then showPosts() end
+    end)
+    -- 20/12: fecha de la publicacion ("hace 2 h"); createdAt puede venir en ms, en s o como texto ISO
+    local function ago(v)
+        local t=tonumber(v)
+        if not t and type(v)=="string" then
+            local ok,dt=pcall(function() return DateTime.fromIsoDate(v) end)
+            if ok and dt then t=dt.UnixTimestamp end
+        end
+        if not t then return nil end
+        if t>1e12 then t=t/1000 end
+        local d=math.max(0,os.time()-t)
+        if d<60 then return "hace un momento","just now" end
+        if d<3600 then local m=math.floor(d/60) return "hace "..m.." min",m.." min ago" end
+        if d<86400 then local h=math.floor(d/3600) return "hace "..h.." h",h.." h ago" end
+        local dd=math.floor(d/86400)
+        if dd<30 then return "hace "..dd.." d",dd.." d ago" end
+        local mo=math.floor(dd/30) return "hace "..mo.." mes"..(mo>1 and "es" or ""),mo.." mo ago"
+    end
+    local function clearCards()
+        searchableCards={}
+        for _,child in ipairs(cards:GetChildren()) do if child:IsA("GuiObject") then child:Destroy() end end
+    end
+    copyCode.MouseButton1Click:Connect(function()
+        if type(setclipboard)~="function" then say("Tu ejecutor no permite copiar.","Your executor can't copy.");return end
+        local ok=pcall(setclipboard,codeViewer.Text)
+        if ok then say("Código copiado. Revisalo antes de usarlo.","Code copied. Review it before using it.") else say("No se pudo copiar.","Couldn't copy.") end
+    end)
+    hideCode.MouseButton1Click:Connect(function() codeViewer.Text="";codeViewer.Visible=false;copyCode.Visible=false;hideCode.Visible=false end)
+    statsGroupButton.MouseButton1Click:Connect(function()
+        local groups=type(opts.configGroups)=="function" and opts.configGroups() or {}
+        if type(groups)~="table" then groups={} end
+        statsGroupIndex=(statsGroupIndex+1)%(#groups+1)
+        statsGroup=statsGroupIndex==0 and nil or groups[statsGroupIndex]
+        if statsGroup then tr(statsGroupButton,"Compartir ajustes: "..statsGroup,"Share settings: "..statsGroup) else tr(statsGroupButton,"Compartir ajustes: Todas las pestañas","Share settings: All tabs") end
     end)
     modeButton.MouseButton1Click:Connect(function()
         mode=mode=="visual" and "builtin" or (mode=="builtin" and "code" or "visual")
@@ -607,83 +687,4 @@ return function(window)
             end
             local data = {version=1, size=window.LibrarySizeMode or "Small", iconLayout=window.TabIconLayout or "Original"}
             if effects[window.CurrentTextEffect] then data.effect=window.CurrentTextEffect end
-            if not valid(data) then return nil, "Ajustes incompatibles" end
-            return data
-        end,
-        apply = function(data)
-            if type(data)=="table" and data.kind=="stats" and data.version==1 and type(data.sliders)=="table" then
-                local byId={}
-                for _,item in ipairs(statsMap()) do byId[item.id]=item.entry end
-                local applied,skipped=0,0
-                for id,raw in pairs(data.sliders) do
-                    local entry=byId[id]
-                    local value=type(raw)=="number" and raw or nil
-                    if entry and finite(value) then
-                        local lo,hi=tonumber(entry.Min),tonumber(entry.Max)
-                        if lo and hi then value=math.max(lo,math.min(hi,value)) end
-                        if pcall(entry.SetValue,value) then applied=applied+1 else skipped=skipped+1 end
-                    else skipped=skipped+1 end
-                end
-                if applied==0 then return false,"No hay ajustes compatibles para aplicar." end
-                return true,tostring(applied).." ajuste(s) aplicado(s)"..(skipped>0 and (" · "..skipped.." omitido(s)") or "")
-            end
-            if not valid(data) then return false, "Ajustes incompatibles" end
-            if type(window.SetLibraryVersion) ~= "function" or type(window.SetTabIconLayout) ~= "function" then
-                return false, "Ajustes no disponibles"
-            end
-            if data.effect ~= nil and type(window.SetTextEffect) ~= "function" then return false,"Efecto no disponible" end
-            local oldSize, oldLayout, oldEffect = window.LibrarySizeMode, window.TabIconLayout, window.CurrentTextEffect
-            local ok = pcall(function()
-                window:SetLibraryVersion(data.size == "Large")
-                window:SetTabIconLayout(data.iconLayout)
-                if data.effect then window:SetTextEffect(data.effect) end
-            end)
-            if not ok then
-                pcall(window.SetLibraryVersion, window, oldSize == "Large")
-                pcall(window.SetTabIconLayout, window, oldLayout or "Original")
-                if data.effect and effects[oldEffect] then pcall(window.SetTextEffect,window,oldEffect) end
-                return false, "No se pudieron aplicar los ajustes"
-            end
-            return true
-        end,
-    }
-end
-
-        end)()
-        local makeToggleAdapter = (function()
--- Los toggles compartidos son datos; el código nunca se ejecuta al importarlos.
-return function(host)
-    assert(type(host)=="table" and type(host.sanitizeDesign)=="function", "Falta adaptador de diseño")
-    local function clean(data)
-        if type(data)~="table" or data.kind~="toggle" or data.version~=1 or type(data.action)~="table" then
-            return nil, "Toggle incompatible"
-        end
-        local ok,design=pcall(host.sanitizeDesign,data.design)
-        if not ok or type(design)~="table" then return nil, "Diseño inválido" end
-        local action=data.action
-        if action.type=="visual" then
-            return {kind="toggle",version=1,design=design,action={type="visual"}}
-        elseif action.type=="builtin" then
-            if type(action.id)~="string" or #action.id<1 or #action.id>200 or action.id:find("[%c]") then return nil,"Función inválida" end
-            return {kind="toggle",version=1,design=design,action={type="builtin",id=action.id}}
-        elseif action.type=="code" then
-            if type(action.code)~="string" or #action.code<1 or #action.code>8000 or action.code:find("%z") then return nil,"Código inválido" end
-            return {kind="toggle",version=1,design=design,action={type="code",code=action.code}}
-        end
-        return nil,"Función desconocida"
-    end
-    local adapter={}
-    function adapter.capture(action)
-        if type(host.captureDesign)~="function" then return nil,"Diseño no disponible" end
-        local ok,design=pcall(host.captureDesign)
-        if not ok then return nil,"No se pudo leer el diseño" end
-        return clean({kind="toggle",version=1,design=design,action=action})
-    end
-    function adapter.inspect(data)
-        return clean(data)
-    end
-    function adapter.apply(data,title)
-        local value,err=clean(data)
-        if not value then return false,err end
-        if value.action.type=="code" then return false,"Revisá y copiá el código antes de usarlo" end
-        if value.action.type=="builtin" and (type(host.hasBuiltin)~="function" or not host.hasBuiltin(value.action.
+            if not valid(data) th

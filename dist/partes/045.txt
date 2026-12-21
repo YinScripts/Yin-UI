@@ -1,4 +1,114 @@
-d = true, TextTruncate = Enum.TextTruncate.None, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 16,
+      end
+        FavPage.open = true
+        SongsCard.Visible = false -- el catálogo no debe verse detrás de favoritos
+        FavPage.layout()
+        FavPage.rebuild()
+        FavPage.Scroll.CanvasPosition = Vector2.new(0, 0)
+        FavPage.Root.Position = UDim2.new(1, 0, 0, 0)
+        FavPage.Root.Visible = true
+        TweenService:Create(FavPage.Root, TweenInfo.new(0.32, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Position = UDim2.new(0, 0, 0, 0)}):Play()
+        task.defer(FavPage.layout)
+        FavPage.animate()
+    end
+
+    FavPage.hide = function()
+        if not FavPage.open then
+            return
+        end
+        FavPage.open = false
+        SongsCard.Visible = true
+        pcall(function() FavPage.SearchInput:ReleaseFocus() end)
+        local tw = TweenService:Create(FavPage.Root, TweenInfo.new(0.26, Enum.EasingStyle.Quart, Enum.EasingDirection.In), {Position = UDim2.new(1, 0, 0, 0)})
+        tw.Completed:Connect(function()
+            if not FavPage.open then
+                FavPage.Root.Visible = false
+            end
+        end)
+        tw:Play()
+    end
+
+    FavPage.playAll = function()
+        local list = FavPage.likedList()
+        if #list == 0 then
+            return
+        end
+        if SpotifyState.CurrentSound and isLiked(SpotifyState.SelectedIndex) then
+            SpotifyState.FavQueue = true
+            togglePlayback()
+        elseif SpotifyState.Shuffle then
+            FavPage.play(FavPage.randomFrom(list, nil))
+        else
+            FavPage.play(list[1])
+        end
+    end
+
+    bindRowTap(FavPage.Back, FavPage.hide)
+    bindRowTap(FavPage.PlayAll, FavPage.playAll)
+    bindRowTap(FavPage.MiniPlay, FavPage.playAll)
+    bindRowTap(FavPage.ShuffleBtn, function()
+        SpotifyState.Shuffle = not SpotifyState.Shuffle
+        FavPage.history = {}
+        FavPage.paint()
+    end)
+
+    SpotifyState.OnPlaybackChanged = FavPage.refresh
+    SpotifyState.FavoriteNeighbor = FavPage.neighbor
+
+    createSongRow = function(track, index, layoutOrder)
+        if SpotifyState.HiddenRows[index] then
+            return
+        end
+
+        local m = getSpotifyMetrics()
+        local cardH = m.cardHeight
+        local coverPad = m.compact and 9 or 11
+        local availableW = math.max(0, spotifyLogicalSize(SongList).X - ((m.gridColumns - 1) * m.gridGapX) - 8)
+        local cellW = math.max(90, math.floor(availableW / m.gridColumns))
+        local coverSize = math.max(42, cellW - 20)
+        coverSize = math.floor(math.min(coverSize, m.coverMax))
+
+        local Row = mk("Frame", {
+            Parent = SongList,
+            Size = UDim2.fromOffset(math.floor(coverSize + 20), cardH),
+            BackgroundColor3 = Color3.fromRGB(24, 24, 24),
+            BackgroundTransparency = 0.22,
+            BorderSizePixel = 0,
+            LayoutOrder = layoutOrder or (index + 1),
+            ClipsDescendants = true,
+            ZIndex = 11,
+        })
+        Row.Name = "SpotifySongCard_" .. index
+        corner(Row, 12)
+        stroke(Row, Color3.fromRGB(95, 95, 100), 1, 0.78)
+
+        local TapArea = mk("TextButton", {
+            Parent = Row, Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1,
+            Text = "", AutoButtonColor = false, ZIndex = 13,
+        })
+        TapArea.Name = "SongTapArea"
+
+        local Accent = mk("Frame", {
+            Parent = Row, Size = UDim2.new(1, 0, 0, 3), Position = UDim2.new(0, 0, 0, 0),
+            BackgroundColor3 = spotifyGreen, BorderSizePixel = 0,
+            Visible = index == SpotifyState.SelectedIndex, ZIndex = 14,
+        })
+        corner(Accent, 999)
+
+        local Cover = mk("ImageButton", {
+            Parent = Row, Size = UDim2.fromOffset(coverSize, coverSize),
+            Position = UDim2.new(0.5, -(coverSize / 2), 0, coverPad),
+            BackgroundColor3 = Color3.fromRGB(18, 18, 18), BackgroundTransparency = 0,
+            BorderSizePixel = 0, Image = "",
+            ScaleType = Enum.ScaleType.Crop, AutoButtonColor = false, ZIndex = 15,
+        })
+        corner(Cover, 9)
+
+        local Title = mk("TextLabel", {
+            Parent = Row, Size = UDim2.new(1, -22, 0, 20),
+            Position = UDim2.new(0, 11, 0, coverPad + coverSize + 9),
+            BackgroundTransparency = 1, Text = track.Name, Font = Enum.Font.GothamBold,
+            TextSize = m.compact and 12 or 14, TextColor3 = index == SpotifyState.SelectedIndex and spotifyGreen or spotifyText,
+            TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true, TextTruncate = Enum.TextTruncate.None, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 16,
         })
         Title.Name = "SongTitle"
 
@@ -809,83 +919,3 @@ return function(window, opts)
         if code < 200 or code >= 300 then error("HTTP "..tostring(code)) end
         return http:JSONDecode(response.Body or "")
     end
-    local searchableCards={}
-    -- 20/12: tokens de dueño (el servidor los da una sola vez al publicar): permiten borrar tus propias publicaciones
-    local OWNER_FILE="yyc/comu_owner.json"
-    local ownerTokens={}
-    pcall(function()
-        if type(isfile)=="function" and isfile(OWNER_FILE) then
-            local d=http:JSONDecode(readfile(OWNER_FILE))
-            if type(d)=="table" then ownerTokens=d end
-        end
-    end)
-    local function saveTokens()
-        pcall(function()
-            if type(writefile)~="function" then return end
-            if type(makefolder)=="function" and type(isfolder)=="function" and not isfolder("yyc") then makefolder("yyc") end
-            writefile(OWNER_FILE,http:JSONEncode(ownerTokens))
-        end)
-    end
-    local function filterCards()
-        local query=string.lower(search.Text or ""):match("^%s*(.-)%s*$")
-        local visible=0
-        for _,entry in ipairs(searchableCards) do
-            local matches=(query=="" or string.find(entry.text,query,1,true)~=nil) and (sortMode~="mine" or entry.mine)
-            entry.card.Visible=matches
-            if matches then visible=visible+1 end
-            entry.card.LayoutOrder=entry.idx
-        end
-        if query~="" then
-            say(tostring(visible).." resultados en publicaciones cargadas",tostring(visible).." results in loaded posts")
-        else
-            if #searchableCards==0 then say("Todavía no hay publicaciones.","No posts yet.") else say(tostring(#searchableCards).." publicaciones cargadas",tostring(#searchableCards).." posts loaded") end
-        end
-    end
-    -- busqueda: filtra al instante lo cargado y, si dejás de escribir 0.7 s, busca en TODAS las publicaciones (servidor)
-    local searchSeq=0
-    local showPosts
-    search:GetPropertyChangedSignal("Text"):Connect(function()
-        filterCards()
-        searchSeq=searchSeq+1
-        local mySeq=searchSeq
-        task.delay(0.7,function() if mySeq==searchSeq and showPosts then showPosts() end end)
-    end)
-    sortButton.MouseButton1Click:Connect(function()
-        sortMode=sortMode=="new" and "likes" or (sortMode=="likes" and "applies" or (sortMode=="applies" and "mine" or "new"))
-        if sortMode=="new" then tr(sortButton,"Nuevos","Newest") elseif sortMode=="likes" then tr(sortButton,"Más ♥","Most ♥")
-        elseif sortMode=="applies" then tr(sortButton,"Más usados","Most used") else tr(sortButton,"Mías","Mine") end
-        if showPosts then showPosts() end
-    end)
-    -- 20/12: fecha de la publicacion ("hace 2 h"); createdAt puede venir en ms, en s o como texto ISO
-    local function ago(v)
-        local t=tonumber(v)
-        if not t and type(v)=="string" then
-            local ok,dt=pcall(function() return DateTime.fromIsoDate(v) end)
-            if ok and dt then t=dt.UnixTimestamp end
-        end
-        if not t then return nil end
-        if t>1e12 then t=t/1000 end
-        local d=math.max(0,os.time()-t)
-        if d<60 then return "hace un momento","just now" end
-        if d<3600 then local m=math.floor(d/60) return "hace "..m.." min",m.." min ago" end
-        if d<86400 then local h=math.floor(d/3600) return "hace "..h.." h",h.." h ago" end
-        local dd=math.floor(d/86400)
-        if dd<30 then return "hace "..dd.." d",dd.." d ago" end
-        local mo=math.floor(dd/30) return "hace "..mo.." mes"..(mo>1 and "es" or ""),mo.." mo ago"
-    end
-    local function clearCards()
-        searchableCards={}
-        for _,child in ipairs(cards:GetChildren()) do if child:IsA("GuiObject") then child:Destroy() end end
-    end
-    copyCode.MouseButton1Click:Connect(function()
-        if type(setclipboard)~="function" then say("Tu ejecutor no permite copiar.","Your executor can't copy.");return end
-        local ok=pcall(setclipboard,codeViewer.Text)
-        if ok then say("Código copiado. Revisalo antes de usarlo.","Code copied. Review it before using it.") else say("No se pudo copiar.","Couldn't copy.") end
-    end)
-    hideCode.MouseButton1Click:Connect(function() codeViewer.Text="";codeViewer.Visible=false;copyCode.Visible=false;hideCode.Visible=false end)
-    statsGroupButton.MouseButton1Click:Connect(function()
-        local groups=type(opts.configGroups)=="function" and opts.configGroups() or {}
-        if type(groups)~="table" then groups={} end
-        statsGroupIndex=(statsGroupIndex+1)%(#groups+1)
-        statsGroup=statsGroupIndex==0 and nil or groups[statsGroupIndex]
-        if statsGroup then tr(statsGroupButton,"C

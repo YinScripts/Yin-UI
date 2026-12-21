@@ -1,4 +1,119 @@
-dex] == true and not SpotifyState.HiddenRows[index]
+local t0 = os.clock()
+                pcall(refreshSpotifyUILayout)
+                local ms = math.floor((os.clock() - t0) * 1000)
+                if ms >= 60 then
+                    -- diagnóstico: si al abrir Spotify todavía tarda, queda anotado en consola cuánto y por qué
+                    print(("[Spotify] layout al abrir: %d ms (precalentado: %s ms)"):format(ms, tostring(SpotifyState._PrewarmMs)))
+                end
+            end
+        end)
+    end
+
+    SPage:GetPropertyChangedSignal("Visible"):Connect(queueSpotifyLayoutRefresh)
+    Main:GetPropertyChangedSignal("Visible"):Connect(queueSpotifyLayoutRefresh)
+    SPage:GetPropertyChangedSignal("AbsoluteSize"):Connect(queueSpotifyLayoutRefresh)
+    SongList:GetPropertyChangedSignal("AbsoluteSize"):Connect(queueSpotifyLayoutRefresh)
+    ContentArea:GetPropertyChangedSignal("AbsoluteSize"):Connect(queueSpotifyLayoutRefresh)
+
+    local function isLiked(index)
+        return SpotifyState.CurrentLiked[index] == true
+    end
+
+    local function loadSpotifyFavorites()
+        SpotifyState.CurrentLiked = {}
+        local savedFavorites = type(SavedConfig.SpotifyFavorites) == "table" and SavedConfig.SpotifyFavorites or {}
+        for index, track in ipairs(SpotifyState.Catalog) do
+            if savedFavorites[tostring(track.Id)] == true then
+                SpotifyState.CurrentLiked[index] = true
+            end
+        end
+    end
+
+    local function saveSpotifyFavorite(index)
+        local track = SpotifyState.Catalog[index]
+        if not track then
+            return
+        end
+        SavedConfig.SpotifyFavorites = type(SavedConfig.SpotifyFavorites) == "table" and SavedConfig.SpotifyFavorites or {}
+        local id = tostring(track.Id)
+        if SpotifyState.CurrentLiked[index] == true then
+            SavedConfig.SpotifyFavorites[id] = true
+        else
+            SavedConfig.SpotifyFavorites[id] = nil
+        end
+        SaveConfig()
+    end
+
+    local function updateTrackRow(rowData, index)
+        local track = SpotifyState.Catalog[index]
+        if not rowData or not rowData.Row or not track then
+            return
+        end
+
+        applySpotifyRowLayout(rowData)
+
+        local active = (index == SpotifyState.SelectedIndex)
+        rowData.Row.BackgroundColor3 = active and Color3.fromRGB(38, 38, 44) or Color3.fromRGB(22, 22, 26)
+
+        if rowData.Accent then
+            rowData.Accent.Visible = active
+        end
+
+        if rowData.Cover then
+            -- anti-lag (pedido de Nick): la portada de cada tarjeta se resuelve en segundo plano (ver requestRowCover)
+            rowData.Cover.Image = requestRowCover(track, rowData)
+        end
+
+        if rowData.Title then
+            rowData.Title.Text = track.Name
+            rowData.Title.TextColor3 = active and spotifyGreen or spotifyText
+        end
+
+        if rowData.Artist then
+            rowData.Artist.Text = track.Artist
+            rowData.Artist.TextColor3 = active and Color3.fromRGB(100, 220, 120) or spotifyDim
+        end
+
+        if rowData.Duration then
+            rowData.Duration.Text = track.Duration
+        end
+
+        if rowData.Plus then
+            pcall(function()
+                rowData.Plus.BackgroundTransparency = 1
+                rowData.Plus.Image = asset(116559368303288)
+                rowData.Plus.ImageColor3 = spotifyText
+            end)
+        end
+
+        if rowData.Play then
+            pcall(function()
+                rowData.Play.Image = asset(135609604299893)
+                rowData.Play.ImageTransparency = 0
+                rowData.Play.BackgroundTransparency = 1
+                rowData.Play.ImageColor3 = spotifyText
+            end)
+        end
+    end
+
+    local function refreshAllRows()
+        for i, rowData in pairs(SpotifyState.RowButtons) do
+            updateTrackRow(rowData, i)
+        end
+    end
+
+    renderSongRows = function()
+        -- Reutilizar tarjetas evita destruir y reconstruir todo el catálogo al cambiar de vista.
+        local order = getVisibleRenderOrder()
+        local displayOrder = 1
+        local query = normalizeSearchText(SpotifyState.SearchQuery or "")
+        local showTiles = not SpotifyState.FavoritesView and not SpotifyState.MySongsView and query == ""
+        local visible = {}
+        for _, index in ipairs(order) do visible[index] = true end
+
+        for index, rowData in pairs(SpotifyState.RowButtons) do
+            if rowData.Row and rowData.Row.Parent then
+                local shouldShow = visible[index] == true and not SpotifyState.HiddenRows[index]
                 if rowData.Row.Visible ~= shouldShow then rowData.Row.Visible = shouldShow end
             end
         end
@@ -961,110 +1076,4 @@ dex] == true and not SpotifyState.HiddenRows[index]
             ZIndex = 45,
         })
         corner(knob, 999)
-        local entry = {Pill = pill, Knob = knob, Get = getter}
-        PM.switches[#PM.switches + 1] = entry
-        bindRowTap(hit, function()
-            setter(not getter())
-            refreshSpotifyPlaybackMenu()
-        end)
-        return entry
-    end
-    PM.paintSwitch = function(entry)
-        local on = entry.Get() == true
-        TweenService:Create(entry.Pill, TweenInfo.new(0.15), {BackgroundColor3 = on and spotifyGreen or Color3.fromRGB(77, 77, 77)}):Play()
-        TweenService:Create(entry.Knob, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Position = on and UDim2.new(1, -19, 0.5, 0) or UDim2.new(0, 3, 0.5, 0)}):Play()
-    end
-
-    PM.setRepeat = function(value)
-        SpotifyState.IsRepeat = value == true
-        if SpotifyState.CurrentSound then
-            pcall(function() SpotifyState.CurrentSound.Looped = SpotifyState.IsRepeat end)
-        end
-        syncPlaybackUI()
-    end
-
-    PM.divider(7)
-
-    PM.TimerBox = PM.section(8, 66)
-    PM.label(PM.TimerBox, "Temporizador de apagado", 0)
-    PM.TimerValue = PM.valueLabel(PM.TimerBox, 0)
-    PM.TimerRow = mk("Frame", {
-        Parent = PM.TimerBox,
-        Size = UDim2.new(1, 0, 0, 30),
-        Position = UDim2.new(0, 0, 0, 28),
-        BackgroundTransparency = 1,
-        ZIndex = 43,
-    })
-    mk("UIGridLayout", {
-        Parent = PM.TimerRow,
-        CellSize = UDim2.new(1 / #PM.TIMERS, -5, 1, 0),
-        CellPadding = UDim2.fromOffset(6, 0),
-        SortOrder = Enum.SortOrder.LayoutOrder,
-    })
-    PM.timerLeft = function()
-        if not SpotifyState.SleepAt then return nil end
-        return math.max(0, SpotifyState.SleepAt - os.clock())
-    end
-    for i, minutes in ipairs(PM.TIMERS) do
-        local text = minutes == 0 and "No" or (minutes >= 60 and "1 h" or (tostring(minutes) .. "m"))
-        local chip = PM.chip(PM.TimerRow, text)
-        chip.LayoutOrder = i
-        PM.timerChips[i] = {Button = chip, Value = minutes}
-        bindRowTap(chip, function()
-            SpotifyState.SleepMinutes = minutes
-            SpotifyState.SleepAt = minutes > 0 and (os.clock() + minutes * 60) or nil
-            refreshSpotifyPlaybackMenu()
-        end)
-    end
-    task.spawn(function()
-        while PM.Panel.Parent do
-            local left = PM.timerLeft()
-            if left then
-                if left <= 0 then
-                    SpotifyState.SleepAt = nil
-                    SpotifyState.SleepMinutes = 0
-                    if SpotifyState.CurrentSound and SpotifyState.IsPlaying then
-                        pcall(function()
-                            SpotifyState.IsPlaying = false
-                            SpotifyState.CurrentPausedPosition = math.max(0, tonumber(SpotifyState.CurrentSound.TimePosition) or 0)
-                            SpotifyState.CurrentSound:Pause()
-                        end)
-                        PlayerMeta.Text = GetText("Pausado por el temporizador", "Paused by sleep timer")
-                        syncPlaybackUI()
-                    end
-                end
-                if PM.Panel.Visible then refreshSpotifyPlaybackMenu() end
-            end
-            task.wait(1)
-        end
-    end)
-
-    local FloatingPlayer = nil
-    local FP = {mini = false, lastCover = nil, rotation = 0}
-    local function previousTrack()
-        if #SpotifyState.Catalog == 0 then return end
-        local index = SpotifyState.SelectedIndex - 1
-        if index < 1 then index = #SpotifyState.Catalog end
-        if SpotifyState.FavoriteNeighbor then
-            index = SpotifyState.FavoriteNeighbor(SpotifyState.SelectedIndex, -1) or index
-        end
-        playTrack(index)
-    end
-    local function nextTrack()
-        if #SpotifyState.Catalog == 0 then return end
-        local index = SpotifyState.SelectedIndex + 1
-        if index > #SpotifyState.Catalog then index = 1 end
-        if SpotifyState.FavoriteNeighbor then
-            index = SpotifyState.FavoriteNeighbor(SpotifyState.SelectedIndex, 1) or index
-        end
-        playTrack(index)
-    end
-    local function togglePlayback()
-        if SpotifyState.CurrentSound then
-            if SpotifyState.IsPlaying then
-                SpotifyState.IsPlaying = false
-                pcall(function()
-                    SpotifyState.CurrentPausedPosition = math.max(0, tonumber(SpotifyState.CurrentSound.TimePosition) or 0)
-                    SpotifyState.CurrentSound:Pause()
-                end)
-                PlayerMeta.Text = GetText("Reproducción pausada", "Playback paus
+        local entry = {Pi
