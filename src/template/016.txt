@@ -1777,6 +1777,8 @@
         if not st then return end
         UI3D.State = nil
         pcall(function() st.Conn:Disconnect() end)
+        pcall(function() st.InB:Disconnect() end)
+        pcall(function() st.InE:Disconnect() end)
         pcall(gameGuisHide, false)
         pcall(function()
             if ScreenGui.Parent then
@@ -1811,8 +1813,14 @@
         surf.ZIndexBehavior = ScreenGui.ZIndexBehavior
         surf.ResetOnSpawn = false
         surf.Parent = ScreenGui.Parent
-        local st = { Part = part, Surf = surf, Pos = Main.Position, TX = 0, TY = 0 }
+        local st = { Part = part, Surf = surf, Pos = Main.Position, TX = 0, TY = 0, Down = 0 }
         UI3D.State = st
+        -- 21/12 (bryannxz7: "cuesta cambiar de pestaña" en 3D): el panel se inclinaba hacia el dedo MIENTRAS tocabas, asi
+        -- que entre apoyar y soltar el boton se movia debajo del dedo y Roblox cancelaba el toque (y el scroll de las
+        -- pestañas peleaba con la inclinacion). Ahora la inclinacion se congela mientras hay un dedo apoyado.
+        local function esToque(i) return i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 end
+        st.InB = UserInputService.InputBegan:Connect(function(i) if esToque(i) then st.Down = st.Down + 1 end end)
+        st.InE = UserInputService.InputEnded:Connect(function(i) if esToque(i) then st.Down = math.max(0, st.Down - 1) end end)
         Main.Parent = surf
         Main.Position = UDim2.fromScale(0.5, 0.5)
         st.Conn = RunService.RenderStepped:Connect(function(dt)
@@ -1838,8 +1846,10 @@
             local tx = math.clamp((mp.X / vp.X - 0.5) * 2, -1, 1)
             local ty = math.clamp((mp.Y / vp.Y - 0.5) * 2, -1, 1)
             local k = math.min(dt * 6, 1) -- suave, para que no salte al tocar
-            st.TX = st.TX + (tx - st.TX) * k
-            st.TY = st.TY + (ty - st.TY) * k
+            if st.Down <= 0 then
+                st.TX = st.TX + (tx - st.TX) * k
+                st.TY = st.TY + (ty - st.TY) * k
+            end
             part.CFrame = cam.CFrame * CFrame.new(0, 0, -d) * CFrame.Angles(math.rad(-st.TY * 6), math.rad(-st.TX * 8), 0)
         end)
     end

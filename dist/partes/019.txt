@@ -771,6 +771,8 @@ e, english, spanish)
         if not st then return end
         UI3D.State = nil
         pcall(function() st.Conn:Disconnect() end)
+        pcall(function() st.InB:Disconnect() end)
+        pcall(function() st.InE:Disconnect() end)
         pcall(gameGuisHide, false)
         pcall(function()
             if ScreenGui.Parent then
@@ -805,8 +807,14 @@ e, english, spanish)
         surf.ZIndexBehavior = ScreenGui.ZIndexBehavior
         surf.ResetOnSpawn = false
         surf.Parent = ScreenGui.Parent
-        local st = { Part = part, Surf = surf, Pos = Main.Position, TX = 0, TY = 0 }
+        local st = { Part = part, Surf = surf, Pos = Main.Position, TX = 0, TY = 0, Down = 0 }
         UI3D.State = st
+        -- 21/12 (bryannxz7: "cuesta cambiar de pestaña" en 3D): el panel se inclinaba hacia el dedo MIENTRAS tocabas, asi
+        -- que entre apoyar y soltar el boton se movia debajo del dedo y Roblox cancelaba el toque (y el scroll de las
+        -- pestañas peleaba con la inclinacion). Ahora la inclinacion se congela mientras hay un dedo apoyado.
+        local function esToque(i) return i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 end
+        st.InB = UserInputService.InputBegan:Connect(function(i) if esToque(i) then st.Down = st.Down + 1 end end)
+        st.InE = UserInputService.InputEnded:Connect(function(i) if esToque(i) then st.Down = math.max(0, st.Down - 1) end end)
         Main.Parent = surf
         Main.Position = UDim2.fromScale(0.5, 0.5)
         st.Conn = RunService.RenderStepped:Connect(function(dt)
@@ -832,8 +840,10 @@ e, english, spanish)
             local tx = math.clamp((mp.X / vp.X - 0.5) * 2, -1, 1)
             local ty = math.clamp((mp.Y / vp.Y - 0.5) * 2, -1, 1)
             local k = math.min(dt * 6, 1) -- suave, para que no salte al tocar
-            st.TX = st.TX + (tx - st.TX) * k
-            st.TY = st.TY + (ty - st.TY) * k
+            if st.Down <= 0 then
+                st.TX = st.TX + (tx - st.TX) * k
+                st.TY = st.TY + (ty - st.TY) * k
+            end
             part.CFrame = cam.CFrame * CFrame.new(0, 0, -d) * CFrame.Angles(math.rad(-st.TY * 6), math.rad(-st.TX * 8), 0)
         end)
     end
@@ -852,20 +862,4 @@ e, english, spanish)
         local den = ray.Direction:Dot(n)
         if math.abs(den) < 1e-6 then return pos end
         local t = (part.Position - ray.Origin):Dot(n) / den
-        local hitLocal = part.CFrame:PointToObjectSpace(ray.Origin + ray.Direction * t)
-        local PPS = st.Surf.PixelsPerStud
-        return Vector2.new((hitLocal.X + part.Size.X / 2) * PPS, (part.Size.Y / 2 - hitLocal.Y) * PPS)
-    end
-    function Window.Get3DEnabled() return UI3D.Enabled end
-    function Window.Set3DEnabled(on)
-        UI3D.Enabled = on == true
-        pcall(function() if writefile then writefile("Yin_Yang_3D.txt", UI3D.Enabled and "on" or "off") end end)
-        if UI3D.Enabled then pcall(ui3dOn) else pcall(ui3dOff) end
-    end
-    if UI3D.Enabled then task.delay(1.5, function() if UI3D.Enabled then pcall(ui3dOn) end end) end
-
-    function Window.GetSnowEnabled() return Snow.Enabled end
-    function Window.SetSnowEnabled(on)
-        Snow.Enabled = on == true
-        pcall(function() if writefile then writefile("Yin_Yang_Snow.txt", Snow.Enabled and "on" or "off") end end)
-        Window._SetSnow(Theme.FullBackground == tru
+        local hitLocal = part.CFrame:PointToObjectSpac
