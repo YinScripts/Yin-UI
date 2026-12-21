@@ -211,17 +211,34 @@ elseif T == "buscar_codigo" then
 			if A.fuente == "yinyang" then
 				local base = "https://raw.githubusercontent.com/YinScripts/Yin-Game/" .. (A.commit or "main") .. "/"
 				local man = game:HttpGet(base .. "p/b1a17bf1787099f7.txt")
-				for path in man:gmatch('"(p/[0-9a-f]+%.txt)"') do cache[#cache + 1] = { nombre = path, src = game:HttpGet(base .. path) } end
+				for path in man:gmatch('"(p/[0-9a-f]+%.txt)"') do cache[#cache + 1] = { nombre = path, url = base .. path } end
 			else
 				local loader = game:HttpGet("https://raw.githubusercontent.com/YinScripts/Yin-UI/" .. (A.commit or "main") .. "/loader.lua")
 				local base = loader:match('local base = "([^"]+)"')
 				local total = tonumber(loader:match("local total, workers = (%d+)")) or 0
 				for i = 1, total do
 					local nm = string.format("%03d.txt", i)
-					local ok, s = pcall(function() return game:HttpGet(base .. nm) end)
-					if ok then cache[#cache + 1] = { nombre = nm, src = s } end
+					cache[#cache + 1] = { nombre = nm, url = base .. nm }
 				end
 			end
+			-- bajar en paralelo (8 a la vez)
+			local pend, idx = 0, 0
+			local function sig()
+				idx = idx + 1
+				local it = cache[idx]
+				if not it then return end
+				pend = pend + 1
+				task.spawn(function()
+					local ok, s = pcall(function() return game:HttpGet(it.url) end)
+					it.src = ok and s or ""
+					pend = pend - 1
+					sig()
+				end)
+			end
+			for _ = 1, 8 do sig() end
+			local t0 = os.clock()
+			while (pend > 0 or idx <= #cache) and os.clock() - t0 < 25 do task.wait(0.05) end
+			for _, it in ipairs(cache) do it.src = it.src or "" end
 			G.YXSrc[key] = cache
 		end
 		fuentes = cache
@@ -248,8 +265,13 @@ elseif T == "buscar_codigo" then
 				task.spawn(function() res = { pcall(decompile, it.s) } done = true end)
 				local t1 = os.clock()
 				while not done and os.clock() - t1 < 6 do task.wait() end
-				if done and res[1] and type(res[2]) == "string" then src = res[2] else src = "" end
-				G.YXSrc[it.s] = src
+				if done and res[1] and type(res[2]) == "string" and not res[2]:find("__YY_PROTECTED__", 1, true) then src = res[2]
+				else
+					src = ""
+					fuentes.fallos = (fuentes.fallos or 0) + 1
+					fuentes.error = fuentes.error or (not done and "tardo mas de 6 s" or tostring(res[2]):sub(1, 120))
+				end
+				if src ~= "" then G.YXSrc[it.s] = src end
 			end
 			fuentes[#fuentes + 1] = { nombre = it.full, src = src }
 		end
@@ -276,6 +298,7 @@ elseif T == "buscar_codigo" then
 	end
 	local head = n .. " coincidencias de \"" .. q .. "\" en " .. #fuentes .. " archivo(s)"
 	if fuentes.total then head = head .. " (de " .. fuentes.total .. " scripts" .. (fuentes.cortado and ", cortado por limite o tiempo: usa ruta o max_scripts" or "") .. ")" end
+	if fuentes.fallos then head = head .. "\nOJO: " .. fuentes.fallos .. " no se pudieron descompilar (" .. tostring(fuentes.error) .. "). Si dice __YY_PROTECTED__, Yin Yang esta bloqueando decompile: cerralo y volve a buscar." end
 	if n > maxR then out[#out + 1] = "... y " .. (n - maxR) .. " mas" end
 	return head .. "\n" .. table.concat(out, "\n")
 
