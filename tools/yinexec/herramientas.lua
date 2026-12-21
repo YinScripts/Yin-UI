@@ -255,6 +255,7 @@ elseif T == "buscar_codigo" then
 				end
 			end end
 		end
+		table.sort(lista, function(x, y) return #x.full < #y.full end) -- primero las rutas mas cortas (las mas cercanas a ruta)
 		local limite = math.clamp(A.max_scripts or 40, 1, 200)
 		local t0 = os.clock()
 		for i, it in ipairs(lista) do
