@@ -322,7 +322,7 @@ elseif T == "esperar" then
 		task.wait(0.25)
 	end
 	local ok, v = pcall(f)
-	return "No paso en " .. lim .. " s (ultimo valor: " .. tostring(ok and v or ("error " .. tostring(v))) .. ")"
+	return "No paso en " .. lim .. " s (ultimo valor: " .. (ok and tostring(v) or ("error " .. tostring(v))) .. ")"
 
 elseif T == "errores" then
 	local LS = game:GetService("LogService")
