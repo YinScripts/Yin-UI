@@ -122,7 +122,7 @@ else -- plataforma
 	local function volver() local rr = root() if rr then rr.CFrame = CFrame.new(pos + Vector3.new(0, 5, 0)); rr.AssemblyLinearVelocity = Vector3.zero end end
 	volver()
 	local half = size / 2 - 10
-	G.YXSky = { p = p, c = RS.Heartbeat:Connect(function()
+	G.YXSky = { p = p, volver = volver, c = RS.Heartbeat:Connect(function()
 		local rr = root()
 		if not rr then return end
 		local d = rr.Position - pos
