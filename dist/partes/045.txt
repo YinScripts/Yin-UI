@@ -1,4 +1,147 @@
- = true
+ow.MouseEnter:Connect(function()
+            row.Hover = true
+            Row.BackgroundTransparency = 0.9
+            FavPage.paintRow(row)
+        end)
+        Row.MouseLeave:Connect(function()
+            row.Hover = false
+            Row.BackgroundTransparency = 1
+            FavPage.paintRow(row)
+        end)
+        FavPage.paintRow(row)
+
+        bindRowTap(Heart, function()
+            toggleTrackLike(index)
+        end)
+        bindRowTap(Row, function()
+            FavPage.toggleRow(index)
+        end)
+    end
+
+    FavPage.rebuild = function()
+        for _, child in ipairs(FavPage.Body:GetChildren()) do
+            if child:IsA("GuiObject") then
+                safeDestroy(child)
+            end
+        end
+        FavPage.rows = {}
+        local list = FavPage.likedList()
+        local query = normalizeSearchText(FavPage.query or "")
+        local shown = 0
+        for position, index in ipairs(list) do
+            local song = SpotifyState.Catalog[index]
+            local ok = query == ""
+            if not ok and song then
+                ok = normalizeSearchText((song.Name or "") .. " " .. (song.Artist or "")):find(query, 1, true) ~= nil
+            end
+            if ok then
+                shown = shown + 1
+                FavPage.makeRow(index, position)
+            end
+        end
+        if #list == 0 or shown == 0 then
+            local box = mk("Frame", {
+                Parent = FavPage.Body,
+                Size = UDim2.new(1, 0, 0, 170),
+                BackgroundTransparency = 1,
+                LayoutOrder = 1,
+                ZIndex = 42,
+            })
+            mk("ImageLabel", {
+                Parent = box,
+                Size = UDim2.fromOffset(44, 44),
+                AnchorPoint = Vector2.new(0.5, 0),
+                Position = UDim2.new(0.5, 0, 0, 24),
+                BackgroundTransparency = 1,
+                Image = #list == 0 and FavPage.HEART_OFF or FavPage.SEARCH,
+                ImageColor3 = spotifyDim,
+                ScaleType = Enum.ScaleType.Fit,
+                ZIndex = 43,
+            })
+            local t1 = mk("TextLabel", {
+                Parent = box,
+                Size = UDim2.new(1, 0, 0, 26),
+                Position = UDim2.new(0, 0, 0, 80),
+                BackgroundTransparency = 1,
+                Text = "",
+                Font = Enum.Font.GothamBlack,
+                TextSize = 18,
+                TextColor3 = spotifyText,
+                ZIndex = 43,
+            })
+            local t2 = mk("TextLabel", {
+                Parent = box,
+                Size = UDim2.new(1, -40, 0, 40),
+                Position = UDim2.new(0, 20, 0, 110),
+                BackgroundTransparency = 1,
+                Text = "",
+                Font = Enum.Font.GothamMedium,
+                TextSize = 13,
+                TextWrapped = true,
+                TextColor3 = spotifyDim,
+                ZIndex = 43,
+            })
+            if #list == 0 then
+                FavPage.text(t1, "Las canciones que te gusten aparecerán acá", "Songs you like will appear here")
+                FavPage.text(t2, "Tocá el corazón de cualquier canción para guardarla.", "Save songs by tapping the heart icon.")
+            else
+                FavPage.text(t1, "No se encontraron resultados", "No results found")
+                FavPage.text(t2, "Probá con otro nombre o artista.", "Try another name or artist.")
+            end
+        end
+        FavPage.PlayAll.Visible = #list > 0
+        FavPage.ShuffleBtn.Visible = #list > 0
+        local es = (#list == 1) and "1 canción" or (tostring(#list) .. " canciones")
+        local en = (#list == 1) and "1 song" or (tostring(#list) .. " songs")
+        if #list > 0 then
+            local tes, ten = FavPage.totalText(list)
+            es = es .. ", aprox. " .. tes
+            en = en .. ", about " .. ten
+        end
+        FavPage.text(FavPage.Count, "• " .. es, "• " .. en)
+        FavPage.signature = table.concat(list, ",") .. "|" .. query
+        FavPage.paint()
+    end
+
+    FavPage.refresh = function()
+        if not FavPage.open then
+            return
+        end
+        local sig = table.concat(FavPage.likedList(), ",") .. "|" .. normalizeSearchText(FavPage.query or "")
+        if sig ~= FavPage.signature then
+            FavPage.rebuild()
+        else
+            FavPage.paint()
+        end
+    end
+
+    FavPage.SearchInput:GetPropertyChangedSignal("Text"):Connect(function()
+        FavPage.query = FavPage.SearchInput.Text or ""
+        FavPage.refresh()
+    end)
+
+    FavPage.animate = function()
+        task.spawn(function()
+            while FavPage.open and FavPage.Root.Parent do
+                if SpotifyState.IsPlaying then
+                    for _, row in ipairs(FavPage.rows) do
+                        if row.Bars.Visible then
+                            for _, bar in ipairs(row.BarList) do
+                                FavPage.tween(bar, 0.18, {Size = UDim2.new(0, 3, math.random(25, 100) / 100, 0)})
+                            end
+                        end
+                    end
+                end
+                task.wait(0.2)
+            end
+        end)
+    end
+
+    FavPage.show = function()
+        if FavPage.open then
+            return
+        end
+        FavPage.open = true
         SongsCard.Visible = false -- el catálogo no debe verse detrás de favoritos
         FavPage.layout()
         FavPage.rebuild()
@@ -843,79 +986,3 @@ return function(window, opts)
     local filter="all"
     local composing=false
     -- 20/12: las 4 categorias a la vista (antes un boton que iba rotando)
-    local selectCategory=add("Frame",{Name="CategoryPicker",Size=UDim2.new(1,0,0,44),BackgroundTransparency=1,LayoutOrder=nextOrder()})
-    local categoryChips={}
-    for i,item in ipairs({{"theme","Temas","Themes"},{"config","Ajustes","Settings"},{"toggle","Toggles","Toggles"},{"logo","Logo","Logo"},{"other","Otros","Other"}}) do
-        local chip=button(item[2],item[3],selectCategory)
-        chip.Name="Category_"..item[1];chip.Size=UDim2.new(.2,-4,1,0);chip.Position=UDim2.new((i-1)*.2,2,0,0);chip.TextSize=12
-        categoryChips[#categoryChips+1]={button=chip,id=item[1]}
-    end
-    local name=textbox("Nombre de la publicación","Post name",60)
-    local description=textbox("Descripción","Description",240)
-    local image=textbox("Imagen: ID de Roblox o enlace directo de GitHub","Image: Roblox ID or direct GitHub link",500)
-    local statsGroupButton=button("Compartir ajustes: Todas las pestañas","Share settings: All tabs")
-    statsGroupButton.Name="ConfigGroupSelector";statsGroupButton.Visible=false
-    local statsGroupIndex,statsGroup=0,nil
-    local modeButton=button("Toggle: solo diseño","Toggle: design only")
-    local builtinButton=button("Función: seleccionar","Function: select")
-    -- 20/12: compartir tus logos flotantes propios (Estudio de logos). Se publican en "Otros" con data.kind = "logo"
-    local logoButton=button("Logo: elegir uno tuyo","Logo: pick one of yours")
-    logoButton.Visible=false
-    local selectedLogo,logoIndex=nil,0
-    local codeBox=textbox("Código para compartir (revisar antes de usar)","Code to share (review before using)",8000)
-    codeBox.MultiLine=true;codeBox.TextWrapped=true;codeBox.Size=UDim2.new(1,0,0,140)
-    codeBox.TextYAlignment=Enum.TextYAlignment.Top
-    modeButton.Visible=false;builtinButton.Visible=false;codeBox.Visible=false
-    local mode,selectedBuiltin,builtinIndex="visual",nil,0
-    local codeViewer=textbox("Código de la publicación","Post code",8000)
-    codeViewer.MultiLine=true;codeViewer.TextEditable=false;codeViewer.TextWrapped=true;codeViewer.TextYAlignment=Enum.TextYAlignment.Top;codeViewer.Size=UDim2.new(1,0,0,140);codeViewer.Visible=false
-    local copyCode=button("Copiar código","Copy code")
-    copyCode.Visible=false
-    local hideCode=button("Cerrar código","Close code")
-    hideCode.Visible=false
-    local publish=button("Publicar","Publish")
-    local refresh=button("↻  Actualizar","↻  Refresh",toolbar)
-    refresh.Name="CommunityRefresh";refresh.Size=UDim2.fromOffset(98,44);refresh.Position=UDim2.new(1,-98,0,0);refresh.TextSize=12
-    -- 20/12: orden del feed (sobre lo cargado): nuevos / mas gustados / mias
-    local sortMode="new"
-    local sortButton=button("Nuevos","Newest",toolbar)
-    sortButton.Name="CommunitySort";sortButton.Size=UDim2.fromOffset(100,44);sortButton.Position=UDim2.new(1,-204,0,0);sortButton.TextSize=12
-    local cards=add("Frame",{Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,
-        BackgroundTransparency=1,LayoutOrder=nextOrder()})
-    add("UIListLayout",{Padding=UDim.new(0,8),SortOrder=Enum.SortOrder.LayoutOrder},cards)
-    local loadMore=button("Cargar más","Load more")
-    loadMore.Visible=false
-    -- El feed ocupa la parte superior; el formulario se muestra únicamente desde +.
-    cards.LayoutOrder=3;loadMore.LayoutOrder=4
-    selectCategory.LayoutOrder=101;name.LayoutOrder=102;description.LayoutOrder=103;image.LayoutOrder=104
-    statsGroupButton.LayoutOrder=105;modeButton.LayoutOrder=105;builtinButton.LayoutOrder=106;logoButton.LayoutOrder=106;codeBox.LayoutOrder=107
-    publish.LayoutOrder=108
-    codeViewer.LayoutOrder=10;copyCode.LayoutOrder=11;hideCode.LayoutOrder=12
-    local cancel=button("Volver al feed","Back to feed");cancel.LayoutOrder=109
-    local function showComposer(value)
-        composing=value
-        selectCategory.Visible=value;name.Visible=value;description.Visible=value;image.Visible=value;publish.Visible=value;cancel.Visible=value
-        statsGroupButton.Visible=value and category=="config"
-        modeButton.Visible=value and category=="toggle"
-        builtinButton.Visible=value and category=="toggle" and mode=="builtin"
-        logoButton.Visible=value and category=="logo"
-        codeBox.Visible=value and category=="toggle" and mode=="code"
-        cards.Visible=not value;toolbar.Visible=not value
-        if value then loadMore.Visible=false end
-    end
-    showComposer(false)
-    local busy=false
-    local adminKey=nil
-    local nextCursor=nil
-    local function call(method,path,body,secret,ownerToken)
-        local config={Url=opts.apiUrl..path,Method=method,Headers={["Content-Type"]="application/json",["X-Yin-User-Id"]=tostring(player.UserId)}}
-        if body then config.Body=http:JSONEncode(body) end
-        if secret then config.Headers.Authorization="Bearer "..secret end
-        if ownerToken then config.Headers["X-Yin-Owner-Token"]=ownerToken end
-        local response=opts.request(config)
-        if type(response) ~= "table" then error("Respuesta no disponible") end
-        local code=tonumber(response.StatusCode or response.Status or 0) or 0
-        if code < 200 or code >= 300 then error("HTTP "..tostring(code)) end
-        return http:JSONDecode(response.Body or "")
-    end
-    local searchableCards={}
