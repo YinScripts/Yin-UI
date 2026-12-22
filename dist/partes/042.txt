@@ -285,6 +285,10 @@
             end
         end
 
+        -- 21/12 (Darks: lag al ejecutar): crear las ~600 tarjetas de una vez congelaba el juego ~8 s al cargar (medido en
+        -- Evade). Ahora, si crear tarjetas lleva mas de 8 ms seguidos, se pausa un frame y sigue: el juego no se traba.
+        -- Solo pasa la primera vez (despues las tarjetas se reutilizan) y RowButtons se vuelve a leer en cada vuelta.
+        local sliceStart, canYield = os.clock(), true
         for _, index in ipairs(order) do
             local track = SpotifyState.Catalog[index]
             if track and not SpotifyState.HiddenRows[index] then
@@ -294,6 +298,9 @@
                     if not rowData.Row.Visible then rowData.Row.Visible = true end
                 else
                     pcall(createSongRow, track, index, displayOrder)
+                    if canYield and os.clock() - sliceStart > 0.008 then
+                        if pcall(task.wait) then sliceStart = os.clock() else canYield = false end
+                    end
                 end
                 displayOrder = displayOrder + 1
             end
@@ -1031,25 +1038,4 @@
             Position = UDim2.new(0, 0, 0.5, 0),
             BackgroundColor3 = Color3.fromRGB(255, 255, 255),
             BackgroundTransparency = 0.92,
-            BorderSizePixel = 0,
-            ZIndex = 43,
-        })
-    end
-    PM.chip = function(parent, text)
-        local chip = mk("TextButton", {
-            Parent = parent,
-            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-            BackgroundTransparency = 0.92,
-            BorderSizePixel = 0,
-            Text = text,
-            TextColor3 = Color3.fromRGB(235, 235, 235),
-            Font = Enum.Font.GothamBold,
-            TextSize = 11,
-            AutoButtonColor = false,
-            ZIndex = 44,
-        })
-        corner(chip, 999)
-        return chip
-    end
-    PM.paintChip = function(chip, on)
-        c
+            BorderSizePixel = 0

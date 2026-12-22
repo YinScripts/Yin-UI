@@ -999,6 +999,10 @@
             end
         end
 
+        -- 21/12 (Darks: lag al ejecutar): crear las ~600 tarjetas de una vez congelaba el juego ~8 s al cargar (medido en
+        -- Evade). Ahora, si crear tarjetas lleva mas de 8 ms seguidos, se pausa un frame y sigue: el juego no se traba.
+        -- Solo pasa la primera vez (despues las tarjetas se reutilizan) y RowButtons se vuelve a leer en cada vuelta.
+        local sliceStart, canYield = os.clock(), true
         for _, index in ipairs(order) do
             local track = SpotifyState.Catalog[index]
             if track and not SpotifyState.HiddenRows[index] then
@@ -1008,6 +1012,9 @@
                     if not rowData.Row.Visible then rowData.Row.Visible = true end
                 else
                     pcall(createSongRow, track, index, displayOrder)
+                    if canYield and os.clock() - sliceStart > 0.008 then
+                        if pcall(task.wait) then sliceStart = os.clock() else canYield = false end
+                    end
                 end
                 displayOrder = displayOrder + 1
             end
