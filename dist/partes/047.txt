@@ -1,4 +1,45 @@
-rev == temp then return false, "Ya estás probando un tema" end
+und=sound, Video=video,
+            VideoLooped=data.VideoLooped ~= false, VideoVolume=volume or 0, TabIcons=icons}
+    end
+    local adapter = {}
+    function adapter.capture(category)
+        if category ~= "theme" then return nil, "Solo temas por ahora" end
+        local name, data = host.getCurrentTheme()
+        name = cleanName(name)
+        if not name then return nil, "El tema no tiene nombre válido" end
+        local safe, err = normalize(data)
+        if not safe then return nil, err end
+        return {version=1, name=name, theme=safe}
+    end
+    function adapter.apply(category, data)
+        if category ~= "theme" or type(data) ~= "table" or data.version ~= 1 then return false, "Tema incompatible" end
+        local name = cleanName(data.name)
+        local safe, err = normalize(data.theme)
+        if not name or not safe then return false, err or "Nombre inválido" end
+        local base = "Comunidad - " .. name
+        local candidate = base
+        for i = 2, 1000 do
+            if not host.themeExists(candidate) then break end
+            candidate = base .. " (" .. i .. ")"
+        end
+        if host.themeExists(candidate) then return false, "No hay nombre disponible" end
+        local ok, installed = pcall(host.installTheme, candidate, safe)
+        if not ok or installed ~= true then return false, "No se pudo guardar" end
+        local active, result = pcall(host.activateTheme, candidate)
+        if not active or result == false then
+            pcall(host.removeTheme, candidate)
+            return false, "No se pudo aplicar"
+        end
+        return true, candidate
+    end
+    -- 20/12: "Probar": instala el tema como "Vista previa", lo activa y a los segundos vuelve al que tenias y lo borra
+    function adapter.preview(data, seconds)
+        if type(data) ~= "table" or data.version ~= 1 then return false, "Tema incompatible" end
+        local safe, err = normalize(data.theme)
+        if not safe then return false, err end
+        local prev = host.getCurrentTheme()
+        local temp = "Vista previa"
+        if prev == temp then return false, "Ya estás probando un tema" end
         pcall(host.removeTheme, temp)
         local ok, installed = pcall(host.installTheme, temp, safe)
         if not ok or installed ~= true then return false, "No se pudo probar" end
@@ -909,28 +950,4 @@ if DEMO_ACTIVO then
     DemoUI:CreateSpotifyTab()
 
     print("\n DEMO v24 INICIADA")
-    print("TABS: Inicio (Protegida) | Temas (16 colores sin duplicados) | Features | Dropdowns | Efectos")
-    print(" MEJORAS: Sin duplicados, Pestañas permanentes, Efectos de texto mejorados")
-    print("Para desactivar la demo, cambia DEMO_ACTIVO a false\n")
-    print(string.rep("=", 60) .. "\n")
-    
-    task.wait(0.2)
-    local efectoGuardado = ConfigCargada and ConfigCargada.effect
-    if efectoGuardado and efectoGuardado ~= "" and efectoGuardado ~= "Normal" then
-        DemoUI:SetTextEffect(efectoGuardado)
-        print(" Efecto cargado desde config: " .. efectoGuardado)
-    else
-        local autoEffect = ThemeAutoEffects and ThemeAutoEffects[TemaInicial]
-        if autoEffect and autoEffect ~= "Off" then
-            DemoUI:SetTextEffect(autoEffect)
-            print(" Efecto: " .. TemaInicial .. " + " .. autoEffect)
-        else
-            DemoUI:SetTextEffect("Off")
-            print(" Sin efecto de texto (tema: " .. TemaInicial .. ")")
-        end
-    end
-else
-    print("Yin Yang v24 - DEMO DESACTIVADA (DEMO_ACTIVO = false)")
-    print("Solo la librería está cargada y lista para usar")
-end
-
+    print("TABS: Inicio (Protegida) 

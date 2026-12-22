@@ -1,4 +1,53 @@
-stDelta) then
+hat.order += 1
+        return Chat.order
+    end
+    Chat.clip = function(s, n)
+        s = tostring(s or "")
+        local okLen, len = pcall(utf8.len, s)
+        if not okLen or not len then return s:sub(1, n) end
+        if len <= n then return s end
+        local cut = utf8.offset(s, n + 1)
+        return (cut and s:sub(1, cut - 1) or s) .. "…"
+    end
+    Chat.esc = function(s)
+        return (tostring(s or ""):gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"))
+    end
+    local open = false
+    local generation = 0
+    local REPLY_STORE_FILE = "YinYang_ChatReplies.json"
+    local storedReplies = {}
+    local function loadStoredReplies()
+        if not (readfile and isfile) then return end
+        pcall(function()
+            if isfile(REPLY_STORE_FILE) then
+                local data = HttpService:JSONDecode(readfile(REPLY_STORE_FILE))
+                if type(data) == "table" then storedReplies = data end
+            end
+        end)
+    end
+    local function saveStoredReplies()
+        if not writefile then return end
+        pcall(function() writefile(REPLY_STORE_FILE, HttpService:JSONEncode(storedReplies)) end)
+    end
+    local function rememberReply(text, ts, reply)
+        if type(reply) ~= "table" then return end
+        storedReplies[#storedReplies + 1] = {
+            uid = tostring(LocalPlayer.UserId),
+            text = tostring(text or ""),
+            ts = tonumber(ts) or os.time(),
+            reply = reply,
+        }
+        while #storedReplies > CONFIG.MAX_MESSAGES do table.remove(storedReplies, 1) end
+        saveStoredReplies()
+    end
+    local function findStoredReply(uid, text, ts)
+        local targetTs = tonumber(ts) or os.time()
+        local best, bestDelta
+        for i = #storedReplies, 1, -1 do
+            local item = storedReplies[i]
+            if type(item) == "table" and tostring(item.uid) == tostring(uid) and tostring(item.text) == tostring(text) then
+                local delta = math.abs((tonumber(item.ts) or 0) - targetTs)
+                if delta <= 15 and (not bestDelta or delta < bestDelta) then
                     best, bestDelta = item.reply, delta
                 end
             end
@@ -817,49 +866,4 @@ stDelta) then
     end
     UI.relTime = function(ts)
         ts = tonumber(ts)
-        if not ts then return "" end
-        local d = math.max(0, os.time() - math.floor(ts))
-        if d < 60 then return "ahora" end
-        if d < 3600 then return math.floor(d / 60) .. " min" end
-        if d < 86400 then return math.floor(d / 3600) .. " h" end
-        if d < 604800 then return math.floor(d / 86400) .. " d" end
-        return math.floor(d / 604800) .. " sem"
-    end
-    UI.sepText = function(ts)
-        local t = os.date("*t", ts)
-        local now = os.date("*t")
-        local h = t.hour % 12
-        if h == 0 then h = 12 end
-        local hour = string.format("%d:%02d %s", h, t.min, t.hour < 12 and "A. M." or "P. M.")
-        if t.year == now.year and t.yday == now.yday then return "Hoy " .. hour end
-        if t.year == now.year and t.yday == now.yday - 1 then return "Ayer " .. hour end
-        return UI.fullDate(ts)
-    end
-    Chat.richName = function(name, info)
-        local user = tostring(name or "Unknown")
-        local dn = tostring(info.dn or "")
-        local out
-        if dn ~= "" and dn ~= user then
-            out = Chat.esc(dn) .. ' <font transparency="0.45">@' .. Chat.esc(user) .. "</font>"
-        else
-            out = Chat.esc(user)
-        end
-        if type(info.ownerTag) == "string" and info.ownerTag ~= "" then
-            out ..= '  <font color="#FFD700">' .. Chat.esc(info.ownerTag) .. "</font>"
-        end
-        return out
-    end
-    Chat.mentionsMe = function(text)
-        if not Chat.settings.MentionsEnabled then return false end
-        local t = string.lower(tostring(text or ""))
-        local function hasFull(n)
-            if not n or n == "" or n == "@" then return false end
-            local pos = 1
-            while true do
-                local s, e = string.find(t, n, pos, true)
-                if not s then return false end
-                local before = s == 1 or string.sub(t, s - 1, s - 1):match("[%s%p]") ~= nil
-                local after = e == #t or string.sub(t, e + 1, e + 1):match("[%s%p]") ~= nil
-                if before and after then return true end
-                pos = e + 1
-      
+        if not ts then re

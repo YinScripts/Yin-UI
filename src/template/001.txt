@@ -11,6 +11,30 @@ local LocalizationService = game:GetService("LocalizationService")
 local StarterGui = game:GetService("StarterGui")
 local LocalPlayer = Players.LocalPlayer
 
+-- 21/12 (Darks: lag al ejecutar): mientras Yin Yang se arma, el hilo que lo carga se pausa un frame cada vez que lleva
+-- 12 ms seguidos creando instancias, asi el juego sigue dibujando en vez de congelarse varios segundos. Solo afecta a ese
+-- hilo (no a loops ni botones) y se apaga cuando el script avisa que termino (YinYang.FinishLoading) o a los 60 s.
+local YYLoad = { Thread = coroutine.running(), On = true, T = os.clock(), Until = os.clock() + 60 }
+local RealInstance = Instance
+local Instance = setmetatable({
+    new = function(className, parent)
+        if YYLoad.On and coroutine.running() == YYLoad.Thread then
+            local now = os.clock()
+            if now - YYLoad.T > 0.012 then
+                if now > YYLoad.Until then
+                    YYLoad.On = false
+                elseif pcall(task.wait) then
+                    YYLoad.T = os.clock()
+                else
+                    YYLoad.On = false
+                end
+            end
+        end
+        if parent ~= nil then return RealInstance.new(className, parent) end
+        return RealInstance.new(className)
+    end,
+}, { __index = RealInstance })
+
 -- ==================== OPTIMIZACIÓN (Ajustes > Optimización) ====================
 -- Banderas que leen los loops de la librería para no gastar CPU/GPU en equipos que no la aguantan.
 -- Se guardan en un archivo aparte para no tocar el formato del config principal.
@@ -942,6 +966,26 @@ local function yyXor(s)
     if type(buffer) == "table" and buffer.fromstring then
         local b = buffer.fromstring(s)
         local readu8, writeu8 = buffer.readu8, buffer.writeu8
+        -- 21/12 (lag al ejecutar): de a 4 bytes (clave repetida a 28 bytes); mismo resultado, ~7 veces mas rapido
+        if buffer.readu32 and buffer.writeu32 and buffer.create then
+            local kb = buffer.create(28)
+            for k = 0, 27 do buffer.writeu8(kb, k, KEY[k % 14 + 1]) end
+            local kw = {}
+            for k = 0, 6 do kw[k] = buffer.readu32(kb, k * 4) end
+            local readu32, writeu32 = buffer.readu32, buffer.writeu32
+            local i, j = 0, 0
+            while i + 4 <= n do
+                writeu32(b, i, bxor(readu32(b, i), kw[j]))
+                i = i + 4
+                j = j + 1
+                if j == 7 then j = 0 end
+            end
+            while i < n do
+                writeu8(b, i, bxor(readu8(b, i), KEY[i % 14 + 1]))
+                i = i + 1
+            end
+            return buffer.tostring(b)
+        end
         for i = 0, n - 1 do
             writeu8(b, i, bxor(readu8(b, i), KEY[i % kl + 1]))
         end

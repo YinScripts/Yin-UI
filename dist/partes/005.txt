@@ -1,4 +1,57 @@
-e in pairs(FS.Live) do list[#list + 1] = live end
+, ri, { Size = UDim2.new(1, 28, 1, 20) }):Play()
+            TweenService:Create(rs, ri, { Transparency = 1 }):Play()
+            task.delay(0.8, function() pcall(function() r:Destroy() end) end)
+        end
+        live.LastState = state
+    end
+
+    -- win: el flotante · glow: su aura hermana (píldora V5) · label: su texto · id: el mismo que usa el candado
+    -- opts.Refresh: repinta con el código original (y ese llama a FS.Paint) · opts.Kind / opts.GetDesign: vista previa
+    function FS.Attach(win, glow, label, id, getState, opts)
+        if not win then return nil end
+        opts = opts or {}
+        local live = {
+            Win = win, Glow = glow, Label = label, Id = id, GetState = getState,
+            Refresh = opts.Refresh, ForceKind = opts.Kind,
+            Tweens = {}, Src = label and label.Text or "", Desired = label and label.Text or "",
+        }
+        live.GetDesign = opts.GetDesign or function()
+            return (FS.LiveResolver or FS.Resolve)(id)
+        end
+        FS.Live[win] = live
+        if label then
+            label:GetPropertyChangedSignal("Text"):Connect(function()
+                if live.Guard or label.Text == live.Desired then return end
+                live.Src = label.Text
+                FS.SetText(live)
+                FS.FitWidth(live)
+            end)
+        end
+        win.Destroying:Connect(function()
+            FS.Clear(live)
+            FS.Live[win] = nil
+        end)
+        FS.Decorate(live)
+        if live.Refresh then
+            pcall(live.Refresh)
+        else
+            FS.Paint(win, getState and getState(), true)
+        end
+        return live
+    end
+
+    function FS.Reapply(live)
+        if not (live and live.Win and live.Win.Parent) then return end
+        pcall(FS.Decorate, live)
+        if live.Refresh then
+            pcall(live.Refresh)
+        else
+            pcall(FS.Paint, live.Win, live.GetState and live.GetState(), true)
+        end
+    end
+    function FS.ApplyAll()
+        local list = {}
+        for _, live in pairs(FS.Live) do list[#list + 1] = live end
         for _, live in ipairs(list) do FS.Reapply(live) end
     end
 
@@ -740,40 +793,4 @@ do
         end
         for i, c in ipairs({
             Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 82, 82), Color3.fromRGB(255, 160, 60), Color3.fromRGB(255, 214, 70),
-            Color3.fromRGB(110, 255, 120), Color3.fromRGB(60, 220, 255), Color3.fromRGB(90, 120, 255), Color3.fromRGB(180, 100, 255),
-            Color3.fromRGB(255, 105, 200), Color3.fromRGB(120, 120, 130), Color3.fromRGB(30, 30, 34), Color3.fromRGB(0, 0, 0),
-        }) do
-            local q = mk("TextButton", { Parent = quick, BackgroundColor3 = c, Text = "", LayoutOrder = i, ZIndex = Z + 63 })
-            corner(q, 999)
-            mk("UIStroke", { Parent = q, Color = WHITE, Thickness = 1, Transparency = 0.5 })
-            q.MouseButton1Click:Connect(function() PK.set(c) end)
-        end
-        function K.pickAt(pos)
-            if PK.drag == "SV" then
-                local a, s = PK.Area.AbsolutePosition, PK.Area.AbsoluteSize
-                if s.X <= 0 or s.Y <= 0 then return end
-                PK.S = math.clamp((pos.X - a.X) / s.X, 0, 1)
-                PK.V = math.clamp(1 - (pos.Y - a.Y) / s.Y, 0, 1)
-            elseif PK.drag == "H" then
-                local a, s = PK.Hue.AbsolutePosition, PK.Hue.AbsoluteSize
-                if s.Y <= 0 then return end
-                PK.H = math.clamp((pos.Y - a.Y) / s.Y, 0, 0.999)
-            end
-            PK.refresh()
-        end
-        PK.Area.InputBegan:Connect(function(input) if K.isPress(input) then PK.drag = "SV" K.pickAt(input.Position) end end)
-        PK.Hue.InputBegan:Connect(function(input) if K.isPress(input) then PK.drag = "H" K.pickAt(input.Position) end end)
-        PK.Hex.FocusLost:Connect(function()
-            local c = fromHex(PK.Hex.Text)
-            if c then PK.set(c) else PK.refresh() end
-        end)
-        local function close(ok)
-            ov.Visible = false
-            PK.drag = nil
-            if ok and PK.onApply then PK.onApply(PK.color()) elseif not ok and PK.onCancel then PK.onCancel() end
-            PK.onApply, PK.onCancel, PK.onLive = nil, nil, nil
-        end
-        K.closePicker = close
-        cancel.MouseButton1Click:Connect(function() close(false) end)
-        apply.MouseButton1Click:Connect(function() close(true) end)
-        -- onLive pinta en vivo; C
+            Color3.fromRGB(110, 255, 120), Color3.fromRGB(60, 220, 
