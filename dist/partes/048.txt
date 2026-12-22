@@ -1,4 +1,39 @@
-eps.window, options)
+.Logos[action.id]
+                if not rec then return nil, "Elegí un logo" end
+                return {kind="logo", version=1, logo=C.Export(rec)}
+            end
+            if category == "other" then return {kind="other",version=1} end
+            if category == "toggle" and toggle then return toggle.capture(action) end
+            if category == "config" and config then return config.capture(action) end
+            if category ~= "theme" then return nil, "Compartir configuraciones todavía no está disponible" end
+            return adapter.capture(category)
+        end,
+        preview = function(category, data)
+            if category ~= "theme" or type(adapter.preview) ~= "function" then return false, "Solo temas" end
+            return adapter.preview(data, 6)
+        end,
+        apply = function(category, data, title)
+            if category == "other" and type(data) == "table" and data.kind == "logo" then
+                local C = IconCatalog and IconCatalog.Custom
+                if not C then return false, "Logos no disponibles" end
+                local rec = C.Import(data.logo)
+                if not rec then return false, "Logo inválido" end
+                local _, why = C.Put(rec)
+                if why == "max" then return false, "Llegaste al máximo de logos propios" end
+                local key = C.Key(rec.Id)
+                SavedConfig.SelectedLogoIcon = key
+                pcall(SaveConfig)
+                pcall(ApplyLogoIcon, key)
+                pcall(function() LP.studio.RefreshCards() end)
+                return true, "Logo agregado a tus logos y puesto"
+            end
+            if category == "toggle" and toggle then return toggle.apply(data,title) end
+            if category == "config" and config then return config.apply(data) end
+            if category ~= "theme" then return false, "Aplicar configuraciones todavía no está disponible" end
+            return adapter.apply(category, data)
+        end,
+    }
+    return deps.createTab(deps.window, options)
 end
 
         end)()

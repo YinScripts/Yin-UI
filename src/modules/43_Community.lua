@@ -365,6 +365,34 @@ return function(window, opts)
                     TextYAlignment=Enum.TextYAlignment.Top,TextColor3=Color3.fromRGB(235,235,239),
                     Font=Enum.Font.Gotham,TextSize=15,LineHeight=1.2,TextXAlignment=Enum.TextXAlignment.Left},card)
                 style(detailLabel,"text")
+                -- 21/12 (Nick: "no muestra para qué pestaña es la configuración"): en Ajustes se ve de qué pestaña(s) son.
+                -- Sale de las claves guardadas ("Move::Velocidad" -> Move), así sirve también para publicaciones viejas.
+                if post.category=="config" and type(post.data)=="table" then
+                    local es,en
+                    if post.data.kind=="stats" and type(post.data.sliders)=="table" then
+                        local seen,tabs={},{}
+                        for id in pairs(post.data.sliders) do
+                            local tab=tostring(id):match("^(.-)::")
+                            if tab and tab~="" and not seen[tab] then seen[tab]=true;tabs[#tabs+1]=tab end
+                        end
+                        table.sort(tabs)
+                        if #tabs>0 then
+                            local shown=table.concat(tabs,", ",1,math.min(#tabs,3))..(#tabs>3 and (" +"..(#tabs-3)) or "")
+                            es=(#tabs==1 and "Pestaña: " or "Pestañas: ")..shown
+                            en=(#tabs==1 and "Tab: " or "Tabs: ")..shown
+                        end
+                    elseif post.data.kind==nil then
+                        es,en="Ajustes de la interfaz","Interface settings"
+                    end
+                    if es then
+                        local chip=add("TextLabel",{Name="PostTabs",Size=UDim2.new(0,0,0,24),AutomaticSize=Enum.AutomaticSize.X,LayoutOrder=4,
+                            BackgroundTransparency=0.15,BackgroundColor3=Color3.fromRGB(40,40,48),Text="  "..T(es,en).."  ",RichText=false,
+                            TextColor3=Color3.fromRGB(255,255,255),Font=Enum.Font.GothamBold,TextSize=12},card)
+                        add("UICorner",{CornerRadius=UDim.new(1,0)},chip)
+                        chip:SetAttribute("TextSpanish","  "..es.."  ");chip:SetAttribute("TextEnglish","  "..en.."  ")
+                        style(chip,"button")
+                    end
+                end
                 -- 20/12: temas: los colores en circulitos (como en la pestaña Temas)
                 local palette=post.category=="theme" and type(post.data)=="table" and type(post.data.theme)=="table" and type(post.data.theme.Palette)=="table" and post.data.theme.Palette or nil
                 if palette then
