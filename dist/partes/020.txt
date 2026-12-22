@@ -1,4 +1,110 @@
-ventana queda centrada
+-- Nieve (solo con el tema Navidad): pocos copos cayendo dentro de la ventana. No reciben toques.
+    local Snow = { Layer = nil, Conn = nil, Flakes = {}, Enabled = true }
+    -- preferencia del usuario (Ajustes > Nieve), en su propio archivo para no tocar el formato de la config
+    pcall(function()
+        if isfile and isfile("Yin_Yang_Snow.txt") and readfile("Yin_Yang_Snow.txt") == "off" then Snow.Enabled = false end
+    end)
+    -- 20/12 (Nick): "Interfaz 3D" (Ajustes, apagada por defecto). La ventana (el mismo Main) se dibuja en una SurfaceGui
+    -- sobre un panel invisible delante de la camara, del mismo tamaño en pantalla, que se inclina un poco hacia donde
+    -- tocas. Al apagarla vuelve a la ScreenGui normal. En 3D la ventana queda fija en el centro (no se arrastra).
+    local UI3D = { Enabled = false, State = nil }
+    pcall(function()
+        if isfile and isfile("Yin_Yang_3D.txt") and readfile("Yin_Yang_3D.txt") == "on" then UI3D.Enabled = true end
+    end)
+    -- 20/12 (Nick eligio la opcion 2): Roblox dibuja las ScreenGui del juego siempre encima de lo 3D, asi que mientras
+    -- la ventana 3D esta abierta se apagan las GUIs del juego (las de PlayerGui) y vuelven solas al minimizar/cerrar
+    -- Yin Yang o apagar el 3D. Si el juego vuelve a prender una mientras tanto, se apaga de nuevo.
+    local GameGuis = { Active = false, Saved = {}, Conns = {} }
+    local function gameGuisHide(on)
+        if on == GameGuis.Active then return end
+        GameGuis.Active = on
+        local pg = game:GetService("Players").LocalPlayer:FindFirstChildOfClass("PlayerGui")
+        if on then
+            if not pg then return end
+            local function take(gui)
+                if not gui:IsA("ScreenGui") or gui == ScreenGui or GameGuis.Saved[gui] ~= nil then return end
+                GameGuis.Saved[gui] = gui.Enabled
+                if gui.Enabled then gui.Enabled = false end
+                table.insert(GameGuis.Conns, gui:GetPropertyChangedSignal("Enabled"):Connect(function()
+                    if GameGuis.Active and gui.Enabled then
+                        GameGuis.Saved[gui] = true
+                        gui.Enabled = false
+                    end
+                end))
+            end
+            for _, gui in ipairs(pg:GetChildren()) do pcall(take, gui) end
+            table.insert(GameGuis.Conns, pg.ChildAdded:Connect(function(gui) task.defer(function() pcall(take, gui) end) end))
+        else
+            for _, c in ipairs(GameGuis.Conns) do pcall(function() c:Disconnect() end) end
+            GameGuis.Conns = {}
+            for gui, was in pairs(GameGuis.Saved) do
+                pcall(function() if gui.Parent then gui.Enabled = was end end)
+            end
+            GameGuis.Saved = {}
+        end
+    end
+    local function ui3dOff()
+        local st = UI3D.State
+        if not st then return end
+        UI3D.State = nil
+        pcall(function() st.Conn:Disconnect() end)
+        pcall(function() st.InB:Disconnect() end)
+        pcall(function() st.InE:Disconnect() end)
+        pcall(gameGuisHide, false)
+        pcall(function()
+            if ScreenGui.Parent then
+                Main.Parent = ScreenGui
+                Main.Position = st.Pos
+                ShadowFrame.Visible = Main.Visible
+            end
+        end)
+        pcall(function() st.Surf:Destroy() end)
+        pcall(function() st.Part:Destroy() end)
+    end
+    local function ui3dOn()
+        if UI3D.State or not ScreenGui.Parent then return end
+        local PPS = 100
+        local part = Instance.new("Part")
+        part.Name = "YY3DPanel"
+        part.Anchored = true
+        part.CanCollide = false
+        part.CanQuery = false
+        part.CanTouch = false
+        part.CastShadow = false
+        part.Transparency = 1
+        part.Size = Vector3.new(math.max(Main.AbsoluteSize.X, 10) / PPS, math.max(Main.AbsoluteSize.Y, 10) / PPS, 0.05)
+        local surf = Instance.new("SurfaceGui")
+        surf.Name = "YY3D"
+        surf.Adornee = part
+        surf.Face = Enum.NormalId.Back
+        surf.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+        surf.PixelsPerStud = PPS
+        surf.AlwaysOnTop = true
+        surf.LightInfluence = 0
+        surf.ZIndexBehavior = ScreenGui.ZIndexBehavior
+        surf.ResetOnSpawn = false
+        surf.Parent = ScreenGui.Parent
+        local st = { Part = part, Surf = surf, Pos = Main.Position, TX = 0, TY = 0, Down = 0 }
+        UI3D.State = st
+        -- 21/12 (bryannxz7: "cuesta cambiar de pestaña" en 3D): el panel se inclinaba hacia el dedo MIENTRAS tocabas, asi
+        -- que entre apoyar y soltar el boton se movia debajo del dedo y Roblox cancelaba el toque (y el scroll de las
+        -- pestañas peleaba con la inclinacion). Ahora la inclinacion se congela mientras hay un dedo apoyado.
+        local function esToque(i) return i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 end
+        st.InB = UserInputService.InputBegan:Connect(function(i) if esToque(i) then st.Down = st.Down + 1 end end)
+        st.InE = UserInputService.InputEnded:Connect(function(i) if esToque(i) then st.Down = math.max(0, st.Down - 1) end end)
+        Main.Parent = surf
+        Main.Position = UDim2.fromScale(0.5, 0.5)
+        st.Conn = RunService.RenderStepped:Connect(function(dt)
+            if not ScreenGui.Parent then ui3dOff() return end
+            local open = Main.Visible and ScreenGui.Enabled
+            if open ~= GameGuis.Active then pcall(gameGuisHide, open) end
+            -- 20/12 (Nick: lineas negras gruesas en los bordes en 3D): la sombra 2D de la ventana (ShadowFrame) se queda
+            -- en la pantalla y se dibuja por encima del panel 3D. Mientras esta el 3D se oculta.
+            if ShadowFrame.Visible then ShadowFrame.Visible = false end
+            local cam = workspace.CurrentCamera
+            if not cam then return end
+            if part.Parent ~= cam then part.Parent = cam end
+            -- el panel copia el tamaño de la ventana (maximizar / plataforma) y la ventana queda centrada
             local w, h = Main.AbsoluteSize.X, Main.AbsoluteSize.Y
             if w > 4 and h > 4 then
                 local want = Vector3.new(w / PPS, h / PPS, 0.05)
@@ -905,145 +1011,4 @@ ventana queda centrada
             local navOpenBtn = Body:FindFirstChild("CompactNavigationOpen")
             local navCloseBtn = Body:FindFirstChild("CompactNavigationClose")
             if navOpenBtn then navOpenBtn.Visible = not Window.CompactNavigation end
-            if navCloseBtn then navCloseBtn.Visible = Window.CompactNavigation == true end
-            ContentArea.Size = UDim2.new(1, -110, 1, 0)
-            ContentArea.Position = UDim2.new(0, 110, 0, 0)
-            TabCarousel.Visible = false
-            TabList.Visible = true
-            TabListArt.Visible = true
-            TabListDivider.Visible = false -- v15: sin línea divisoria
-            TabListDividerGlow.Visible = false
-
-            for _, tab in ipairs(Window.Tabs) do
-                if tab.Button then
-                    tab.Button.Parent = TabList
-                    tab.Button.Size = UDim2.new(1, 0, 0, 32)
-                    tab.Button.AnchorPoint = Vector2.new(0, 0)
-                    tab.Button.Rotation = -3
-                    tab.Button.Text = ""
-                    tab.Button.TextXAlignment = Enum.TextXAlignment.Left
-                    tab.Button.ZIndex = 8
-                    tab.Button.BackgroundTransparency = Theme.TransparentTabs and 1 or 0
-                end
-                if tab.IconLabel then
-                    local iconSize = math.clamp(tonumber((Theme.IconSizes or {}).Tab) or 24, 12, 32)
-                    tab.IconLabel.Size = UDim2.fromOffset(iconSize, iconSize)
-                    tab.IconLabel.Position = UDim2.new(0, 7, 0.5, -(iconSize / 2))
-                    tab.IconLabel.ZIndex = 9
-                    tab.IconLabel.Rotation = 0
-                    tab.IconLabel.Visible = true
-                end
-                if tab.NameLabel then
-                    tab.NameLabel.Visible = true
-                end
-                if tab.SpotifyMark then
-                    tab.SpotifyMark.Visible = (tab.NameSpanish == "Spotify")
-                end
-            end
-            for _, item in ipairs(TabIconCarousel.Items) do
-                if item.Scale then item.Scale.Scale = 1 end
-            end
-            resetScrollTop(TabList)
-            TabIconCarousel.Offset = 0
-            TabIconCarousel.Velocity = 0
-            TabIconCarousel.Anim = nil
-            TabIconCarousel.Spin = 0
-            applyTabCarouselSpin()
-        end
-    end
-
-    function Window:SetTabIconLayout(layout)
-        local mode = layout == "Carousel" and "Carousel" or "Original"
-        SavedConfig.TabIconLayout = mode
-        self.TabIconLayout = mode
-        SaveConfig()
-        self._RefreshTabIconLayout()
-    end
-
-    TabCarouselViewport:GetPropertyChangedSignal("AbsoluteSize"):Connect(relayoutTabCarousel)
-
-    track(UserInputService.InputChanged:Connect(function(input)
-        if not TabIconCarousel.Enabled or not carouselPress then return end
-
-        local pressType = carouselPress.Input.UserInputType
-        local inputType = input.UserInputType
-        local matches = (inputType == Enum.UserInputType.MouseMovement and pressType == Enum.UserInputType.MouseButton1)
-            or (inputType == Enum.UserInputType.Touch and pressType == Enum.UserInputType.Touch)
-        if not matches then return end
-
-        local x = input.Position.X
-        local dxScreen = x - carouselPress.LastX
-        if not carouselPress.Moved and math.abs(x - carouselPress.StartX) > TAB_DRAG_THRESHOLD * tabCarouselScale() then
-            carouselPress.Moved = true
-        end
-
-        if carouselPress.Moved then
-            local now = os.clock()
-            local dt = math.max(now - carouselPress.LastT, 1 / 240)
-            local dx = dxScreen / tabCarouselScale()
-            TabIconCarousel.Offset = TabIconCarousel.Offset - dx
-            TabIconCarousel.Velocity = TabIconCarousel.Velocity * 0.5 + (-dx / dt) * 0.5
-            carouselPress.LastT = now
-            renderTabCarousel()
-        end
-        carouselPress.LastX = x
-    end))
-
-    track(UserInputService.InputEnded:Connect(function(input)
-        if not TabIconCarousel.Enabled or not carouselPress then return end
-        if input.UserInputType ~= carouselPress.Input.UserInputType then return end
-
-        local finished = carouselPress
-        carouselPress = nil
-
-        if finished.Moved then
-            if os.clock() - finished.LastT > 0.08 then
-                TabIconCarousel.Velocity = 0
-            end
-        elseif finished.Item and finished.Item.Select then
-            finished.Item.Select()
-        end
-    end))
-
-    track(RunService.Heartbeat:Connect(function(dt)
-        if not TabIconCarousel.Enabled then return end
-
-        if TabIconCarousel.Spin ~= 0 then
-            TabIconCarousel.Spin = TabIconCarousel.Spin * math.exp(-TAB_SPIN_DECAY * dt)
-            if math.abs(TabIconCarousel.Spin) < 0.05 then TabIconCarousel.Spin = 0 end
-            applyTabCarouselSpin()
-        end
-
-        if carouselPress and carouselPress.Moved then return end
-
-        local anim = TabIconCarousel.Anim
-        if anim then
-            local t = math.min((os.clock() - anim.T0) / anim.Dur, 1)
-            local eased = 1 - (1 - t) ^ 3
-            TabIconCarousel.Offset = anim.From + (anim.To - anim.From) * eased
-            if t >= 1 then TabIconCarousel.Anim = nil end
-            renderTabCarousel()
-        elseif math.abs(TabIconCarousel.Velocity) > 8 then
-            TabIconCarousel.Offset = TabIconCarousel.Offset + TabIconCarousel.Velocity * dt
-            TabIconCarousel.Velocity = TabIconCarousel.Velocity * math.exp(-TAB_FRICTION * dt)
-            renderTabCarousel()
-        elseif TabIconCarousel.Velocity ~= 0 then
-            TabIconCarousel.Velocity = 0
-        end
-    end))
-
-    function Window:CreateTab(nameSpanish, nameEnglishOrIcon, iconAsset)
-        local nameEnglish = nameSpanish
-        if nameEnglishOrIcon and string.find(nameEnglishOrIcon, "rbxassetid") then
-            iconAsset = nameEnglishOrIcon
-            nameEnglish = nameSpanish
-        elseif nameEnglishOrIcon then
-            nameEnglish = nameEnglishOrIcon
-        end
-        
-        local displayName = GetText(nameSpanish, nameEnglish)
-
-        local defaultIconAsset = iconAsset
-        local themedTabIcons = ThemeTabIcons[Theme.ThemeName]
-        if themedTabIcons then
-            iconAsset = themedTabIcons[nameEnglis
+           

@@ -1048,6 +1048,110 @@
             NumberSequenceKeypoint.new(1, 0.1),
         })
     end
+    -- 21/12 (Darks, video "Liquid Glass" de iPhone): el vidrio pasa a ser "vidrio liquido". Roblox no deja deformar lo
+    -- que hay detras de una GUI, asi que se imita con cosas estaticas (cero costo por frame): borde arcoiris como la
+    -- aberracion del video, reflejo blanco arriba, y una gota que se estira entre pestañas al cambiar (solo tweens).
+    local function liquidRimColors()
+        return ColorSequence.new({
+            ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+            ColorSequenceKeypoint.new(0.2, Color3.fromRGB(150, 230, 255)),
+            ColorSequenceKeypoint.new(0.45, Color3.fromRGB(255, 170, 230)),
+            ColorSequenceKeypoint.new(0.7, Color3.fromRGB(255, 240, 160)),
+            ColorSequenceKeypoint.new(1, Color3.fromRGB(190, 255, 220)),
+        })
+    end
+    -- capa de vidrio liquido encima de un marco (toggles flotantes): no toca su borde ni su estilo propio
+    local function liquidSkin(obj, on)
+        local skin = obj:FindFirstChild("YYLiquidSkin")
+        if not on then
+            if skin then skin:Destroy() end
+            return
+        end
+        if skin or not obj:IsA("GuiObject") then return end
+        skin = Instance.new("Frame")
+        skin.Name = "YYLiquidSkin"
+        skin.Size = UDim2.fromScale(1, 1)
+        skin.BackgroundColor3 = Color3.new(1, 1, 1)
+        skin.BackgroundTransparency = 0.82
+        skin.BorderSizePixel = 0
+        skin.Active = false
+        skin.ZIndex = obj.ZIndex
+        local c = obj:FindFirstChildOfClass("UICorner")
+        local sc = Instance.new("UICorner")
+        sc.CornerRadius = c and c.CornerRadius or UDim.new(1, 0)
+        sc.Parent = skin
+        local shade = Instance.new("UIGradient")
+        shade.Rotation = 90
+        shade.Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(0.45, 0.85), NumberSequenceKeypoint.new(1, 0.55),
+        })
+        shade.Parent = skin
+        local st = Instance.new("UIStroke")
+        st.Color = Color3.new(1, 1, 1)
+        st.Thickness = 1.5
+        st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+        local g = Instance.new("UIGradient")
+        g.Rotation = 120
+        g.Color = liquidRimColors()
+        g.Transparency = glassRimSeq()
+        g.Parent = st
+        st.Parent = skin
+        skin.Parent = obj
+    end
+    local function glassSkinFloat(fw)
+        if fw and fw.Parent then pcall(liquidSkin, fw, Theme.Glass ~= nil) end
+    end
+    -- gota que se estira de la pestaña anterior a la nueva (solo con vidrio y animaciones de interfaz prendidas)
+    local liquidDrop = nil
+    local function liquidTab(prevTab, tab)
+        if not Theme.Glass or not prevTab or not tab or prevTab == tab then return end
+        if PerfOpt and PerfOpt.Flags and (PerfOpt.Flags.NoAnimations or PerfOpt.Flags.NoDecorAnim) then return end
+        local a, b = prevTab.Button, tab.Button
+        local holder = TabList.Parent
+        if not (a and b and holder and a.Visible and b.Visible) then return end
+        local hp = holder.AbsolutePosition
+        local function rect(btn) return btn.AbsolutePosition - hp, btn.AbsoluteSize end
+        local pa, sa = rect(a)
+        local pb, sb = rect(b)
+        if sa.X < 2 or sb.X < 2 then return end
+        if not (liquidDrop and liquidDrop.Parent == holder) then
+            if liquidDrop then pcall(function() liquidDrop:Destroy() end) end
+            liquidDrop = Instance.new("Frame")
+            liquidDrop.Name = "YYLiquidDrop"
+            liquidDrop.BackgroundColor3 = Color3.new(1, 1, 1)
+            liquidDrop.BorderSizePixel = 0
+            liquidDrop.Active = false
+            liquidDrop.ZIndex = (TabList.ZIndex or 1) + 5
+            local c = Instance.new("UICorner") c.CornerRadius = UDim.new(1, 0) c.Parent = liquidDrop
+            local st = Instance.new("UIStroke")
+            st.Color = Color3.new(1, 1, 1)
+            st.Thickness = 1.5
+            st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+            local g = Instance.new("UIGradient") g.Rotation = 120 g.Color = liquidRimColors() g.Transparency = glassRimSeq() g.Parent = st
+            st.Parent = liquidDrop
+            liquidDrop.Parent = holder
+        end
+        local d = liquidDrop
+        local top = math.min(pa.Y, pb.Y)
+        local bottom = math.max(pa.Y + sa.Y, pb.Y + sb.Y)
+        local x, w = math.min(pa.X, pb.X), math.max(sa.X, sb.X)
+        d.Position = UDim2.fromOffset(pa.X, pa.Y)
+        d.Size = UDim2.fromOffset(sa.X, sa.Y)
+        d.BackgroundTransparency = 0.8
+        d.Visible = true
+        local tw1 = TweenService:Create(d, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+            { Position = UDim2.fromOffset(x, top), Size = UDim2.fromOffset(w, bottom - top) })
+        local tw2 = TweenService:Create(d, TweenInfo.new(0.26, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+            { Position = UDim2.fromOffset(pb.X, pb.Y), Size = UDim2.fromOffset(sb.X, sb.Y) })
+        local tw3 = TweenService:Create(d, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+            { BackgroundTransparency = 1 })
+        d:SetAttribute("YYDropRun", (d:GetAttribute("YYDropRun") or 0) + 1)
+        local run = d:GetAttribute("YYDropRun")
+        tw1.Completed:Connect(function() if d:GetAttribute("YYDropRun") == run then tw2:Play() end end)
+        tw2.Completed:Connect(function() if d:GetAttribute("YYDropRun") == run then tw3:Play() end end)
+        tw3.Completed:Connect(function() if d:GetAttribute("YYDropRun") == run then d.Visible = false end end)
+        tw1:Play()
+    end
     local function glassDecor(obj, on)
         local rim, sheen = obj:FindFirstChild("YYGlassRim"), obj:FindFirstChild("YYGlassSheen")
         if not on then
@@ -1066,6 +1170,7 @@
             local g = Instance.new("UIGradient")
             g.Rotation = 120
             g.Transparency = glassRimSeq()
+            g.Color = liquidRimColors() -- 21/12 Liquid Glass: borde con brillo arcoiris (estatico, sin loops)
             g.Parent = rim
             rim.Parent = obj
         end
@@ -1295,8 +1400,10 @@
             if fw and fw.Parent then
                 pcall(glassOne, fw)
                 for _, obj in ipairs(fw:GetDescendants()) do pcall(glassOne, obj) end
+                pcall(liquidSkin, fw, Theme.Glass ~= nil)
             end
         end
+        if not Theme.Glass and liquidDrop then pcall(function() liquidDrop:Destroy() end) liquidDrop = nil end
         if Theme.Glass and not glassConn then
             glassConn = Main.DescendantAdded:Connect(function(obj)
                 task.defer(function() if Theme.Glass and obj.Parent then pcall(glassOne, obj) end end)
@@ -1370,6 +1477,8 @@
     mk("UIPadding", {PaddingTop = UDim.new(0, 0), PaddingLeft = UDim.new(0, 0), PaddingRight = UDim.new(0, 0), PaddingBottom = UDim.new(0, 0)}, ContentArea)
 
     Window = setmetatable({}, ZeroUI)
+    Window._GlassSkinFloat = glassSkinFloat -- 21/12 Liquid Glass (definidas mas arriba, antes de existir Window)
+    Window._LiquidTab = liquidTab
     Window.OnClose = nil
     Window.Tabs = {}
     YinYang.Kit.Tabs = function() return Window.Tabs end -- la Guía usa los íconos de cada pestaña con el tema activo

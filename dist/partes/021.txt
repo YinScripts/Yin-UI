@@ -1,4 +1,145 @@
-h] or themedTabIcons[nameSpanish] or iconAsset
+ if navCloseBtn then navCloseBtn.Visible = Window.CompactNavigation == true end
+            ContentArea.Size = UDim2.new(1, -110, 1, 0)
+            ContentArea.Position = UDim2.new(0, 110, 0, 0)
+            TabCarousel.Visible = false
+            TabList.Visible = true
+            TabListArt.Visible = true
+            TabListDivider.Visible = false -- v15: sin línea divisoria
+            TabListDividerGlow.Visible = false
+
+            for _, tab in ipairs(Window.Tabs) do
+                if tab.Button then
+                    tab.Button.Parent = TabList
+                    tab.Button.Size = UDim2.new(1, 0, 0, 32)
+                    tab.Button.AnchorPoint = Vector2.new(0, 0)
+                    tab.Button.Rotation = -3
+                    tab.Button.Text = ""
+                    tab.Button.TextXAlignment = Enum.TextXAlignment.Left
+                    tab.Button.ZIndex = 8
+                    tab.Button.BackgroundTransparency = Theme.TransparentTabs and 1 or 0
+                end
+                if tab.IconLabel then
+                    local iconSize = math.clamp(tonumber((Theme.IconSizes or {}).Tab) or 24, 12, 32)
+                    tab.IconLabel.Size = UDim2.fromOffset(iconSize, iconSize)
+                    tab.IconLabel.Position = UDim2.new(0, 7, 0.5, -(iconSize / 2))
+                    tab.IconLabel.ZIndex = 9
+                    tab.IconLabel.Rotation = 0
+                    tab.IconLabel.Visible = true
+                end
+                if tab.NameLabel then
+                    tab.NameLabel.Visible = true
+                end
+                if tab.SpotifyMark then
+                    tab.SpotifyMark.Visible = (tab.NameSpanish == "Spotify")
+                end
+            end
+            for _, item in ipairs(TabIconCarousel.Items) do
+                if item.Scale then item.Scale.Scale = 1 end
+            end
+            resetScrollTop(TabList)
+            TabIconCarousel.Offset = 0
+            TabIconCarousel.Velocity = 0
+            TabIconCarousel.Anim = nil
+            TabIconCarousel.Spin = 0
+            applyTabCarouselSpin()
+        end
+    end
+
+    function Window:SetTabIconLayout(layout)
+        local mode = layout == "Carousel" and "Carousel" or "Original"
+        SavedConfig.TabIconLayout = mode
+        self.TabIconLayout = mode
+        SaveConfig()
+        self._RefreshTabIconLayout()
+    end
+
+    TabCarouselViewport:GetPropertyChangedSignal("AbsoluteSize"):Connect(relayoutTabCarousel)
+
+    track(UserInputService.InputChanged:Connect(function(input)
+        if not TabIconCarousel.Enabled or not carouselPress then return end
+
+        local pressType = carouselPress.Input.UserInputType
+        local inputType = input.UserInputType
+        local matches = (inputType == Enum.UserInputType.MouseMovement and pressType == Enum.UserInputType.MouseButton1)
+            or (inputType == Enum.UserInputType.Touch and pressType == Enum.UserInputType.Touch)
+        if not matches then return end
+
+        local x = input.Position.X
+        local dxScreen = x - carouselPress.LastX
+        if not carouselPress.Moved and math.abs(x - carouselPress.StartX) > TAB_DRAG_THRESHOLD * tabCarouselScale() then
+            carouselPress.Moved = true
+        end
+
+        if carouselPress.Moved then
+            local now = os.clock()
+            local dt = math.max(now - carouselPress.LastT, 1 / 240)
+            local dx = dxScreen / tabCarouselScale()
+            TabIconCarousel.Offset = TabIconCarousel.Offset - dx
+            TabIconCarousel.Velocity = TabIconCarousel.Velocity * 0.5 + (-dx / dt) * 0.5
+            carouselPress.LastT = now
+            renderTabCarousel()
+        end
+        carouselPress.LastX = x
+    end))
+
+    track(UserInputService.InputEnded:Connect(function(input)
+        if not TabIconCarousel.Enabled or not carouselPress then return end
+        if input.UserInputType ~= carouselPress.Input.UserInputType then return end
+
+        local finished = carouselPress
+        carouselPress = nil
+
+        if finished.Moved then
+            if os.clock() - finished.LastT > 0.08 then
+                TabIconCarousel.Velocity = 0
+            end
+        elseif finished.Item and finished.Item.Select then
+            finished.Item.Select()
+        end
+    end))
+
+    track(RunService.Heartbeat:Connect(function(dt)
+        if not TabIconCarousel.Enabled then return end
+
+        if TabIconCarousel.Spin ~= 0 then
+            TabIconCarousel.Spin = TabIconCarousel.Spin * math.exp(-TAB_SPIN_DECAY * dt)
+            if math.abs(TabIconCarousel.Spin) < 0.05 then TabIconCarousel.Spin = 0 end
+            applyTabCarouselSpin()
+        end
+
+        if carouselPress and carouselPress.Moved then return end
+
+        local anim = TabIconCarousel.Anim
+        if anim then
+            local t = math.min((os.clock() - anim.T0) / anim.Dur, 1)
+            local eased = 1 - (1 - t) ^ 3
+            TabIconCarousel.Offset = anim.From + (anim.To - anim.From) * eased
+            if t >= 1 then TabIconCarousel.Anim = nil end
+            renderTabCarousel()
+        elseif math.abs(TabIconCarousel.Velocity) > 8 then
+            TabIconCarousel.Offset = TabIconCarousel.Offset + TabIconCarousel.Velocity * dt
+            TabIconCarousel.Velocity = TabIconCarousel.Velocity * math.exp(-TAB_FRICTION * dt)
+            renderTabCarousel()
+        elseif TabIconCarousel.Velocity ~= 0 then
+            TabIconCarousel.Velocity = 0
+        end
+    end))
+
+    function Window:CreateTab(nameSpanish, nameEnglishOrIcon, iconAsset)
+        local nameEnglish = nameSpanish
+        if nameEnglishOrIcon and string.find(nameEnglishOrIcon, "rbxassetid") then
+            iconAsset = nameEnglishOrIcon
+            nameEnglish = nameSpanish
+        elseif nameEnglishOrIcon then
+            nameEnglish = nameEnglishOrIcon
+        end
+        
+        local displayName = GetText(nameSpanish, nameEnglish)
+
+        local defaultIconAsset = iconAsset
+        local themedTabIcons = ThemeTabIcons[Theme.ThemeName]
+        if themedTabIcons then
+            iconAsset = themedTabIcons[nameEnglish] or themedTabIcons[nameSpanish] or iconAsset
         end
         
         local TabButton = mk("TextButton", {
@@ -565,6 +706,7 @@ h] or themedTabIcons[nameSpanish] or iconAsset
             if Window._RefreshCompactNavigation then Window._RefreshCompactNavigation() end
             if Window._DecorateActiveTab then pcall(Window._DecorateActiveTab, Tab) end
             if not wasOpen and Window._AnimateTabSwitch then pcall(Window._AnimateTabSwitch, prevTab, Tab) end
+            if not wasOpen and Window._LiquidTab then pcall(Window._LiquidTab, prevTab, Tab) end
         end
 
         TabButton.MouseButton1Click:Connect(function()
@@ -766,125 +908,4 @@ h] or themedTabIcons[nameSpanish] or iconAsset
                 for _, row in ipairs(_dialFavRows) do pcall(function() row.Holder:Destroy() end) end
                 _dialFavRows = {}
                 if _linkedSliderFavRow then
-                    pcall(function() _linkedSliderFavRow.Holder:Destroy() end)
-                    _linkedSliderFavRow = nil
-                end
-
-                if isFavorite and AutoTabFavoritosRef then
-                    favRow = AutoTabFavoritosRef:CreateToggle(textSpanish, textEnglish, state, function(newState)
-                        state = newState
-                        tog.SetValue(newState)
-                        pcall(cb, newState)
-                    end, true)
-                    favRow.Holder:SetAttribute("YYFavTab", nameSpanish) -- sección de Favo = pestaña de origen
-                    Window._AddFavoriteFloatControls(
-                        favRow.Holder, toggleFloating, toggleLock,
-                        function() return isFloating end,
-                        function() return isLocked end,
-                        function(refresh) table.insert(favoriteControlRefreshers, refresh) end
-                    )
-
-                    if _linkedSliderRef then
-                        local liveValue = _linkedSliderRef._value or 50
-                        if type(_linkedSliderRef.Get) == "function" then
-                            local okGet, gotValue = pcall(_linkedSliderRef.Get)
-                            if okGet and type(gotValue) == "number" then liveValue = gotValue end
-                        end
-                        _linkedSliderFavRow = AutoTabFavoritosRef:CreateSlider(
-                            _linkedSliderRef._labelES or "Slider",
-                            _linkedSliderRef._min     or 0,
-                            _linkedSliderRef._max     or 100,
-                            liveValue,
-                            function(newVal)
-                                _linkedSliderRef._value = newVal
-                                if _linkedSliderRef._callback then
-                                    pcall(_linkedSliderRef._callback, newVal)
-                                end
-                            end,
-                            true
-                        )
-                        pcall(function() _linkedSliderFavRow.Holder:SetAttribute("YYFavTab", nameSpanish) end)
-                    end
-                    -- Arreglo (Nick: "al poner una opción en favoritos no trae sus sliders"): también se copian los
-                    -- sliders del tambor (LinkDial), que es como el script une cada toggle con sus sliders.
-                    for _, entry in ipairs(_dialList or {}) do
-                        local src = type(entry) == "table" and entry.Slider
-                        if type(src) == "table" and src ~= _linkedSliderRef then
-                            local liveValue = src._value or src._min or 0
-                            if type(src.Get) == "function" then
-                                local okGet, gotValue = pcall(src.Get)
-                                if okGet and type(gotValue) == "number" then liveValue = gotValue end
-                            end
-                            local okRow, row = pcall(function()
-                                return AutoTabFavoritosRef:CreateSlider(src._labelES or "Slider", src._min or 0, src._max or 100,
-                                    liveValue, function(newVal)
-                                        if type(src.Set) == "function" then pcall(src.Set, newVal) end
-                                        src._value = newVal
-                                        if src._callback then pcall(src._callback, newVal) end
-                                    end, true)
-                            end)
-                            if okRow and type(row) == "table" and row.Holder then
-                                row.Holder:SetAttribute("YYFavTab", nameSpanish)
-                                table.insert(_dialFavRows, row)
-                            end
-                        end
-                    end
-                end
-            end
-
-            FavBtn.MouseButton1Click:Connect(function()
-                playSound(Sounds.Click, 0.5)
-                isFavorite = not isFavorite
-                FavBtn.Image = isFavorite and "rbxassetid://113655648685815" or "rbxassetid://90877976276431"
-                SavedFavoriteIds[favId] = isFavorite or nil
-                syncFavoriteRow()
-                SyncFavoritesToConfig()
-            end)
-
-            local comboMember = {
-                Initial = displayText:sub(1, 1):upper(),
-                DisplayName = displayText,
-                GetState = function() return state end,
-                SetState = function(newState)
-                    state = newState
-                    tog.SetValue(newState)
-                    pcall(cb, newState)
-                end,
-            }
-
-            ComboBtn.MouseButton1Click:Connect(function()
-                playSound(Sounds.Click, 0.5)
-                isInCombo = not isInCombo
-                ComboBtn.ImageColor3 = isInCombo and Theme.Accent or Theme.TextDim
-                ComboBtn:SetAttribute("ThemeImageRole", isInCombo and "Accent" or "TextDim")
-                if isInCombo then
-                    Window.AddComboMember(comboMember)
-                else
-                    Window.RemoveComboMember(comboMember)
-                end
-            end)
-
-            Window.RegisterKeybind(favId, KeybindBtn, function()
-                state = not state
-                tog.SetValue(state)
-                if favRow and favRow.SetValue then
-                    favRow.SetValue(state)
-                end
-                pcall(cb, state)
-            end)
-            KeybindBtn.MouseButton1Click:Connect(function()
-                Window.BeginKeybindCapture(Window.Keybinds[favId])
-            end)
-
-            tog.LinkSlider = function(self, sliderObj)
-                _linkedSliderRef = sliderObj
-                if isFavorite then
-                    syncFavoriteRow()
-                end
-            end
-
-            HolderClick.Size = hasCredit and UDim2.new(1, 0, 0, credZoneH) or UDim2.new(1, -206, 1, 0)
-
-            -- Tarjeta de dos zonas: nombre a la izquierda y controles a la derecha.
-            if not hasCredit then
-                Holder.ClipsDescendants =
+       

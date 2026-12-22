@@ -1,4 +1,134 @@
-ntry.obj.Parent then style(entry.obj,entry.role) end end
+= 13,
+                TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 13,
+            })
+            artTitle:SetAttribute("IgnoreTextEffect", true)
+            local viewBtn = mk("TextButton", {
+                Parent = bar, Size = UDim2.fromOffset(128, 28), AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -6, 0.5, 0),
+                BackgroundColor3 = Theme.Accent, Text = GetText("Ver en grande", "View large"), TextColor3 = Theme.AccentText,
+                Font = Enum.Font.GothamBlack, TextSize = 11, AutoButtonColor = false, Visible = false, ZIndex = 13,
+            })
+            viewBtn:SetAttribute("ThemeRole", "Accent")
+            viewBtn:SetAttribute("ThemeTextRole", "AccentText")
+            viewBtn:SetAttribute("TextSpanish", "Ver en grande")
+            viewBtn:SetAttribute("TextEnglish", "View large")
+            mk("UIPadding", {Parent = viewBtn, PaddingLeft = UDim.new(0, 18)})
+            RowKit.IconAt(viewBtn, 100435796827759, 13, UDim2.new(0, -6, 0.5, -6), 14, "AccentText")
+            viewBtn:SetAttribute("IgnoreTextEffect", true)
+            corner(viewBtn, 999)
+            RowKit.Control(viewBtn, true)
+            viewBtn.MouseButton1Click:Connect(function()
+                playSound(Sounds.Click, 0.5)
+                FA.open(ArtImage.Image, artTitle.Text)
+            end)
+
+            local function setArtStatus(es, en)
+                ArtStatus.Text = GetText(es, en)
+                ArtStatus:SetAttribute("TextSpanish", es)
+                ArtStatus:SetAttribute("TextEnglish", en)
+            end
+
+            task.spawn(function()
+                if not fanArtExecutorOk then
+                    shimmerTween:Cancel()
+                    setArtStatus("Tu ejecutor no soporta la descarga de imágenes", "Your executor does not support image downloads")
+                    return
+                end
+
+                local assetId = nil
+                pcall(function()
+                    local needDownload = true
+                    local cachedOk, cachedExists = pcall(isfile, art.name)
+                    if cachedOk and cachedExists then
+                        needDownload = false
+                        if type(readfile) == "function" then
+                            local readOk, cachedData = pcall(readfile, art.name)
+                            if not (readOk and fanArtLooksLikeImage(cachedData)) then
+                                needDownload = true
+                            end
+                        end
+                    end
+
+                    if needDownload then
+                        local dlOk, data = pcall(game.HttpGet, game, art.url, true)
+                        if not dlOk or not fanArtLooksLikeImage(data) then return end
+                        local writeOk = pcall(writefile, art.name, data)
+                        if not writeOk then return end
+                    end
+
+                    local assetOk, result = pcall(getcustomasset, art.name)
+                    if assetOk and type(result) == "string" and result ~= "" then
+                        assetId = result
+                    end
+                end)
+
+                shimmerTween:Cancel()
+                if assetId then
+                    ArtImage.Image = assetId
+                    Ambient.Image = assetId
+                    ArtImage.Visible = true
+                    ArtStatus.Visible = false
+                    Skeleton.Visible = false
+                    viewBtn.Visible = true
+                else
+                    setArtStatus("No se pudo cargar la imagen", "Could not load the image")
+                end
+            end)
+        end
+        return TabFanArt
+    end
+    if options.FanArt == true then Window:CreateFanArtTab() end
+
+    -- Comunidad puede desactivarse pasando Comunidad=false a CreateWindow.
+if options.Comunidad ~= false then
+    local okCommunity, communityError = pcall(function()
+        local makeCommunityTab = (function()
+-- Pestaña Comunidad: el host suministra transporte y conversión de ajustes.
+return function(window, opts)
+    assert(type(window) == "table" and type(window.CreateTab) == "function", "Falta ventana Yin-UI")
+    opts = opts or {}
+    assert(type(opts.request) == "function", "Falta transporte HTTP")
+    assert(type(opts.apiUrl) == "string" and opts.apiUrl ~= "", "Falta URL de Comunidad")
+    local player = game:GetService("Players").LocalPlayer
+    local http = game:GetService("HttpService")
+    local tab = window:CreateTab("Comu", "Community", "rbxassetid://82910060656954")
+    local page = tab.Page
+    local root = Instance.new("Frame")
+    root.Name = "YinCommunity"
+    root.Size = UDim2.new(1, -12, 0, 0)
+    root.AutomaticSize = Enum.AutomaticSize.Y
+    root.BackgroundTransparency = 1
+    root.LayoutOrder = 1
+    root.ZIndex = 9
+    root.Parent = page
+    local layout = Instance.new("UIListLayout")
+    layout.Padding = UDim.new(0, 8)
+    layout.SortOrder = Enum.SortOrder.LayoutOrder
+    layout.Parent = root
+    local order = 0
+    local themed={}
+    local function style(obj,role)
+        local found=false
+        for _,entry in ipairs(themed) do if entry.obj==obj then entry.role=role;found=true;break end end
+        if not found then themed[#themed+1]={obj=obj,role=role} end
+        if type(opts.getTheme)~="function" then return end
+        local ok,t=pcall(opts.getTheme);if not ok or type(t)~="table" then return end
+        if role=="accent" then obj.BackgroundColor3=t.Accent;obj.TextColor3=t.AccentText or t.Text
+        elseif role=="navactive" then obj.BackgroundColor3=t.TabActive or t.Accent;obj.TextColor3=t.Text
+        elseif role=="nav" then obj.BackgroundColor3=t.Background;obj.TextColor3=t.Text
+        elseif role=="marker" then obj.BackgroundColor3=t.Accent
+        elseif role=="accentstroke" then obj.Color=t.Accent
+        elseif role=="button" then obj.BackgroundColor3=t.Secondary;obj.TextColor3=t.Text
+        elseif role=="input" then obj.BackgroundColor3=t.Secondary;obj.TextColor3=t.Text;obj.PlaceholderColor3=t.TextDim
+        elseif role=="card" then obj.BackgroundColor3=t.Secondary
+        elseif role=="stroke" then obj.Color=t.Stroke
+        elseif role=="notice" then obj.BackgroundColor3=t.Secondary;obj.TextColor3=t.TextDim
+        elseif role=="bar" then obj.BackgroundColor3=t.Background
+        elseif role=="text" then obj.TextColor3=t.Text
+        elseif role=="dim" then obj.TextColor3=t.TextDim end
+    end
+    local function refreshTheme()
+        local old=themed;themed={}
+        for _,entry in ipairs(old) do if entry.obj.Parent then style(entry.obj,entry.role) end end
     end
     local function add(class, properties, parent)
         local obj = Instance.new(class)
@@ -534,122 +664,4 @@ ntry.obj.Parent then style(entry.obj,entry.role) end end
     -- Administración programática para herramientas del propietario, sin botón público en el feed.
     function tab:SetCommunityAdminKey(value)
         adminKey=type(value)=="string" and value~="" and value or nil
-        showPosts()
-    end
-    local function paintChips()
-        for _,c in ipairs(categoryChips) do style(c.button,c.id==category and "accent" or "button") end
-    end
-    local function setCategory(id)
-        category=id
-        paintChips()
-        statsGroupButton.Visible=category=="config"
-        modeButton.Visible=category=="toggle";builtinButton.Visible=category=="toggle" and mode=="builtin";codeBox.Visible=category=="toggle" and mode=="code"
-        logoButton.Visible=category=="logo"
-        codeViewer.Text="";codeViewer.Visible=false;copyCode.Visible=false;hideCode.Visible=false
-    end
-    logoButton.MouseButton1Click:Connect(function()
-        if type(opts.listLogos)~="function" then return end
-        local ok,list=pcall(opts.listLogos)
-        if not ok or type(list)~="table" or #list==0 then say("Todavía no creaste logos (pestaña Logo > Estudio).","You haven't made any logos yet (Logo tab > Studio).");return end
-        logoIndex=logoIndex % #list + 1
-        selectedLogo=list[logoIndex].id
-        tr(logoButton,"Logo: "..tostring(list[logoIndex].name),"Logo: "..tostring(list[logoIndex].name))
-        if name.Text:match("^%s*$") then name.Text=tostring(list[logoIndex].name) end
-    end)
-    for _,c in ipairs(categoryChips) do
-        c.button.MouseButton1Click:Connect(function() if not busy then setCategory(c.id) end end)
-    end
-    paintChips()
-    refresh.MouseButton1Click:Connect(function() showPosts() end)
-    publish.MouseButton1Click:Connect(function()
-        if busy then return end
-        if type(opts.capture) ~= "function" then say("Publicar todavía no está disponible.","Publishing is not available yet."); return end
-        if name.Text:match("^%s*$") then say("Escribí un nombre.","Write a name."); return end
-        local action=mode=="visual" and {type="visual"} or (mode=="builtin" and {type="builtin",id=selectedBuiltin} or {type="code",code=codeBox.Text})
-        if category=="config" then action={stats=true,group=statsGroup} end
-        if category=="logo" then
-            if not selectedLogo then say("Elegí cuál de tus logos compartir.","Pick which of your logos to share.") return end
-            action={id=selectedLogo}
-        end
-        local ok,data,reason=pcall(opts.capture,category,action)
-        if not ok or type(data) ~= "table" then if ok and type(reason)=="string" then say(reason,reason) else say("No se pudieron leer los ajustes.","Couldn't read the settings.") end; return end
-        local encodedOk,encoded=pcall(function() return http:JSONEncode(data) end)
-        if not encodedOk or #encoded>15000 then say("La selección es demasiado grande para publicar.","The selection is too big to publish.");return end
-        local body={title=name.Text,description=description.Text,author=player.Name,authorId=tostring(player.UserId),
-            category=category=="logo" and "other" or category,image=image.Text,data=data}
-        busy=true
-        say("Publicando...","Publishing...")
-        task.spawn(function()
-            local success,created=pcall(call,"POST","/posts",body)
-            if success and type(created)=="table" and type(created.id)=="string" and type(created.ownerToken)=="string" then
-                ownerTokens[created.id]=created.ownerToken;saveTokens()
-            end
-            if not root.Parent then return end
-            busy=false
-            if success then say("Publicado.","Published.") else say("No se pudo publicar. Revisá los datos.","Couldn't publish. Check the data.") end
-            if success then filter=category=="logo" and "other" or category;showComposer(false);showPosts() end
-        end)
-    end)
-    showPosts()
-    return tab
-end
-
-        end)()
-        local makeThemeAdapter = (function()
--- Adaptador de datos de temas. El host decide cómo guardar y aplicar.
-return function(host)
-    assert(type(host) == "table", "Falta adaptador de Yin-UI")
-    local keys = {"Background", "Secondary", "AccentOff", "Text", "TextDim", "Stroke", "Accent", "ToggleOn"}
-    local function cleanName(value)
-        if type(value) ~= "string" or #value > 48 or value:find("[%c]") then return nil end
-        value = value:match("^%s*(.-)%s*$")
-        if value == "" then return nil end
-        return value
-    end
-    local function image(value)
-        if value == nil or value == "" then return "" end
-        if type(value) ~= "string" or #value > 500 then return nil end
-        if value:match("^%d+$") or value:match("^rbxassetid://%d+$") then return value end
-        return nil
-    end
-    local function asset(value)
-        if value == nil or value == "" then return "" end
-        if type(value) ~= "string" or #value > 50 then return nil end
-        if value:match("^%d+$") or value:match("^rbxassetid://%d+$") then return value end
-        return nil
-    end
-    local function normalize(data)
-        if type(data) ~= "table" or type(data.Palette) ~= "table" then return nil, "Paleta inválida" end
-        local palette = {}
-        for _, key in ipairs(keys) do
-            local color = data.Palette[key]
-            if type(color) ~= "table" then return nil, "Falta un color" end
-            local copy = {}
-            for i = 1, 3 do
-                local value = color[i]
-                if type(value) ~= "number" or value ~= value or value < 0 or value > 255 or value % 1 ~= 0 then
-                    return nil, "Color inválido"
-                end
-                copy[i] = value
-            end
-            palette[key] = copy
-        end
-        local background = image(data.Background)
-        local sound, video = asset(data.Sound), asset(data.Video)
-        if background == nil or sound == nil or video == nil then return nil, "Recurso no compartible" end
-        local volume = data.VideoVolume
-        if volume ~= nil and (type(volume) ~= "number" or volume ~= volume or volume < 0 or volume > 1) then
-            return nil, "Volumen inválido"
-        end
-        local icons, count = {}, 0
-        if data.TabIcons ~= nil then
-            if type(data.TabIcons) ~= "table" then return nil, "Íconos inválidos" end
-            for key, value in pairs(data.TabIcons) do
-                count = count + 1
-                if count > 64 or type(key) ~= "string" or #key > 64 or key:find("[%c]") then return nil, "Íconos inválidos" end
-                local id = asset(value)
-                if id == nil then return nil, "Ícono no compartible" end
-                icons[key] = id
-            end
-        end
-        return {Palette=palette, Background=background, So
+     

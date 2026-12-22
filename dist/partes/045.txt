@@ -1,4 +1,168 @@
-,
+
+        ZIndex = 52,
+    })
+    corner(FavPage.Back, 999)
+    FavPage.MiniPlay = mk("TextButton", {
+        Parent = FavPage.TopBar,
+        Size = UDim2.fromOffset(34, 34),
+        Position = UDim2.new(0, 54, 0.5, -17),
+        BackgroundColor3 = spotifyGreen,
+        BorderSizePixel = 0,
+        Text = "",
+        AutoButtonColor = false,
+        Visible = false,
+        ZIndex = 52,
+    })
+    corner(FavPage.MiniPlay, 999)
+    FavPage.MiniIcon = mk("ImageLabel", {
+        Parent = FavPage.MiniPlay,
+        Size = UDim2.fromOffset(15, 15),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.new(0.5, 0, 0.5, 0),
+        BackgroundTransparency = 1,
+        Image = FavPage.PLAY,
+        ImageColor3 = Color3.fromRGB(0, 0, 0),
+        ScaleType = Enum.ScaleType.Fit,
+        ZIndex = 53,
+    })
+    FavPage.MiniTitle = mk("TextLabel", {
+        Parent = FavPage.TopBar,
+        Size = UDim2.new(1, -110, 1, 0),
+        Position = UDim2.new(0, 98, 0, 0),
+        BackgroundTransparency = 1,
+        Text = "",
+        Font = Enum.Font.GothamBold,
+        TextSize = 17,
+        TextColor3 = Color3.fromRGB(255, 255, 255),
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        Visible = false,
+        ZIndex = 52,
+    })
+    FavPage.text(FavPage.MiniTitle, "Canciones que te gustan", "Liked Songs")
+
+    FavPage.layout = function()
+        local w = spotifyLogicalSize(FavPage.Root).X
+        if w <= 0 then
+            return
+        end
+        local narrow = w < 520
+        local inset = Window.CompactNavigation and 60 or 0
+        FavPage.Back.Position = UDim2.new(0, 12 + inset, 0.5, -16)
+        FavPage.MiniPlay.Position = UDim2.new(0, 54 + inset, 0.5, -17)
+        FavPage.MiniTitle.Position = UDim2.new(0, 98 + inset, 0, 0)
+        FavPage.MiniTitle.Size = UDim2.new(1, -110 - inset, 1, 0)
+        local cover = narrow and 104 or 136
+        FavPage.Cover.Size = UDim2.fromOffset(cover, cover)
+        FavPage.Cover.AnchorPoint = Vector2.new(0, 0)
+        FavPage.Cover.Position = UDim2.fromOffset(20, 64)
+        FavPage.Info.AnchorPoint = Vector2.new(0, 0)
+        FavPage.Info.Position = UDim2.fromOffset(20 + cover + 16, 64)
+        FavPage.Info.Size = UDim2.new(1, -(20 + cover + 16 + 16), 0, cover)
+        FavPage.Title.TextSize = narrow and 22 or (w < 760 and 30 or 38)
+        FavPage.Title.Size = UDim2.new(1, 0, 0, math.max(40, cover - 64))
+        FavPage.Kind.Position = UDim2.new(0, 0, 0, narrow and 2 or 14)
+        FavPage.SearchBox.Size = UDim2.fromOffset(narrow and math.clamp(w - 190, 70, 140) or 210, 32)
+        FavPage.HeadTime.Visible = not narrow
+    end
+    FavPage.Root:GetPropertyChangedSignal("AbsoluteSize"):Connect(FavPage.layout)
+    if Window._SpotifyAmbient then
+        Window._SpotifyAmbient.LayoutFavorites = function()
+            if FavPage.open then FavPage.layout() end
+        end
+    end
+
+    FavPage.Scroll:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+        local y = FavPage.Scroll.CanvasPosition.Y
+        local solid = y > FavPage.HERO_H - 40
+        FavPage.TopBar.BackgroundTransparency = solid and 0.35 or math.clamp(1 - 0.65 * (y / (FavPage.HERO_H - 40)), 0.35, 1)
+        FavPage.MiniPlay.Visible = solid and FavPage.PlayAll.Visible
+        FavPage.MiniTitle.Visible = solid
+    end)
+
+    FavPage.isCurrent = function(index)
+        return SpotifyState.CurrentTrack ~= nil and SpotifyState.SelectedIndex == index
+    end
+
+    FavPage.paintRow = function(row)
+        local current = FavPage.isCurrent(row.Index)
+        local playing = current and SpotifyState.IsPlaying and SpotifyState.CurrentSound ~= nil
+        row.Title.TextColor3 = current and spotifyGreen or spotifyText
+        row.Number.TextColor3 = current and spotifyGreen or Color3.fromRGB(179, 179, 179)
+        row.Number.Visible = not playing and not row.Hover
+        row.Bars.Visible = playing and not row.Hover
+        row.HoverIcon.Visible = row.Hover == true
+        row.HoverIcon.Image = playing and FavPage.PAUSE or FavPage.PLAY
+    end
+
+    FavPage.paint = function()
+        for _, row in ipairs(FavPage.rows) do
+            FavPage.paintRow(row)
+        end
+        local playingFav = SpotifyState.CurrentSound ~= nil and SpotifyState.IsPlaying and isLiked(SpotifyState.SelectedIndex)
+        FavPage.PlayIcon.Image = playingFav and FavPage.PAUSE or FavPage.PLAY
+        FavPage.MiniIcon.Image = FavPage.PlayIcon.Image
+        local shuffle = SpotifyState.Shuffle == true
+        FavPage.ShuffleBtn.TextColor3 = shuffle and spotifyGreen or Color3.fromRGB(179, 179, 179)
+        FavPage.ShuffleDot.Visible = shuffle
+    end
+
+    FavPage.toggleRow = function(index)
+        if FavPage.isCurrent(index) and SpotifyState.CurrentSound then
+            SpotifyState.FavQueue = true
+            togglePlayback()
+        else
+            FavPage.play(index)
+        end
+    end
+
+    FavPage.makeRow = function(index, position)
+        local song = SpotifyState.Catalog[index]
+        if not song then
+            return
+        end
+        local Row = mk("TextButton", {
+            Parent = FavPage.Body,
+            Size = UDim2.new(1, 0, 0, 58),
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            BackgroundTransparency = 1,
+            BorderSizePixel = 0,
+            Text = "",
+            AutoButtonColor = false,
+            LayoutOrder = position,
+            ZIndex = 42,
+        })
+        corner(Row, 6)
+
+        local Number = mk("TextLabel", {
+            Parent = Row,
+            Size = UDim2.fromOffset(24, 58),
+            Position = UDim2.new(0, 12, 0, 0),
+            BackgroundTransparency = 1,
+            Text = tostring(position),
+            Font = Enum.Font.GothamMedium,
+            TextSize = 14,
+            TextColor3 = Color3.fromRGB(179, 179, 179),
+            ZIndex = 43,
+        })
+        local HoverIcon = mk("ImageLabel", {
+            Parent = Row,
+            Size = UDim2.fromOffset(14, 14),
+            Position = UDim2.new(0, 17, 0.5, -7),
+            BackgroundTransparency = 1,
+            Image = FavPage.PLAY,
+            ImageColor3 = Color3.fromRGB(255, 255, 255),
+            ScaleType = Enum.ScaleType.Fit,
+            Visible = false,
+            ZIndex = 43,
+        })
+        local Bars = mk("Frame", {
+            Parent = Row,
+            Size = UDim2.fromOffset(14, 14),
+            Position = UDim2.new(0, 17, 0.5, -7),
+            BackgroundTransparency = 1,
+            Visible = false,
+            ZIndex = 43,
         })
         local bars = {}
         for b = 1, 3 do
@@ -898,134 +1062,4 @@ clearSongRows = function()
             corner(bar, 12)
             local artTitle = mk("TextLabel", {
                 Parent = bar, Size = UDim2.new(1, -150, 1, 0), Position = UDim2.new(0, 12, 0, 0), BackgroundTransparency = 1,
-                Text = "Fan Art #" .. artIndex, TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBlack, TextSize = 13,
-                TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 13,
-            })
-            artTitle:SetAttribute("IgnoreTextEffect", true)
-            local viewBtn = mk("TextButton", {
-                Parent = bar, Size = UDim2.fromOffset(128, 28), AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -6, 0.5, 0),
-                BackgroundColor3 = Theme.Accent, Text = GetText("Ver en grande", "View large"), TextColor3 = Theme.AccentText,
-                Font = Enum.Font.GothamBlack, TextSize = 11, AutoButtonColor = false, Visible = false, ZIndex = 13,
-            })
-            viewBtn:SetAttribute("ThemeRole", "Accent")
-            viewBtn:SetAttribute("ThemeTextRole", "AccentText")
-            viewBtn:SetAttribute("TextSpanish", "Ver en grande")
-            viewBtn:SetAttribute("TextEnglish", "View large")
-            mk("UIPadding", {Parent = viewBtn, PaddingLeft = UDim.new(0, 18)})
-            RowKit.IconAt(viewBtn, 100435796827759, 13, UDim2.new(0, -6, 0.5, -6), 14, "AccentText")
-            viewBtn:SetAttribute("IgnoreTextEffect", true)
-            corner(viewBtn, 999)
-            RowKit.Control(viewBtn, true)
-            viewBtn.MouseButton1Click:Connect(function()
-                playSound(Sounds.Click, 0.5)
-                FA.open(ArtImage.Image, artTitle.Text)
-            end)
-
-            local function setArtStatus(es, en)
-                ArtStatus.Text = GetText(es, en)
-                ArtStatus:SetAttribute("TextSpanish", es)
-                ArtStatus:SetAttribute("TextEnglish", en)
-            end
-
-            task.spawn(function()
-                if not fanArtExecutorOk then
-                    shimmerTween:Cancel()
-                    setArtStatus("Tu ejecutor no soporta la descarga de imágenes", "Your executor does not support image downloads")
-                    return
-                end
-
-                local assetId = nil
-                pcall(function()
-                    local needDownload = true
-                    local cachedOk, cachedExists = pcall(isfile, art.name)
-                    if cachedOk and cachedExists then
-                        needDownload = false
-                        if type(readfile) == "function" then
-                            local readOk, cachedData = pcall(readfile, art.name)
-                            if not (readOk and fanArtLooksLikeImage(cachedData)) then
-                                needDownload = true
-                            end
-                        end
-                    end
-
-                    if needDownload then
-                        local dlOk, data = pcall(game.HttpGet, game, art.url, true)
-                        if not dlOk or not fanArtLooksLikeImage(data) then return end
-                        local writeOk = pcall(writefile, art.name, data)
-                        if not writeOk then return end
-                    end
-
-                    local assetOk, result = pcall(getcustomasset, art.name)
-                    if assetOk and type(result) == "string" and result ~= "" then
-                        assetId = result
-                    end
-                end)
-
-                shimmerTween:Cancel()
-                if assetId then
-                    ArtImage.Image = assetId
-                    Ambient.Image = assetId
-                    ArtImage.Visible = true
-                    ArtStatus.Visible = false
-                    Skeleton.Visible = false
-                    viewBtn.Visible = true
-                else
-                    setArtStatus("No se pudo cargar la imagen", "Could not load the image")
-                end
-            end)
-        end
-        return TabFanArt
-    end
-    if options.FanArt == true then Window:CreateFanArtTab() end
-
-    -- Comunidad puede desactivarse pasando Comunidad=false a CreateWindow.
-if options.Comunidad ~= false then
-    local okCommunity, communityError = pcall(function()
-        local makeCommunityTab = (function()
--- Pestaña Comunidad: el host suministra transporte y conversión de ajustes.
-return function(window, opts)
-    assert(type(window) == "table" and type(window.CreateTab) == "function", "Falta ventana Yin-UI")
-    opts = opts or {}
-    assert(type(opts.request) == "function", "Falta transporte HTTP")
-    assert(type(opts.apiUrl) == "string" and opts.apiUrl ~= "", "Falta URL de Comunidad")
-    local player = game:GetService("Players").LocalPlayer
-    local http = game:GetService("HttpService")
-    local tab = window:CreateTab("Comu", "Community", "rbxassetid://82910060656954")
-    local page = tab.Page
-    local root = Instance.new("Frame")
-    root.Name = "YinCommunity"
-    root.Size = UDim2.new(1, -12, 0, 0)
-    root.AutomaticSize = Enum.AutomaticSize.Y
-    root.BackgroundTransparency = 1
-    root.LayoutOrder = 1
-    root.ZIndex = 9
-    root.Parent = page
-    local layout = Instance.new("UIListLayout")
-    layout.Padding = UDim.new(0, 8)
-    layout.SortOrder = Enum.SortOrder.LayoutOrder
-    layout.Parent = root
-    local order = 0
-    local themed={}
-    local function style(obj,role)
-        local found=false
-        for _,entry in ipairs(themed) do if entry.obj==obj then entry.role=role;found=true;break end end
-        if not found then themed[#themed+1]={obj=obj,role=role} end
-        if type(opts.getTheme)~="function" then return end
-        local ok,t=pcall(opts.getTheme);if not ok or type(t)~="table" then return end
-        if role=="accent" then obj.BackgroundColor3=t.Accent;obj.TextColor3=t.AccentText or t.Text
-        elseif role=="navactive" then obj.BackgroundColor3=t.TabActive or t.Accent;obj.TextColor3=t.Text
-        elseif role=="nav" then obj.BackgroundColor3=t.Background;obj.TextColor3=t.Text
-        elseif role=="marker" then obj.BackgroundColor3=t.Accent
-        elseif role=="accentstroke" then obj.Color=t.Accent
-        elseif role=="button" then obj.BackgroundColor3=t.Secondary;obj.TextColor3=t.Text
-        elseif role=="input" then obj.BackgroundColor3=t.Secondary;obj.TextColor3=t.Text;obj.PlaceholderColor3=t.TextDim
-        elseif role=="card" then obj.BackgroundColor3=t.Secondary
-        elseif role=="stroke" then obj.Color=t.Stroke
-        elseif role=="notice" then obj.BackgroundColor3=t.Secondary;obj.TextColor3=t.TextDim
-        elseif role=="bar" then obj.BackgroundColor3=t.Background
-        elseif role=="text" then obj.TextColor3=t.Text
-        elseif role=="dim" then obj.TextColor3=t.TextDim end
-    end
-    local function refreshTheme()
-        local old=themed;themed={}
-        for _,entry in ipairs(old) do if e
+                Text = "Fan Art #" .. artIndex, TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBlack, TextSize 

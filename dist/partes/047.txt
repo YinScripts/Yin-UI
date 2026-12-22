@@ -1,4 +1,122 @@
-und=sound, Video=video,
+   showPosts()
+    end
+    local function paintChips()
+        for _,c in ipairs(categoryChips) do style(c.button,c.id==category and "accent" or "button") end
+    end
+    local function setCategory(id)
+        category=id
+        paintChips()
+        statsGroupButton.Visible=category=="config"
+        modeButton.Visible=category=="toggle";builtinButton.Visible=category=="toggle" and mode=="builtin";codeBox.Visible=category=="toggle" and mode=="code"
+        logoButton.Visible=category=="logo"
+        codeViewer.Text="";codeViewer.Visible=false;copyCode.Visible=false;hideCode.Visible=false
+    end
+    logoButton.MouseButton1Click:Connect(function()
+        if type(opts.listLogos)~="function" then return end
+        local ok,list=pcall(opts.listLogos)
+        if not ok or type(list)~="table" or #list==0 then say("Todavía no creaste logos (pestaña Logo > Estudio).","You haven't made any logos yet (Logo tab > Studio).");return end
+        logoIndex=logoIndex % #list + 1
+        selectedLogo=list[logoIndex].id
+        tr(logoButton,"Logo: "..tostring(list[logoIndex].name),"Logo: "..tostring(list[logoIndex].name))
+        if name.Text:match("^%s*$") then name.Text=tostring(list[logoIndex].name) end
+    end)
+    for _,c in ipairs(categoryChips) do
+        c.button.MouseButton1Click:Connect(function() if not busy then setCategory(c.id) end end)
+    end
+    paintChips()
+    refresh.MouseButton1Click:Connect(function() showPosts() end)
+    publish.MouseButton1Click:Connect(function()
+        if busy then return end
+        if type(opts.capture) ~= "function" then say("Publicar todavía no está disponible.","Publishing is not available yet."); return end
+        if name.Text:match("^%s*$") then say("Escribí un nombre.","Write a name."); return end
+        local action=mode=="visual" and {type="visual"} or (mode=="builtin" and {type="builtin",id=selectedBuiltin} or {type="code",code=codeBox.Text})
+        if category=="config" then action={stats=true,group=statsGroup} end
+        if category=="logo" then
+            if not selectedLogo then say("Elegí cuál de tus logos compartir.","Pick which of your logos to share.") return end
+            action={id=selectedLogo}
+        end
+        local ok,data,reason=pcall(opts.capture,category,action)
+        if not ok or type(data) ~= "table" then if ok and type(reason)=="string" then say(reason,reason) else say("No se pudieron leer los ajustes.","Couldn't read the settings.") end; return end
+        local encodedOk,encoded=pcall(function() return http:JSONEncode(data) end)
+        if not encodedOk or #encoded>15000 then say("La selección es demasiado grande para publicar.","The selection is too big to publish.");return end
+        local body={title=name.Text,description=description.Text,author=player.Name,authorId=tostring(player.UserId),
+            category=category=="logo" and "other" or category,image=image.Text,data=data}
+        busy=true
+        say("Publicando...","Publishing...")
+        task.spawn(function()
+            local success,created=pcall(call,"POST","/posts",body)
+            if success and type(created)=="table" and type(created.id)=="string" and type(created.ownerToken)=="string" then
+                ownerTokens[created.id]=created.ownerToken;saveTokens()
+            end
+            if not root.Parent then return end
+            busy=false
+            if success then say("Publicado.","Published.") else say("No se pudo publicar. Revisá los datos.","Couldn't publish. Check the data.") end
+            if success then filter=category=="logo" and "other" or category;showComposer(false);showPosts() end
+        end)
+    end)
+    showPosts()
+    return tab
+end
+
+        end)()
+        local makeThemeAdapter = (function()
+-- Adaptador de datos de temas. El host decide cómo guardar y aplicar.
+return function(host)
+    assert(type(host) == "table", "Falta adaptador de Yin-UI")
+    local keys = {"Background", "Secondary", "AccentOff", "Text", "TextDim", "Stroke", "Accent", "ToggleOn"}
+    local function cleanName(value)
+        if type(value) ~= "string" or #value > 48 or value:find("[%c]") then return nil end
+        value = value:match("^%s*(.-)%s*$")
+        if value == "" then return nil end
+        return value
+    end
+    local function image(value)
+        if value == nil or value == "" then return "" end
+        if type(value) ~= "string" or #value > 500 then return nil end
+        if value:match("^%d+$") or value:match("^rbxassetid://%d+$") then return value end
+        return nil
+    end
+    local function asset(value)
+        if value == nil or value == "" then return "" end
+        if type(value) ~= "string" or #value > 50 then return nil end
+        if value:match("^%d+$") or value:match("^rbxassetid://%d+$") then return value end
+        return nil
+    end
+    local function normalize(data)
+        if type(data) ~= "table" or type(data.Palette) ~= "table" then return nil, "Paleta inválida" end
+        local palette = {}
+        for _, key in ipairs(keys) do
+            local color = data.Palette[key]
+            if type(color) ~= "table" then return nil, "Falta un color" end
+            local copy = {}
+            for i = 1, 3 do
+                local value = color[i]
+                if type(value) ~= "number" or value ~= value or value < 0 or value > 255 or value % 1 ~= 0 then
+                    return nil, "Color inválido"
+                end
+                copy[i] = value
+            end
+            palette[key] = copy
+        end
+        local background = image(data.Background)
+        local sound, video = asset(data.Sound), asset(data.Video)
+        if background == nil or sound == nil or video == nil then return nil, "Recurso no compartible" end
+        local volume = data.VideoVolume
+        if volume ~= nil and (type(volume) ~= "number" or volume ~= volume or volume < 0 or volume > 1) then
+            return nil, "Volumen inválido"
+        end
+        local icons, count = {}, 0
+        if data.TabIcons ~= nil then
+            if type(data.TabIcons) ~= "table" then return nil, "Íconos inválidos" end
+            for key, value in pairs(data.TabIcons) do
+                count = count + 1
+                if count > 64 or type(key) ~= "string" or #key > 64 or key:find("[%c]") then return nil, "Íconos inválidos" end
+                local id = asset(value)
+                if id == nil then return nil, "Ícono no compartible" end
+                icons[key] = id
+            end
+        end
+        return {Palette=palette, Background=background, Sound=sound, Video=video,
             VideoLooped=data.VideoLooped ~= false, VideoVolume=volume or 0, TabIcons=icons}
     end
     local adapter = {}
@@ -759,195 +877,4 @@ PESTAÑA MOVEMENT:
    - Gravity Scale: slider 0.1-2
 
 PESTAÑA MAP FEATURES:
-6. FullBright (FloatingToggle)
-   - Ilumina completamente el mapa modificando propiedades de Lighting
-   - Restaura la iluminación original al desactivarse
-
-7. Auto Ticket (FloatingToggle)
-   - Teleporta automáticamente al jugador a los tickets/coleccionables del mapa
-   - Usa getgc(true) para encontrar CollectableIDs en memoria
-
-SOBRE LA LIBRERÍA YIN YANG v28:
-- Librería UI custom para Roblox con FloatingToggles, Sliders, Labels, Dividers y Tabs
-- Los FloatingToggles son ventanas flotantes arrastrables
-- Bug crítico ya corregido: pcall(cb, state) en el click de la pill flotante
-
-REGLAS DE RESPUESTA:
-- Máximo 2 oraciones por respuesta — apareces en el chat del juego
-- Habla en español siempre, de forma casual
-- Si no sabes algo con certeza, dilo — no inventes
-]]
-
-    local history = {
-        { role = "system", content = SYSTEM_PROMPT }
-    }
-    local waiting = false
-
-    local function chatMsg(text, color)
-        pcall(function()
-            StarterGui:SetCore("ChatMakeSystemMessage", {
-                Text     = text,
-                Color    = color or Color3.fromRGB(140, 120, 255),
-                Font     = Enum.Font.GothamBold,
-                TextSize = 14,
-            })
-        end)
-    end
-
-    local function ask(userText)
-        if waiting then
-            chatMsg("[⚡ Zero]: Espera, ya estoy procesando algo...", Color3.fromRGB(160, 140, 255))
-            return
-        end
-        waiting = true
-
-        table.insert(history, { role = "user", content = userText })
-
-        task.spawn(function()
-            local ok, reply, aiName = pcall(function()
-                local body = HttpService:JSONEncode({ messages = history })
-
-                local aiRequest = (syn and syn.request)
-                    or (http and http.request)
-                    or fluxus_request
-                    or http_request
-                    or request
-
-                if not aiRequest then
-                    error("No HTTP request function available")
-                end
-
-                local res = aiRequest({
-                    Url     = AI_BACKEND_URL .. "/api/ai/chat",
-                    Method  = "POST",
-                    Headers = { ["Content-Type"] = "application/json" },
-                    Body    = body,
-                })
-
-                if not res or res.Success == false then
-                    error("Backend AI unavailable")
-                end
-
-                local data = HttpService:JSONDecode(res.Body)
-                if not data.success or not data.reply then
-                    error(data.error or "AI returned no response")
-                end
-
-                return data.reply, data.name or "Yin AI"
-            end)
-
-            waiting = false
-
-            if ok and reply then
-                table.insert(history, { role = "assistant", content = reply })
-                chatMsg("[" .. tostring(aiName or "Yin AI") .. "]: " .. reply, Color3.fromRGB(140, 120, 255))
-            else
-                chatMsg("[Yin AI]: Error de conexión con la IA.", Color3.fromRGB(220, 80, 80))
-            end
-        end)
-    end
-
-    LocalPlayer.Chatted:Connect(function(msg)
-        local text = tostring(msg):match("^[/]IA%s+(.+)$")
-        if not text then return end
-        text = text:match("^%s*(.-)%s*$")
-        if text == "" then return end
-        chatMsg("[" .. PLAYER_NAME .. "]: " .. text, Color3.fromRGB(80, 180, 255))
-        ask(text)
-    end)
-
-    task.delay(1.5, function()
-        chatMsg("[Yin AI]: Activa. Usa /IA hola para hablar conmigo.", Color3.fromRGB(140, 120, 255))
-    end)
-
-    print("Yin AI integrada — usa /IA mensaje en el chat")
-end)()
-
-
-local DEMO_ACTIVO = false
-
-if DEMO_ACTIVO then
-    task.wait(0.5)
-    
-    print("\n" .. string.rep("=", 60))
-    print("INICIANDO DEMO VISUAL DE YIN YANG v24 - LIBRERÍA PROFESIONAL")
-    print(string.rep("=", 60))
-    
-    local ConfigCargada = LoadConfig()
-    local TemaInicial = "Dark"
-    if ConfigCargada and ConfigCargada.theme then
-        TemaInicial = ConfigCargada.theme
-    end
-
-    local DemoUI = _G.YinYang:CreateWindow("Yin Yang - DEMO v6",TemaInicial)
-    
-    DemoUI:SetTheme(TemaInicial)
-    
-    local TabFeatures = DemoUI:CreateTab("Features")
-    
-    TabFeatures:CreateLabel("Toggles", 14)
-    TabFeatures:CreateDivider()
-
-    local function createToggleWithFloat(tab, labelES, labelEN, default, callback)
-        return tab:CreateFloatingToggle(labelES, labelEN, default, callback)
-    end
-
-
-    createToggleWithFloat(TabFeatures, "Aimbot", "Aimbot", false, function(state)
-        print("Aimbot: " .. (state and "ON" or "OFF"))
-    end)
-
-    createToggleWithFloat(TabFeatures, "ESP", "ESP", false, function(state)
-        print("ESP: " .. (state and "ON" or "OFF"))
-    end)
-
-    createToggleWithFloat(TabFeatures, "GodMode", "GodMode", false, function(state)
-        print("GodMode: " .. (state and "ON" or "OFF"))
-    end)
-
-    TabFeatures:CreateDivider()
-    TabFeatures:CreateLabel("Botones Flotantes 🔘", 14)
-    TabFeatures:CreateDivider()
-
-    TabFeatures:CreateFloatingButton("Teleport Here", "Teleport Here", function()
-        print("[FloatingButton] Teleport Here → ejecutado")
-    end)
-
-    TabFeatures:CreateFloatingButton("Noclip", "Noclip", 3, function()
-        print("[FloatingButton] Noclip → ejecutado (cooldown 3s)")
-    end)
-
-    TabFeatures:CreateFloatingButton("Eliminar Entidad", "Kill Entity", 5, function()
-        print("[FloatingButton] Kill Entity → ejecutado (cooldown 5s)")
-    end)
-
-    TabFeatures:CreateDivider()
-    TabFeatures:CreateLabel("Sliders Premium v2.0 🚀", 14)
-    TabFeatures:CreateDivider()
-
-    local SliderTeleportSpeed = TabFeatures:CreateSlider("Teleport Speed", 1.0, 100.0, 23.1, function(val)
-        print("🚀 Teleport Speed: " .. string.format("%.2f", val))
-    end)
-
-    local SliderJumpHeight = TabFeatures:CreateSlider("Jump Height", 10.0, 300.0, 139.24, function(val)
-        print("⬆️  Jump Height: " .. string.format("%.2f", val))
-    end)
-
-    local SliderSpeed = TabFeatures:CreateSlider("Speed Multiplier", 0.5, 3.0, 1.5, function(val)
-        print("💨 Speed: " .. string.format("%.2f", val) .. "x")
-    end)
-
-    local SliderFOV = TabFeatures:CreateSlider("FOV", 30, 120, 70, function(val)
-        print("👁️  FOV: " .. string.format("%.0f", val))
-    end)
-
-    local SliderVolume = TabFeatures:CreateSlider("Volume", 0, 1.0, 0.5, function(val)
-        print("🔊 Volume: " .. string.format("%.1f%%", val * 100))
-    end)
-
-
-    
-    DemoUI:CreateSpotifyTab()
-
-    print("\n DEMO v24 INICIADA")
-    print("TABS: Inicio (Protegida) 
+6. FullBright (Fl

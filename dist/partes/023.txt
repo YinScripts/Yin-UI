@@ -1,4 +1,137 @@
-te, true)
+Switch.BackgroundColor3 = trackColor
+                end
+                Switch:SetAttribute("ThemeRole", newState and "Accent" or "AccentOff")
+            end
+
+            local function fireComboMembers(newState)
+                for _, member in ipairs(Window.ComboMembers) do
+                    pcall(member.SetState, newState)
+                end
+            end
+
+            Click.MouseButton1Click:Connect(function()
+                state = not state
+                playSound(Sounds.Click, 0.5)
+                applyVisual(state, true)
+                fireComboMembers(state)
+            end)
+
+            local FloatingWindow = nil
+            local FloatingGlow = nil
+
+            local function createFloatingWindow()
+                local floatStyle    = SavedConfig.FloatingToggleStyle or "Pill"
+                local isCircleStyle = (floatStyle == "Circle")
+                local floatW = isCircleStyle and 64 or 200
+                local floatH = isCircleStyle and 64 or 36
+
+                FloatingGlow = mk("Frame", {
+                    Parent = Window.ScreenGui,
+                    Size = UDim2.fromOffset(216, 48),
+                    Position = UDim2.new(0.5, -108, 0.5, -24),
+                    BackgroundColor3 = Theme.Accent,
+                    BackgroundTransparency = 1,
+                    BorderSizePixel = 0,
+                    ZIndex = 3
+                })
+                corner(FloatingGlow, 999)
+                FloatingGlow:SetAttribute("YYFloatScale", true)
+                mk("UIScale", {Scale = FloatingPillV5.ScaleBase()}, FloatingGlow)
+
+                FloatingWindow = mk("Frame", {
+                    Parent = Window.ScreenGui,
+                    Size = UDim2.fromOffset(floatW, floatH),
+                    Position = UDim2.new(0.5, -floatW/2, 0.5, -floatH/2),
+                    BackgroundColor3 = isCircleStyle and Color3.fromRGB(20, 20, 26) or Theme.Secondary,
+                    BackgroundTransparency = isCircleStyle and 0.55 or 0.30,
+                    BorderSizePixel = 0,
+                    Active = true,
+                    Selectable = false,
+                    ZIndex = 4
+                })
+                FloatPos.Apply("combo::" .. nameSpanish .. "::" .. textSpanish, FloatingWindow)
+                if FloatPos.IsLocked("combo::" .. nameSpanish .. "::" .. textSpanish) then
+                    isLocked = true
+                    PinBtn.Image = "rbxassetid://91959170037380"
+                end
+                FloatingWindow:SetAttribute("ThemeRole", "Secondary")
+                FloatingWindow:SetAttribute("SupportsFloatStyle", true)
+                FloatingWindow:SetAttribute("YYFloatScale", true)
+                mk("UIScale", {Scale = FloatingPillV5.ScaleBase()}, FloatingWindow)
+                corner(FloatingWindow, 999)
+
+                if not isCircleStyle then
+                    mk("UIGradient", {
+                        Color = ColorSequence.new({
+                            ColorSequenceKeypoint.new(0,   Color3.fromRGB(180, 185, 200)),
+                            ColorSequenceKeypoint.new(0.5, Color3.fromRGB(240, 243, 250)),
+                            ColorSequenceKeypoint.new(1,   Color3.fromRGB(180, 185, 200)),
+                        }),
+                        Transparency = NumberSequence.new({
+                            NumberSequenceKeypoint.new(0,   0.45),
+                            NumberSequenceKeypoint.new(0.5, 0.15),
+                            NumberSequenceKeypoint.new(1,   0.45),
+                        }),
+                        Rotation = 90,
+                    }, FloatingWindow)
+                end
+
+                stroke(FloatingWindow, Theme.Accent, isCircleStyle and 3 or 2.5, 0.20)
+                buildAnimatedBorder(FloatingWindow, Theme.Border, UDim.new(1, 0), true)
+
+                local FloatLabel = mk("TextLabel", {
+                    Parent = FloatingWindow,
+                    Size = isCircleStyle and UDim2.new(1, -24, 1, -24) or UDim2.new(1, -24, 1, 0),
+                    Position = isCircleStyle and UDim2.new(0, 12, 0, 12) or UDim2.new(0, 12, 0, 0),
+                    BackgroundTransparency = 1,
+                    Text = ComboLabel.Text,
+                    TextColor3 = Theme.Text,
+                    Font = Enum.Font.GothamBlack,
+                    TextSize = isCircleStyle and 11 or 21,
+                    TextWrapped = isCircleStyle,
+                    TextXAlignment = Enum.TextXAlignment.Center,
+                    TextYAlignment = Enum.TextYAlignment.Center,
+                    TextTruncate = isCircleStyle and Enum.TextTruncate.None or Enum.TextTruncate.AtEnd,
+                    ZIndex = 5,
+                })
+                FloatLabel:SetAttribute("ThemeTextRole", "Text")
+                if Window.ComboSlot then
+                    Window.ComboSlot.FloatLabel = FloatLabel
+                end
+
+                local function updateFloatVisual()
+                    if state then
+                        TweenService:Create(FloatingWindow, TweenInfo.new(0.15),
+                            {BackgroundColor3 = Theme.ToggleOn}):Play()
+                    else
+                        TweenService:Create(FloatingWindow, TweenInfo.new(0.15),
+                            {BackgroundColor3 = Theme.Secondary}):Play()
+                    end
+                    FloatingPillV5.Studio.Paint(FloatingWindow, state, false)
+                end
+                updateFloatVisual()
+
+                local dragging = false
+                local dragStart, startPos
+                local dragMoved = false
+
+                local FloatClick = mk("TextButton", {
+                    Parent = FloatingWindow,
+                    Size = UDim2.new(1, 0, 1, 0),
+                    BackgroundTransparency = 1,
+                    Text = "",
+                    AutoButtonColor = false,
+                    Active = true,
+                    Selectable = false,
+                    ZIndex = 6
+                })
+
+                FloatClick.MouseButton1Click:Connect(function()
+                    if dragging then return end
+                    state = not state
+                    playSound(Sounds.Click, 0.5)
+                    updateFloatVisual()
+                    applyVisual(state, true)
                     fireComboMembers(state)
                 end)
 
@@ -74,6 +207,7 @@ te, true)
                     RefreshVisual = updateFloatVisual,
                     ClampPosition = clampFloatingWindow,
                 })
+                if Window._GlassSkinFloat then pcall(Window._GlassSkinFloat, FloatingWindow) end
                 FloatingPillV5.Studio.Attach(FloatingWindow, FloatingGlow, FloatLabel, "combo::" .. nameSpanish .. "::" .. textSpanish, function() return state end, {
                     Refresh = updateFloatVisual,
                 })
@@ -798,6 +932,7 @@ te, true)
             end))
             
             table.insert(Window.FloatingToggles, {Window = FloatingWindow, Name = text})
+            if Window._GlassSkinFloat then pcall(Window._GlassSkinFloat, FloatingWindow) end
 
             Window._RegisterGlobalOption(self, {
                 Id = text,
@@ -863,149 +998,4 @@ te, true)
                     bc.CornerRadius = UDim.new(1, 0)
                     bc.Parent = bar
                     bar.Parent = AccentBar.Parent
-                    local tw = TweenService:Create(bar, TweenInfo.new(cooldown, Enum.EasingStyle.Linear), {Size = UDim2.new(0, 0, 0, 3)})
-                    tw.Completed:Connect(function() bar:Destroy() end)
-                    tw:Play()
-                end)
-                task.spawn(function()
-                    local remaining = cooldown
-                    while remaining > 0 do
-                        task.wait(0.1)
-                        remaining = math.max(0, remaining - 0.1)
-                        local cdTxt = string.format("%.1fs", remaining)
-                        StateLabel.Text = cdTxt
-                        if FloatLabel and FloatLabel.Parent then
-                            FloatLabel.Text      = cdTxt
-                            FloatLabel.TextColor3 = Color3.fromRGB(170, 170, 170)
-                        end
-                    end
-                    onCooldown = false
-                    AccentBar.BackgroundColor3 = Theme.Accent
-                    StateLabel.Text = GetText("Botón", "Button")
-                    if FloatLabel and FloatLabel.Parent then
-                        FloatLabel.Text = displayText
-                        TweenService:Create(FloatLabel, TweenInfo.new(0.20), {TextColor3 = Color3.fromRGB(255, 255, 255)}):Play()
-                    end
-                end)
-            end
-
-            local Holder = mk("Frame", {
-                Parent = TabPage,
-                Size   = UDim2.new(1, 0, 0, 64),
-                BackgroundColor3 = Theme.Secondary,
-                BackgroundTransparency = 0.78,
-                ZIndex = 9
-            })
-            Holder:SetAttribute("ThemeRole", "Secondary")
-            corner(Holder, 10)
-            local HolderStroke = stroke(Holder, Theme.Stroke, 1, 0.55)
-            RowKit.Card(Holder)
-
-            AccentBar = mk("Frame", {
-                Parent   = Holder,
-                Size     = UDim2.new(0, 3, 0, 36),
-                Position = UDim2.new(0, 10, 0.5, -18),
-                BackgroundColor3 = Theme.Accent,
-                ZIndex   = 10
-            })
-            AccentBar:SetAttribute("ThemeRole", "Accent")
-            corner(AccentBar, 999)
-
-            local LabelTxt = mk("TextLabel", {
-                Parent   = Holder,
-                Size     = UDim2.new(1, -90, 0, 22),
-                Position = UDim2.new(0, 22, 0, 13),
-                BackgroundTransparency = 1,
-                Text     = displayText,
-                TextColor3 = Theme.Text,
-                Font     = Enum.Font.GothamBlack,
-                TextSize = 15,
-                TextXAlignment = Enum.TextXAlignment.Left,
-                TextTruncate   = Enum.TextTruncate.AtEnd,
-                ZIndex   = 10
-            })
-            LabelTxt:SetAttribute("ThemeTextRole", "Text")
-            LabelTxt:SetAttribute("TextSpanish",  textSpanish)
-            LabelTxt:SetAttribute("TextEnglish",  textEnglish)
-
-            StateLabel = mk("TextLabel", {
-                Parent   = Holder,
-                Size     = UDim2.new(1, -90, 0, 16),
-                Position = UDim2.new(0, 22, 0, 36),
-                BackgroundTransparency = 1,
-                Text     = GetText("Botón", "Button"),
-                TextColor3 = Theme.TextDim,
-                Font     = Enum.Font.GothamMedium,
-                TextSize = 11,
-                TextXAlignment = Enum.TextXAlignment.Left,
-                ZIndex   = 10
-            })
-            StateLabel:SetAttribute("ThemeTextRole", "TextDim")
-            RowKit.Chip(StateLabel, "Accent")
-            StateLabel.Position = UDim2.new(0, 22, 0, 38)
-
-            local DetachBtn = mk("TextButton", {
-                Parent   = Holder,
-                Size     = UDim2.new(0, 28, 0, 28),
-                Position = UDim2.new(1, -70, 0.5, -14),
-                BackgroundColor3 = Theme.Accent,
-                Text     = "↗",
-                TextColor3 = Color3.fromRGB(0, 0, 0),
-                Font     = Enum.Font.GothamBold,
-                TextSize = 13,
-                ZIndex   = 15
-            })
-            corner(DetachBtn, 6)
-            RowKit.Control(DetachBtn, true)
-
-            local PinBtn = mk("ImageButton", {
-                Parent   = Holder,
-                Size     = UDim2.new(0, 28, 0, 28),
-                Position = UDim2.new(1, -38, 0.5, -14),
-                BackgroundColor3 = Theme.Secondary,
-                Image    = "rbxassetid://83537941312438",
-                ImageColor3 = Theme.Text,
-                ScaleType   = Enum.ScaleType.Stretch,
-                ZIndex   = 15
-            })
-            corner(PinBtn, 6)
-            stroke(PinBtn, Theme.Stroke, 1, 0.5)
-            RowKit.Control(PinBtn)
-
-            local function syncExternalState()
-                if not isMirror or not mirrorSource then return end
-                local floating = false
-                local locked = false
-                pcall(function() floating = mirrorSource.GetFloating() end)
-                pcall(function() locked = mirrorSource.GetLocked() end)
-                DetachBtn.Text = floating and "←" or "↗"
-                PinBtn.Image = locked and "rbxassetid://91959170037380" or "rbxassetid://83537941312438"
-            end
-            syncExternalState()
-
-            if not isMirror then
-                local favId = nameSpanish .. "::" .. textSpanish
-                local isFavorite = SavedFavoriteIds[favId] or false
-                local FavBtn = mk("ImageButton", {
-                    Parent = Holder,
-                    Size = UDim2.new(0, 30, 0, 30),
-                    Position = UDim2.new(1, -104, 0.5, -15),
-                    BackgroundTransparency = 1,
-                    Image = isFavorite and "rbxassetid://113655648685815" or "rbxassetid://90877976276431",
-                    ScaleType = Enum.ScaleType.Fit,
-                    ZIndex = 15
-                })
-
-                local favRow = nil
-                local function syncFavoriteRow()
-                    favoriteControlRefreshers = {}
-                    if favRow then
-                        pcall(function() favRow.Holder:Destroy() end)
-                        favRow = nil
-                    end
-                    if isFavorite and AutoTabFavoritosRef then
-                        favRow = AutoTabFavoritosRef:CreateFloatingButton(
-                            textSpanish, textEnglish, cooldown, cb, true,
-                            {
-                                ToggleFloating = function() toggleFloating() end,
-                                ToggleLock = function() toggleLock() end,
+                    local tw = TweenService:Create(bar, TweenInfo.new(cooldown, Enum.EasingStyle.Linear), {Size = UDim2.new(0

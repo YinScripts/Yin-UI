@@ -1,3 +1,149 @@
+, 0, 0, 3)})
+                    tw.Completed:Connect(function() bar:Destroy() end)
+                    tw:Play()
+                end)
+                task.spawn(function()
+                    local remaining = cooldown
+                    while remaining > 0 do
+                        task.wait(0.1)
+                        remaining = math.max(0, remaining - 0.1)
+                        local cdTxt = string.format("%.1fs", remaining)
+                        StateLabel.Text = cdTxt
+                        if FloatLabel and FloatLabel.Parent then
+                            FloatLabel.Text      = cdTxt
+                            FloatLabel.TextColor3 = Color3.fromRGB(170, 170, 170)
+                        end
+                    end
+                    onCooldown = false
+                    AccentBar.BackgroundColor3 = Theme.Accent
+                    StateLabel.Text = GetText("Botón", "Button")
+                    if FloatLabel and FloatLabel.Parent then
+                        FloatLabel.Text = displayText
+                        TweenService:Create(FloatLabel, TweenInfo.new(0.20), {TextColor3 = Color3.fromRGB(255, 255, 255)}):Play()
+                    end
+                end)
+            end
+
+            local Holder = mk("Frame", {
+                Parent = TabPage,
+                Size   = UDim2.new(1, 0, 0, 64),
+                BackgroundColor3 = Theme.Secondary,
+                BackgroundTransparency = 0.78,
+                ZIndex = 9
+            })
+            Holder:SetAttribute("ThemeRole", "Secondary")
+            corner(Holder, 10)
+            local HolderStroke = stroke(Holder, Theme.Stroke, 1, 0.55)
+            RowKit.Card(Holder)
+
+            AccentBar = mk("Frame", {
+                Parent   = Holder,
+                Size     = UDim2.new(0, 3, 0, 36),
+                Position = UDim2.new(0, 10, 0.5, -18),
+                BackgroundColor3 = Theme.Accent,
+                ZIndex   = 10
+            })
+            AccentBar:SetAttribute("ThemeRole", "Accent")
+            corner(AccentBar, 999)
+
+            local LabelTxt = mk("TextLabel", {
+                Parent   = Holder,
+                Size     = UDim2.new(1, -90, 0, 22),
+                Position = UDim2.new(0, 22, 0, 13),
+                BackgroundTransparency = 1,
+                Text     = displayText,
+                TextColor3 = Theme.Text,
+                Font     = Enum.Font.GothamBlack,
+                TextSize = 15,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                TextTruncate   = Enum.TextTruncate.AtEnd,
+                ZIndex   = 10
+            })
+            LabelTxt:SetAttribute("ThemeTextRole", "Text")
+            LabelTxt:SetAttribute("TextSpanish",  textSpanish)
+            LabelTxt:SetAttribute("TextEnglish",  textEnglish)
+
+            StateLabel = mk("TextLabel", {
+                Parent   = Holder,
+                Size     = UDim2.new(1, -90, 0, 16),
+                Position = UDim2.new(0, 22, 0, 36),
+                BackgroundTransparency = 1,
+                Text     = GetText("Botón", "Button"),
+                TextColor3 = Theme.TextDim,
+                Font     = Enum.Font.GothamMedium,
+                TextSize = 11,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                ZIndex   = 10
+            })
+            StateLabel:SetAttribute("ThemeTextRole", "TextDim")
+            RowKit.Chip(StateLabel, "Accent")
+            StateLabel.Position = UDim2.new(0, 22, 0, 38)
+
+            local DetachBtn = mk("TextButton", {
+                Parent   = Holder,
+                Size     = UDim2.new(0, 28, 0, 28),
+                Position = UDim2.new(1, -70, 0.5, -14),
+                BackgroundColor3 = Theme.Accent,
+                Text     = "↗",
+                TextColor3 = Color3.fromRGB(0, 0, 0),
+                Font     = Enum.Font.GothamBold,
+                TextSize = 13,
+                ZIndex   = 15
+            })
+            corner(DetachBtn, 6)
+            RowKit.Control(DetachBtn, true)
+
+            local PinBtn = mk("ImageButton", {
+                Parent   = Holder,
+                Size     = UDim2.new(0, 28, 0, 28),
+                Position = UDim2.new(1, -38, 0.5, -14),
+                BackgroundColor3 = Theme.Secondary,
+                Image    = "rbxassetid://83537941312438",
+                ImageColor3 = Theme.Text,
+                ScaleType   = Enum.ScaleType.Stretch,
+                ZIndex   = 15
+            })
+            corner(PinBtn, 6)
+            stroke(PinBtn, Theme.Stroke, 1, 0.5)
+            RowKit.Control(PinBtn)
+
+            local function syncExternalState()
+                if not isMirror or not mirrorSource then return end
+                local floating = false
+                local locked = false
+                pcall(function() floating = mirrorSource.GetFloating() end)
+                pcall(function() locked = mirrorSource.GetLocked() end)
+                DetachBtn.Text = floating and "←" or "↗"
+                PinBtn.Image = locked and "rbxassetid://91959170037380" or "rbxassetid://83537941312438"
+            end
+            syncExternalState()
+
+            if not isMirror then
+                local favId = nameSpanish .. "::" .. textSpanish
+                local isFavorite = SavedFavoriteIds[favId] or false
+                local FavBtn = mk("ImageButton", {
+                    Parent = Holder,
+                    Size = UDim2.new(0, 30, 0, 30),
+                    Position = UDim2.new(1, -104, 0.5, -15),
+                    BackgroundTransparency = 1,
+                    Image = isFavorite and "rbxassetid://113655648685815" or "rbxassetid://90877976276431",
+                    ScaleType = Enum.ScaleType.Fit,
+                    ZIndex = 15
+                })
+
+                local favRow = nil
+                local function syncFavoriteRow()
+                    favoriteControlRefreshers = {}
+                    if favRow then
+                        pcall(function() favRow.Holder:Destroy() end)
+                        favRow = nil
+                    end
+                    if isFavorite and AutoTabFavoritosRef then
+                        favRow = AutoTabFavoritosRef:CreateFloatingButton(
+                            textSpanish, textEnglish, cooldown, cb, true,
+                            {
+                                ToggleFloating = function() toggleFloating() end,
+                                ToggleLock = function() toggleLock() end,
                                 GetFloating = function() return isFloating end,
                                 GetLocked = function() return isLocked end,
                             }
@@ -211,6 +357,7 @@
                 end))
 
                 table.insert(Window.FloatingToggles, {Window = FloatingWindow, Name = displayText})
+                if Window._GlassSkinFloat then pcall(Window._GlassSkinFloat, FloatingWindow) end
             end
 
             toggleFloating = function()
@@ -844,170 +991,4 @@
                 local favRow = nil
                 local function syncFavoriteRow()
                     if favRow then
-                        pcall(function() favRow.Holder:Destroy() end)
-                        favRow = nil
-                    end
-                    if isFavorite and AutoTabFavoritosRef then
-                        favRow = AutoTabFavoritosRef:CreateSlider(text, min, max, value, function(newVal)
-                            value = newVal
-                            UpdateSlider((value - min) / (max - min))
-                            pcall(callback, newVal)
-                        end, true)
-                        pcall(function() favRow.Holder:SetAttribute("YYFavTab", nameSpanish) end)
-                    end
-                end
-                syncFavoriteRow()
-
-                FavBtn.MouseButton1Click:Connect(function()
-                    playSound(Sounds.Click, 0.5)
-                    isFavorite = not isFavorite
-                    FavBtn.Image = isFavorite and "rbxassetid://113655648685815" or "rbxassetid://90877976276431"
-                    SavedFavoriteIds[favId] = isFavorite or nil
-                    syncFavoriteRow()
-                    SyncFavoritesToConfig()
-                end)
-            end
-
-            Carousel.Reflow()
-
-            if not isMirror then
-                Window._RegisterGlobalOption(self, {
-                    Id = nameSpanish .. "::" .. text,
-                    NameSpanish = text,
-                    NameEnglish = text,
-                    Holder = Holder,
-                    Kind = "Slider",
-                    GetValue = function() return value end,
-                    SetValue = function(v)
-                        local pct = math.clamp((v - min) / math.max(max - min, 0.0001), 0, 1)
-                        UpdateSlider(pct, true, false)
-                    end,
-                    Min = min,
-                    Max = max,
-                })
-            end
-
-            resetScrollTop(TabPage)
-
-            return {
-                Holder = Holder,
-                Set = function(newValue)
-                    value = math.clamp(newValue, min, max)
-                    UpdateSlider((value - min) / (max - min))
-                end,
-                Get = function()
-                    return value
-                end,
-                Reset = function()
-                    doReset()
-                end,
-                SetMin = function(newMin)
-                    min = newMin
-                    MinLabel.Text = tostring(min)
-                end,
-                SetMax = function(newMax)
-                    max = newMax
-                    MaxLabel.Text = tostring(max)
-                end,
-                _labelES = text,
-                _labelEN = text,
-                _min = min,
-                _max = max,
-                _value = value,
-                _callback = callback,
-            }
-        end
-
-        function Tab:CreateButton(textSpanish, textEnglishOrCallback, callbackOrIcon, iconAsset)
-            local contentParent = self._ContentParent or TabPage
-            local textEnglish = textSpanish
-            local callback, icon
-
-            if type(textEnglishOrCallback) == "string" then
-                textEnglish = textEnglishOrCallback
-                callback = callbackOrIcon
-                icon = iconAsset
-            else
-                callback = textEnglishOrCallback
-                icon = callbackOrIcon
-            end
-
-            local displayText = GetText(textSpanish, textEnglish)
-            local iconAsset = icon
-
-            local BtnWrapper = mk("Frame", {
-                Size = UDim2.new(1, 0, 0, 40),
-                BackgroundTransparency = 1,
-                BorderSizePixel = 0,
-                ClipsDescendants = true,
-                ZIndex = 9
-            }, contentParent)
-            corner(BtnWrapper, 12)
-
-            local Btn = mk("TextButton", {
-                Size = UDim2.new(1, 0, 1, 0),
-                BackgroundColor3 = Theme.Secondary,
-                Text = iconAsset and "" or displayText,
-                TextColor3 = Theme.Text,
-                Font = Enum.Font.GothamBold,
-                TextSize = 14,
-                TextTruncate = Enum.TextTruncate.AtEnd,
-                ZIndex = 9
-            }, BtnWrapper)
-            Btn:SetAttribute("ThemeRole", "Secondary")
-            corner(Btn, 12)
-            stroke(BtnWrapper, Theme.Stroke, 1, 0.6)
-            mk("UIGradient", {
-                Rotation = 90,
-                Transparency = NumberSequence.new({
-                    NumberSequenceKeypoint.new(0, 0),
-                    NumberSequenceKeypoint.new(1, 0.2),
-                }),
-            }, Btn)
-            local BtnChevron = mk("TextLabel", {
-                Parent = Btn,
-                Size = UDim2.new(0, 20, 1, 0),
-                AnchorPoint = Vector2.new(1, 0),
-                Position = UDim2.new(1, -10, 0, 0),
-                BackgroundTransparency = 1,
-                Text = "›",
-                TextColor3 = Theme.Accent,
-                Font = Enum.Font.GothamBlack,
-                TextSize = 22,
-                ZIndex = 10,
-            })
-            BtnChevron:SetAttribute("ThemeTextRole", "Accent")
-            BtnChevron:SetAttribute("IgnoreTextEffect", true)
-            if contentParent == TabPage then resetScrollTop(TabPage) end
-
-            if iconAsset then
-                mk("ImageLabel", {
-                    Parent = Btn,
-                    Size = UDim2.new(0, 20, 0, 20),
-                    Position = UDim2.new(0, 8, 0.5, -10),
-                    BackgroundTransparency = 1,
-                    Image = iconAsset,
-                    ZIndex = 10
-                })
-                local BtnLabel = mk("TextLabel", {
-                    Parent = Btn,
-                    Size = UDim2.new(1, -40, 1, 0),
-                    Position = UDim2.new(0, 32, 0, 0),
-                    BackgroundTransparency = 1,
-                    Text = displayText,
-                    TextColor3 = Theme.Text,
-                    Font = Enum.Font.GothamBold,
-                    TextSize = 14,
-                    TextXAlignment = Enum.TextXAlignment.Left,
-                    TextTruncate = Enum.TextTruncate.AtEnd,
-                    ZIndex = 10
-                })
-                BtnLabel:SetAttribute("ThemeTextRole", "Text")
-                BtnLabel:SetAttribute("TextSpanish", textSpanish)
-                BtnLabel:SetAttribute("TextEnglish", textEnglish)
-            else
-                Btn:SetAttribute("TextSpanish", textSpanish)
-                Btn:SetAttribute("TextEnglish", textEnglish)
-            end
-
-            loca
+        
