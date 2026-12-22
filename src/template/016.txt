@@ -1021,6 +1021,7 @@
         else
             YinIcons.apply(image, YinIcons.tabs[english] or YinIcons.tabs[spanish], hasNoThemedIcon)
         end
+        if YinIcons.onIcon then pcall(YinIcons.onIcon, image) end
     end
     function YinIcons.applyControl(image, key)
         local function hasNoThemedIcon()
@@ -1028,6 +1029,7 @@
             return not icons[key]
         end
         YinIcons.apply(image, ({ Search="search", Minimize="minimize", Maximize="maximize", Close="close" })[key], hasNoThemedIcon)
+        if YinIcons.onIcon then pcall(YinIcons.onIcon, image) end
     end
 
     -- 20/12 (tema de cristal, pedido de un usuario): con Theme.Glass las superficies pintadas con el tema (atributo ThemeRole)
@@ -1070,7 +1072,9 @@
         if skin or not obj:IsA("GuiObject") then return end
         skin = Instance.new("Frame")
         skin.Name = "YYLiquidSkin"
-        skin.Size = UDim2.fromScale(1, 1)
+        skin.AnchorPoint = Vector2.new(0.5, 0.5)
+        skin.Position = UDim2.fromScale(0.5, 0.5)
+        skin.Size = UDim2.new(1, -6, 1, -6) -- adentro del borde propio del boton (su color muestra prendido/apagado)
         skin.BackgroundColor3 = Color3.new(1, 1, 1)
         skin.BackgroundTransparency = 0.82
         skin.BorderSizePixel = 0
@@ -1098,8 +1102,51 @@
         st.Parent = skin
         skin.Parent = obj
     end
+    -- 21/12 (Darks: iconos liquid glass): cada icono queda debajo de una burbujita de vidrio (relleno blanco suave,
+    -- reflejo arriba y borde arcoiris). Es hija del icono, asi lo sigue sola (tamaño, lugar, visible).
+    local function liquidBubble(img, on)
+        local bub = img:FindFirstChild("YYLiquidBubble")
+        if not on then
+            if bub then bub:Destroy() end
+            return
+        end
+        if bub or not img:IsA("GuiObject") then return end
+        bub = Instance.new("Frame")
+        bub.Name = "YYLiquidBubble"
+        bub.AnchorPoint = Vector2.new(0.5, 0.5)
+        bub.Position = UDim2.fromScale(0.5, 0.5)
+        bub.Size = UDim2.new(1, 8, 1, 8)
+        bub.BackgroundColor3 = Color3.new(1, 1, 1)
+        bub.BackgroundTransparency = 0.8
+        bub.BorderSizePixel = 0
+        bub.Active = false
+        bub.ZIndex = img.ZIndex
+        local c = Instance.new("UICorner") c.CornerRadius = UDim.new(1, 0) c.Parent = bub
+        local shade = Instance.new("UIGradient")
+        shade.Rotation = 90
+        shade.Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.05), NumberSequenceKeypoint.new(0.4, 0.9), NumberSequenceKeypoint.new(1, 0.5),
+        })
+        shade.Parent = bub
+        local st = Instance.new("UIStroke")
+        st.Color = Color3.new(1, 1, 1)
+        st.Thickness = 1.2
+        st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+        local g = Instance.new("UIGradient") g.Rotation = 120 g.Color = liquidRimColors() g.Transparency = glassRimSeq() g.Parent = st
+        st.Parent = bub
+        bub.Parent = img
+    end
+    -- lo que se vuelve vidrio liquido con el tema Glass: "icon" (burbuja) o "skin" (capa encima del boton)
+    local LiquidReg = setmetatable({}, { __mode = "k" })
+    local function liquidRegister(obj, kind)
+        if typeof(obj) ~= "Instance" then return end
+        kind = kind == "icon" and "icon" or "skin"
+        LiquidReg[obj] = kind
+        if kind == "icon" then pcall(liquidBubble, obj, Theme.Glass ~= nil) else pcall(liquidSkin, obj, Theme.Glass ~= nil) end
+    end
+    YinIcons.onIcon = function(img) liquidRegister(img, "icon") end
     local function glassSkinFloat(fw)
-        if fw and fw.Parent then pcall(liquidSkin, fw, Theme.Glass ~= nil) end
+        if fw and fw.Parent then liquidRegister(fw, "skin") end
     end
     -- gota que se estira de la pestaña anterior a la nueva (solo con vidrio y animaciones de interfaz prendidas)
     local liquidDrop = nil
@@ -1403,6 +1450,11 @@
                 pcall(liquidSkin, fw, Theme.Glass ~= nil)
             end
         end
+        for obj, kind in pairs(LiquidReg) do
+            if obj.Parent then
+                if kind == "icon" then pcall(liquidBubble, obj, Theme.Glass ~= nil) else pcall(liquidSkin, obj, Theme.Glass ~= nil) end
+            end
+        end
         if not Theme.Glass and liquidDrop then pcall(function() liquidDrop:Destroy() end) liquidDrop = nil end
         if Theme.Glass and not glassConn then
             glassConn = Main.DescendantAdded:Connect(function(obj)
@@ -1479,6 +1531,7 @@
     Window = setmetatable({}, ZeroUI)
     Window._GlassSkinFloat = glassSkinFloat -- 21/12 Liquid Glass (definidas mas arriba, antes de existir Window)
     Window._LiquidTab = liquidTab
+    Window.LiquidRegister = liquidRegister -- para el script: botones propios (extra) con vidrio liquido
     Window.OnClose = nil
     Window.Tabs = {}
     YinYang.Kit.Tabs = function() return Window.Tabs end -- la Guía usa los íconos de cada pestaña con el tema activo

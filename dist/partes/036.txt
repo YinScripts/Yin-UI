@@ -1,4 +1,69 @@
-        if type(overdrive.reflectionIntensity) == "number" then ShaderReflections:SetIntensity(overdrive.reflectionIntensity) end
+       ShaderCustomRefresh()
+        shaderAddConnection(ShaderCustomWindow:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+            task.defer(ShaderCustomRefresh)
+        end))
+        task.defer(function()
+            task.wait()
+            ShaderCustomRefresh()
+        end)
+        Window._refreshShaderCustomTheme()
+    end
+
+    Window._refreshShaderCustomTheme = function()
+        if not ShaderCustomWindow or not ShaderCustomWindow.Parent then return end
+        swapThemeColor(ShaderCustomWindow, Theme)
+        for _, obj in ipairs(ShaderCustomWindow:GetDescendants()) do
+            swapThemeColor(obj, Theme)
+        end
+        if ShaderCustomBackdrop then
+            ShaderCustomBackdrop.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+        end
+    end
+
+    ShaderSavedState = shaderLoadPersistence()
+    if ShaderSavedState then
+        if type(ShaderSavedState.demoEnabled) == "boolean" then ShaderDemoEnabled = ShaderSavedState.demoEnabled end
+        if type(ShaderSavedState.preset) == "string" then
+            local savedPreset = ShaderSavedState.preset
+            if savedPreset == "BlackSilhouette" then savedPreset = "depthstyle" end
+            if ShaderManager.Presets[savedPreset] then
+                ShaderDemoPreset = savedPreset
+            end
+        end
+        if type(ShaderSavedState.quality) == "string" and ShaderQualityProfiles[ShaderSavedState.quality] then
+            ShaderSceneQuality = ShaderSavedState.quality
+        end
+    end
+
+    local initialDemoReport
+    -- Optimización > "Shaders apagados": no se aplica nada al iniciar
+    if ShaderDemoEnabled and not PerfOpt.Flags.NoShaders then
+        initialDemoReport = shaderApplyPreset(ShaderDemoPreset, false)
+    else
+        initialDemoReport = shaderRestoreAll()
+    end
+    shaderWarn(initialDemoReport, "Demo inicial")
+
+    if ShaderSavedState and not PerfOpt.Flags.NoShaders then
+        local restoreCustomOverrides = ShaderSavedState.customMode == true
+        if restoreCustomOverrides and type(ShaderSavedState.custom) == "table" then
+            ShaderCustomOverrides = ShaderSavedState.custom
+            for _, spec in ipairs(shaderCustomSpecs()) do
+                if spec.id then
+                    local value = ShaderCustomOverrides[spec.id]
+                    if type(value) == "number" or type(value) == "boolean" then
+                        if type(spec.onChange) == "function" then
+                            pcall(spec.onChange, value)
+                        else
+                            shaderApplySingle(spec.target, spec.property, value)
+                        end
+                    end
+                end
+            end
+        end
+        local overdrive = ShaderSavedState.overdrive
+        if type(overdrive) == "table" then
+            if type(overdrive.reflectionIntensity) == "number" then ShaderReflections:SetIntensity(overdrive.reflectionIntensity) end
             if type(overdrive.wetness) == "number" then ShaderReflections:SetWetness(overdrive.wetness) end
             if type(overdrive.surfaceMode) == "string" then ShaderReflections:SetSurfaceMode(overdrive.surfaceMode) end
             if type(overdrive.sceneCoverage) == "boolean" then ShaderReflections:SetSceneCoverage(overdrive.sceneCoverage) end
@@ -809,74 +874,4 @@
     local function sectionLabel(order, iconId, es, en)
         local row = mk("Frame", {
             Parent = CredRoot_, Size = UDim2.new(1, 0, 0, 22),
-            BackgroundTransparency = 1, LayoutOrder = order, ZIndex = 10,
-        })
-        local icon = mk("ImageLabel", {
-            Parent = row, Size = UDim2.new(0, 14, 0, 14), Position = UDim2.new(0, 4, 0.5, -7),
-            BackgroundTransparency = 1, Image = "rbxassetid://" .. tostring(iconId),
-            ImageColor3 = Theme.Accent, ScaleType = Enum.ScaleType.Fit, ZIndex = 11,
-        })
-        icon:SetAttribute("ThemeImageRole", "Accent")
-        text({
-            Parent = row, Size = UDim2.new(1, -26, 1, 0), Position = UDim2.new(0, 24, 0, 0),
-            Font = Enum.Font.GothamBlack, TextSize = 12, TextColor3 = Theme.TextDim,
-            TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 11,
-        }, es, en, "TextDim")
-        return row
-    end
-
-    CredRoot_ = mk("Frame", {
-        Parent = CredPage,
-        Size = UDim2.new(1, 0, 0, 0),
-        BackgroundTransparency = 1,
-        BorderSizePixel = 0,
-        ZIndex = 10,
-        AutomaticSize = Enum.AutomaticSize.Y,
-    })
-    mk("UIListLayout", {
-        Parent = CredRoot_,
-        Padding = UDim.new(0, 10),
-        SortOrder = Enum.SortOrder.LayoutOrder,
-        HorizontalAlignment = Enum.HorizontalAlignment.Center,
-    })
-    mk("UIPadding", {
-        Parent = CredRoot_,
-        PaddingTop = UDim.new(0, 10),
-        PaddingLeft = UDim.new(0, 10),
-        PaddingRight = UDim.new(0, 10),
-        PaddingBottom = UDim.new(0, 12),
-    })
-
-    local Hero = card(1, 150)
-    Hero.ClipsDescendants = true
-    local HeroImg = mk("ImageLabel", {
-        Parent = Hero, Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1,
-        Image = "rbxassetid://125311226076728", ImageTransparency = 0.45,
-        ScaleType = Enum.ScaleType.Crop, ZIndex = 10,
-    })
-    corner(HeroImg, 16)
-    local HeroShade = mk("Frame", {
-        Parent = Hero, Size = UDim2.new(1, 0, 1, 0), BackgroundColor3 = Theme.Secondary,
-        BorderSizePixel = 0, ZIndex = 11,
-    })
-    HeroShade:SetAttribute("ThemeRole", "Secondary")
-    corner(HeroShade, 16)
-    mk("UIGradient", {
-        Parent = HeroShade,
-        Transparency = NumberSequence.new({
-            NumberSequenceKeypoint.new(0, 0.05),
-            NumberSequenceKeypoint.new(0.6, 0.45),
-            NumberSequenceKeypoint.new(1, 0.9),
-        }),
-    })
-
-    local VersionChip = text({
-        Parent = Hero, Size = UDim2.new(0, 0, 0, 20), AutomaticSize = Enum.AutomaticSize.X,
-        Position = UDim2.new(0, 16, 0, 16), BackgroundColor3 = Theme.Accent,
-        Font = Enum.Font.GothamBlack, TextSize = 10, TextColor3 = Theme.Text,
-        Text = "v28  •  SCRIPT HUB", ZIndex = 13,
-    }, nil, nil, "Text")
-    VersionChip.BackgroundTransparency = 0.8
-    VersionChip:SetAttribute("ThemeRole", "Accent")
-    corner(VersionChip, 999)
-    mk("UIPadding", {Parent = VersionChip, PaddingL
+            BackgroundTranspa

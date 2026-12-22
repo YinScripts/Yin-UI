@@ -1,4 +1,80 @@
-         self.Original[part] = nil
+Coverage(enabled)
+        enabled = enabled == true
+        if enabled == self.SceneCoverage then return end
+        self.SceneCoverage = enabled
+        if self.Enabled then
+            self:Restore()
+            self.SceneQueue, self.SceneCursor, self.SceneComplete = {}, 1, false
+            self:Refresh()
+        end
+    end
+
+    function ShaderReflections:SetSkyMirrorEnabled(enabled)
+        self.SkyMirrorEnabled = enabled == true
+        if not self.SkyMirrorEnabled then
+            self:_restoreSkyMirror()
+        end
+        if self.Enabled then
+            self.SceneQueue, self.SceneCursor, self.SceneComplete = {}, 1, false
+            self:Refresh()
+        end
+    end
+
+    function ShaderReflections:SetStripTexturesEnabled(enabled)
+        self.StripTextures = enabled == true
+        if not self.StripTextures then
+            self:_restoreTextures()
+        end
+        if self.Enabled then
+            self.SceneQueue, self.SceneCursor, self.SceneComplete = {}, 1, false
+            self:Refresh()
+        end
+    end
+
+    function ShaderReflections:SetObjectMirrorEnabled(enabled)
+        self.ObjectMirrorEnabled = enabled == true
+        if not self.ObjectMirrorEnabled then
+            self:_clearMirror()
+        elseif self.Enabled then
+            self.MirrorScanElapsed = 0
+            self:_refreshMirror()
+        end
+    end
+
+    function ShaderReflections:SetContactStrength(value)
+        self.ContactStrength = math.clamp(tonumber(value) or self.ContactStrength, 0.05, 0.60)
+        self:_refreshContact()
+    end
+
+    function ShaderReflections:SetContactEnabled(enabled)
+        self.ContactEnabled = enabled == true
+        self:_refreshContact()
+    end
+
+    function ShaderReflections:SetModelDetailEnabled(enabled)
+        self.ModelDetailEnabled = enabled == true
+        if not self.ModelDetailEnabled then
+            for part in pairs(self.ModelApplied) do
+                local original = self.Original[part]
+                if part and part.Parent and original ~= nil then pcall(function() part.Reflectance = original end) end
+                self.Original[part] = nil
+                self.Applied[part] = nil
+            end
+            self.ModelApplied = {}
+        end
+        if self.Enabled then
+            self.SceneQueue, self.SceneCursor, self.SceneComplete = {}, 1, false
+            self:Refresh()
+        end
+    end
+
+    function ShaderReflections:SetCharacterSpecularEnabled(enabled)
+        self.CharacterSpecularEnabled = enabled == true
+        if not self.CharacterSpecularEnabled then
+            for part in pairs(self.CharacterApplied) do
+                local original = self.Original[part]
+                if part and part.Parent and original ~= nil then pcall(function() part.Reflectance = original end) end
+                self.Original[part] = nil
                 self.Applied[part] = nil
                 self.ModelApplied[part] = nil
             end
@@ -925,59 +1001,4 @@
                 pcall(function()
                     lighting.Brightness = math.min(10, base.Brightness + 2.6 * k)
                     lighting.ExposureCompensation = math.min(3, base.ExposureCompensation + 0.8 * k)
-                    lighting.OutdoorAmbient = base.OutdoorAmbient:Lerp(flashColor, 0.78 * k)
-                    lighting.Ambient = base.Ambient:Lerp(flashColor, 0.45 * k)
-                end)
-                setBolt(true)
-                task.wait(self.Random:NextNumber(0.04, 0.09))
-                if token ~= self.FlashToken then break end
-                pcall(function()
-                    lighting.Brightness = base.Brightness + 0.35 * k
-                    lighting.ExposureCompensation = base.ExposureCompensation + 0.1 * k
-                    lighting.OutdoorAmbient = base.OutdoorAmbient:Lerp(flashColor, 0.14 * k)
-                    lighting.Ambient = base.Ambient
-                end)
-                setBolt(pulse == pulses)
-                task.wait(self.Random:NextNumber(0.05, 0.15))
-            end
-            if token ~= self.FlashToken then return end
-            setBolt(false)
-            if bolt then pcall(function() bolt:Destroy() end) end
-            if self.BoltFolder == bolt then self.BoltFolder = nil end
-            TweenService:Create(lighting, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), base):Play()
-            task.delay(0.55, function()
-                if token == self.FlashToken then self.FlashBase = nil end
-            end)
-        end)
-        self:_thunder(distance, strength, withBolt)
-    end
-
-    function ShaderRain:SetStormEnabled(enabled)
-        local wasStorm = self.StormEnabled
-        self.StormEnabled = enabled == true
-        self.StormToken = self.StormToken + 1
-        local token = self.StormToken
-        -- el cielo se pone más negro con tormenta (si el cielo lo puso la lluvia y no un preset)
-        if self.Enabled and self.SkySnapshot and wasStorm ~= self.StormEnabled then self:_applySky() end
-        if not self.Enabled or not self.StormEnabled then return end
-        task.spawn(function()
-            while self.Enabled and self.StormEnabled and token == self.StormToken do
-                task.wait(self.Random:NextNumber(self.StormGapMin or 5, self.StormGapMax or 12))
-                if self.Enabled and self.StormEnabled and token == self.StormToken then
-                    -- a veces rayo con canal visible, a veces relámpago dentro de las nubes
-                    local strike = self.Random:NextNumber() < 0.55
-                    self:Flash(strike and self.Random:NextNumber(0.85, 1.15) or self.Random:NextNumber(0.35, 0.6), strike)
-                end
-            end
-        end)
-    end
-
-    function ShaderRain:SetEnabled(enabled)
-        enabled = enabled == true
-        local was = self.Enabled
-        self.Enabled = enabled
-        if not self.Enabled then
-            self.StormToken = self.StormToken + 1
-            self:_endFlash(true)
-            self:_destroyRig()
-            if
+              

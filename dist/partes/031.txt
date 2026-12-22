@@ -1,4 +1,41 @@
-90, 90)},
+        Window:SetTextEffect(mode)
+            refreshEffectRows()
+        end
+
+        Clicker.MouseButton1Click:Connect(press)
+
+        Clicker.MouseEnter:Connect(function()
+            TweenService:Create(CardScale, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Scale = 1.025}):Play()
+            TweenService:Create(Card, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+                {BackgroundTransparency = isEffectActive(mode) and 0.04 or 0.12}):Play()
+        end)
+        Clicker.MouseLeave:Connect(function()
+            TweenService:Create(CardScale, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Scale = 1}):Play()
+            TweenService:Create(Card, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+                {BackgroundTransparency = isEffectActive(mode) and 0.06 or 0.20}):Play()
+        end)
+
+        table.insert(effectRows, {
+            card = Card,
+            badge = Badge,
+            stroke = CardStroke,
+            mode = mode,
+            title = TitleLabel,
+            desc = DescLabel,
+            accent = accentColor,
+            titleES = titleES,
+            titleEN = titleEN,
+        })
+    end
+
+    local effectSpecs = {
+        {mode = "Off", titleES = "Normal (Blanco)", titleEN = "Normal (White)", descES = "Sin efecto - color del tema", descEN = "No effect - theme color", accent = Color3.fromRGB(200, 200, 200)},
+        {mode = "WhiteCyan", cat = "soft", titleES = "Blanco-Celeste", titleEN = "White-Cyan", descES = "Pulso suave entre blanco y celeste", descEN = "Soft pulse white to cyan", accent = Color3.fromRGB(100, 220, 255)},
+        {mode = "WhitePink", cat = "soft", titleES = "Blanco-Rosa", titleEN = "White-Pink", descES = "Oscilación lenta blanco y rosa", descEN = "Slow oscillation white to pink", accent = Color3.fromRGB(255, 130, 200)},
+        {mode = "Rainbow", cat = "rainbow", titleES = "Arcoíris", titleEN = "Rainbow", descES = "Ciclo completo del espectro de color", descEN = "Full color spectrum cycle", accent = Color3.fromRGB(255, 200, 0)},
+        {mode = "RainbowFast", cat = "rainbow", titleES = "Arcoíris rápido", titleEN = "Fast Rainbow", descES = "Arcoíris ultra veloz", descEN = "Ultra-fast rainbow", accent = Color3.fromRGB(255, 80, 255)},
+        {mode = "RainbowDarkWhite", cat = "special", titleES = "Dark-White", titleEN = "Dark-White", descES = "Transición lenta negro a blanco", descEN = "Slow transition black to white", accent = Color3.fromRGB(160, 160, 160)},
+        {mode = "ErisRainbow", cat = "special", titleES = "Rojo-Negro-Blanco", titleEN = "Red-Black-White", descES = "Transición especial rojo, negro y blanco", descEN = "Special red, black and white transition", accent = Color3.fromRGB(255, 90, 90)},
         {mode = "FireEffect", cat = "warm", titleES = "Fuego", titleEN = "Fire", descES = "Llamas rojo, naranja y amarillo", descEN = "Flames red, orange and yellow", accent = Color3.fromRGB(255, 100, 30)},
         {mode = "NeonPulse", cat = "neon", titleES = "Neón verde", titleEN = "Neon Green", descES = "Pulso neón verde-cian brillante", descEN = "Bright neon green-cyan pulse", accent = Color3.fromRGB(0, 220, 160)},
         {mode = "GoldenShine", cat = "warm", titleES = "Brillo dorado", titleEN = "Golden Shine", descES = "Brillo cálido dorado y blanco", descEN = "Warm golden and white glow", accent = Color3.fromRGB(255, 210, 60)},
@@ -640,68 +677,4 @@
 
         if options and options.tween then
             local tweenOk, tween = shaderSafe(function()
-                return TweenService:Create(instance, TweenInfo.new(
-                    options.duration or 1,
-                    options.easingStyle or Enum.EasingStyle.Exponential,
-                    options.easingDirection or Enum.EasingDirection.Out
-                ), {[property] = value})
-            end)
-            if tweenOk and tween then
-                self.Tweens[instance] = self.Tweens[instance] or {}
-                self.Tweens[instance][property] = tween
-                local played = pcall(function() tween:Play() end)
-                if played then return true, true end
-            end
-        end
-
-        local assigned, errorMessage = shaderSafe(function() instance[property] = value end)
-        if not assigned then return false, errorMessage end
-        return true, false
-    end
-
-    function ShaderCore:Apply(patch, options)
-        self:_assertAlive()
-        options = options or {}
-        local report = {ok = true, applied = {}, failed = {}, created = {}}
-        for targetId, properties in pairs(patch or {}) do
-            local instance, targetError = self:_resolve(targetId, true)
-            if not instance then
-                report.ok = false
-                table.insert(report.failed, {target = targetId, error = targetError})
-            else
-                if self.Created[targetId] then table.insert(report.created, targetId) end
-                for property, value in pairs(properties) do
-                    local ok, tweenedOrError = self:_set(instance, property, value, options)
-                    if ok then
-                        table.insert(report.applied, {target = targetId, property = property, tweened = tweenedOrError})
-                    else
-                        report.ok = false
-                        table.insert(report.failed, {target = targetId, property = property, error = tweenedOrError})
-                    end
-                end
-            end
-        end
-        return report
-    end
-
-    function ShaderCore:ApplyPreset(name, options)
-        self:_assertAlive()
-        local preset = self.Presets[name]
-        if not preset then
-            return {ok = false, applied = {}, created = {}, failed = {{target = name, error = "preset no registrado"}}}
-        end
-        local report = self:Apply(shaderCopy(preset), options)
-        if report.ok then self.ActivePreset = name end
-        return report
-    end
-
-    function ShaderCore:RegisterPreset(name, preset)
-        self:_assertAlive()
-        assert(type(name) == "string" and type(preset) == "table", "preset inválido")
-        self.Presets[name] = shaderCopy(preset)
-    end
-
-    function ShaderCore:RegisterTarget(id, spec)
-        self:_assertAlive()
-        assert(type(id) == "string" and type(spec) == "table", "target inválido")
-        self.Targ
+                re

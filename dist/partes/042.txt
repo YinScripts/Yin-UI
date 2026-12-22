@@ -1,4 +1,59 @@
-d = id,
+ocal url = normalizeDownloadUrl(value)
+        if not url:match("^https://") then
+            return false
+        end
+        local path = (url:match("^https://[^/]+([^?#]*)") or ""):lower()
+        return path:match("%.mp3$") ~= nil
+    end
+
+    UserSongURL.FocusLost:Connect(function()
+        local originalUrl = trim(UserSongURL.Text)
+        local normalizedUrl = normalizeDownloadUrl(originalUrl)
+        if normalizedUrl ~= originalUrl then
+            UserSongURL.Text = normalizedUrl
+            UserSongStatus.Text = GetText("Enlace de GitHub convertido a descarga directa.", "GitHub link converted to a direct download.")
+            UserSongStatus.TextColor3 = spotifyGreen
+        end
+    end)
+
+    UserSongCover.FocusLost:Connect(function()
+        local originalUrl = trim(UserSongCover.Text)
+        local normalizedUrl = normalizeDownloadUrl(originalUrl)
+        if normalizedUrl ~= originalUrl then UserSongCover.Text = normalizedUrl end
+    end)
+
+    local function addUserSong()
+        local name = trim(UserSongName.Text)
+        local artist = trim(UserSongArtist.Text)
+        local audioUrl = normalizeDownloadUrl(UserSongURL.Text)
+        local coverUrl = normalizeDownloadUrl(UserSongCover.Text)
+
+        if name == "" or artist == "" or audioUrl == "" then
+            UserSongStatus.TextColor3 = Color3.fromRGB(255, 125, 125)
+            UserSongStatus.Text = GetText("Completá nombre, artista y enlace MP3.", "Enter the song title, artist, and MP3 link.")
+            return
+        end
+        if #name > 100 or #artist > 100 then
+            UserSongStatus.TextColor3 = Color3.fromRGB(255, 125, 125)
+            UserSongStatus.Text = GetText("El nombre y el artista deben tener 100 caracteres o menos.", "Song title and artist must be 100 characters or fewer.")
+            return
+        end
+        if not isDirectMp3Url(audioUrl) then
+            UserSongStatus.TextColor3 = Color3.fromRGB(255, 125, 125)
+            UserSongStatus.Text = GetText("El enlace debe ser HTTPS y terminar en .mp3. Los enlaces de GitHub se convierten automáticamente.", "The link must be HTTPS and end in .mp3. GitHub links are converted automatically.")
+            return
+        end
+        if coverUrl ~= "" and not coverUrl:match("^https://") then
+            UserSongStatus.TextColor3 = Color3.fromRGB(255, 125, 125)
+            UserSongStatus.Text = GetText("La portada debe usar un enlace HTTPS directo.", "The cover must use a direct HTTPS link.")
+            return
+        end
+
+        local slug = (name .. "_" .. artist):lower():gsub("[^%w]+", "_"):gsub("^_+", ""):gsub("_+$", "")
+        if slug == "" then slug = "user_song" end
+        local id = "user_" .. tostring(os.time()) .. "_" .. tostring(math.random(1000, 9999))
+        local track = {
+            Id = id,
             Name = name,
             Artist = artist,
             Duration = "0:00",
@@ -889,83 +944,4 @@ d = id,
                 while #CoverQueue > 0 do
                     local t = table.remove(CoverQueue, 1)
                     local k = coverKey(t)
-                    local image = nil
-                    local okCall, okCover, res = pcall(ensureCoverCached, t)
-                    if okCall and okCover and type(res) == "string" then
-                        CoverAssetResolvedCache[k] = res
-                        image = res
-                    end
-                    for _, rd in ipairs(CoverPending[k] or {}) do
-                        if image and rd.Cover and rd.Cover.Parent then rd.Cover.Image = image end
-                    end
-                    CoverPending[k] = nil
-                    done = done + 1
-                    if done % 3 == 0 then task.wait() end
-                end
-                CoverWorker = false
-            end)
-        end
-        return track.Cover or ""
-    end
-
-    resolveTrackCoverImage = function(track)
-        if not track then
-            return ""
-        end
-
-        if track.CoverURL and track.CoverURL ~= "" then
-            local cacheKey = (track.CoverCacheName and track.CoverCacheName ~= "") and track.CoverCacheName or track.CoverURL
-            local cached = CoverAssetResolvedCache[cacheKey]
-            if cached then
-                return cached
-            end
-
-            local okCover, coverAssetOrErr = ensureCoverCached(track)
-            if okCover then
-                CoverAssetResolvedCache[cacheKey] = coverAssetOrErr
-                return coverAssetOrErr
-            end
-        end
-
-        return track.Cover or ""
-    end
-
-    local function playTrack(index)
-        local track = SpotifyState.Catalog[index]
-        if not track then
-            return
-        end
-
-        SpotifyState.SelectedIndex = index
-        SpotifyState.CurrentTrack = track
-        SpotifyState.CurrentTrackSeconds = durationToSeconds(track.Duration)
-        SpotifyState.CurrentPausedPosition = 0
-        SpotifyState.IsPlaying = true
-
-        destroyAllSpotifySounds()
-        destroyCurrentSound()
-
-        updatePlayerFromTrack(track, index, "Descargando y reproduciendo...")
-        syncPlaybackUI()
-
-        local okCache, cachedAssetOrErr = ensureTrackCached(track)
-        local soundAsset = okCache and cachedAssetOrErr or track.AudioURL
-
-        local sound = Instance.new("Sound")
-        sound.Name = "YY_Spotify_CurrentSound"
-        sound.SoundId = soundAsset
-        sound.Volume = SpotifyState.PlaybackVolume
-        sound.PlaybackSpeed = SpotifyState.PlaybackSpeed
-        sound.Looped = SpotifyState.IsRepeat
-        sound.Parent = workspace
-
-        SpotifyState.CurrentSound = sound
-
-        SpotifyState.SoundProgressConnection = RunService.Heartbeat:Connect(function()
-            if SpotifyState.CurrentSound == sound then
-                updateProgress(track, sound)
-            end
-        end)
-
-        SpotifyState.SoundEndedConnection = sound.Ended:Connect(function()
-            i
+                    local imag

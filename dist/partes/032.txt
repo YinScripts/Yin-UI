@@ -1,4 +1,68 @@
-ets[id] = shaderCopy(spec)
+turn TweenService:Create(instance, TweenInfo.new(
+                    options.duration or 1,
+                    options.easingStyle or Enum.EasingStyle.Exponential,
+                    options.easingDirection or Enum.EasingDirection.Out
+                ), {[property] = value})
+            end)
+            if tweenOk and tween then
+                self.Tweens[instance] = self.Tweens[instance] or {}
+                self.Tweens[instance][property] = tween
+                local played = pcall(function() tween:Play() end)
+                if played then return true, true end
+            end
+        end
+
+        local assigned, errorMessage = shaderSafe(function() instance[property] = value end)
+        if not assigned then return false, errorMessage end
+        return true, false
+    end
+
+    function ShaderCore:Apply(patch, options)
+        self:_assertAlive()
+        options = options or {}
+        local report = {ok = true, applied = {}, failed = {}, created = {}}
+        for targetId, properties in pairs(patch or {}) do
+            local instance, targetError = self:_resolve(targetId, true)
+            if not instance then
+                report.ok = false
+                table.insert(report.failed, {target = targetId, error = targetError})
+            else
+                if self.Created[targetId] then table.insert(report.created, targetId) end
+                for property, value in pairs(properties) do
+                    local ok, tweenedOrError = self:_set(instance, property, value, options)
+                    if ok then
+                        table.insert(report.applied, {target = targetId, property = property, tweened = tweenedOrError})
+                    else
+                        report.ok = false
+                        table.insert(report.failed, {target = targetId, property = property, error = tweenedOrError})
+                    end
+                end
+            end
+        end
+        return report
+    end
+
+    function ShaderCore:ApplyPreset(name, options)
+        self:_assertAlive()
+        local preset = self.Presets[name]
+        if not preset then
+            return {ok = false, applied = {}, created = {}, failed = {{target = name, error = "preset no registrado"}}}
+        end
+        local report = self:Apply(shaderCopy(preset), options)
+        if report.ok then self.ActivePreset = name end
+        return report
+    end
+
+    function ShaderCore:RegisterPreset(name, preset)
+        self:_assertAlive()
+        assert(type(name) == "string" and type(preset) == "table", "preset inválido")
+        self.Presets[name] = shaderCopy(preset)
+    end
+
+    function ShaderCore:RegisterTarget(id, spec)
+        self:_assertAlive()
+        assert(type(id) == "string" and type(spec) == "table", "target inválido")
+        self.Targets[id] = shaderCopy(spec)
         self.Instances[id] = nil
         return self
     end
@@ -869,80 +933,4 @@ ets[id] = shaderCopy(spec)
         end
     end
 
-    function ShaderReflections:SetSceneCoverage(enabled)
-        enabled = enabled == true
-        if enabled == self.SceneCoverage then return end
-        self.SceneCoverage = enabled
-        if self.Enabled then
-            self:Restore()
-            self.SceneQueue, self.SceneCursor, self.SceneComplete = {}, 1, false
-            self:Refresh()
-        end
-    end
-
-    function ShaderReflections:SetSkyMirrorEnabled(enabled)
-        self.SkyMirrorEnabled = enabled == true
-        if not self.SkyMirrorEnabled then
-            self:_restoreSkyMirror()
-        end
-        if self.Enabled then
-            self.SceneQueue, self.SceneCursor, self.SceneComplete = {}, 1, false
-            self:Refresh()
-        end
-    end
-
-    function ShaderReflections:SetStripTexturesEnabled(enabled)
-        self.StripTextures = enabled == true
-        if not self.StripTextures then
-            self:_restoreTextures()
-        end
-        if self.Enabled then
-            self.SceneQueue, self.SceneCursor, self.SceneComplete = {}, 1, false
-            self:Refresh()
-        end
-    end
-
-    function ShaderReflections:SetObjectMirrorEnabled(enabled)
-        self.ObjectMirrorEnabled = enabled == true
-        if not self.ObjectMirrorEnabled then
-            self:_clearMirror()
-        elseif self.Enabled then
-            self.MirrorScanElapsed = 0
-            self:_refreshMirror()
-        end
-    end
-
-    function ShaderReflections:SetContactStrength(value)
-        self.ContactStrength = math.clamp(tonumber(value) or self.ContactStrength, 0.05, 0.60)
-        self:_refreshContact()
-    end
-
-    function ShaderReflections:SetContactEnabled(enabled)
-        self.ContactEnabled = enabled == true
-        self:_refreshContact()
-    end
-
-    function ShaderReflections:SetModelDetailEnabled(enabled)
-        self.ModelDetailEnabled = enabled == true
-        if not self.ModelDetailEnabled then
-            for part in pairs(self.ModelApplied) do
-                local original = self.Original[part]
-                if part and part.Parent and original ~= nil then pcall(function() part.Reflectance = original end) end
-                self.Original[part] = nil
-                self.Applied[part] = nil
-            end
-            self.ModelApplied = {}
-        end
-        if self.Enabled then
-            self.SceneQueue, self.SceneCursor, self.SceneComplete = {}, 1, false
-            self:Refresh()
-        end
-    end
-
-    function ShaderReflections:SetCharacterSpecularEnabled(enabled)
-        self.CharacterSpecularEnabled = enabled == true
-        if not self.CharacterSpecularEnabled then
-            for part in pairs(self.CharacterApplied) do
-                local original = self.Original[part]
-                if part and part.Parent and original ~= nil then pcall(function() part.Reflectance = original end) end
-       
+    function ShaderReflections:SetScene

@@ -1,4 +1,63 @@
--- Nieve (solo con el tema Navidad): pocos copos cayendo dentro de la ventana. No reciben toques.
+r
+        if img:GetAttribute("NavidadBaseSize") == nil then
+            img:SetAttribute("NavidadBaseSize", img.Size)
+            img:SetAttribute("NavidadBasePos", img.Position)
+        end
+        local bs, bp = img:GetAttribute("NavidadBaseSize"), img:GetAttribute("NavidadBasePos")
+        if custom then
+            local w, h = math.floor(bs.X.Offset * 1.3), math.floor(bs.Y.Offset * 1.3)
+            img.Size = UDim2.new(bs.X.Scale, w, bs.Y.Scale, h)
+            img.Position = UDim2.new(bp.X.Scale, bp.X.Offset - math.floor((w - bs.X.Offset) / 2), bp.Y.Scale, bp.Y.Offset - math.floor((h - bs.Y.Offset) / 2))
+        else
+            img.Size, img.Position = bs, bp
+        end
+        if custom then
+            YinIcons.get(custom, function(asset)
+                if img.Parent and Theme.ThemeName == "Navidad" and img:GetAttribute("NavidadIconBase") == base then
+                    img.Image = asset
+                end
+            end)
+        end
+        return nav ~= nil
+    end
+
+    -- Íconos navideños de las secciones (barra de secciones de Move / Map / Extra): un ícono al lado del nombre de
+    -- cada sección, solo con el tema Navidad. La clave es el Id de la sección que manda el script.
+    Window._SegNavIconNames = {
+        vel = "nav_seg_vel", salto = "nav_seg_salto", trimp = "nav_seg_trimp", aire = "nav_seg_aire",
+        vis = "nav_seg_vis", esp = "nav_seg_esp", farm = "nav_seg_farm",
+        mov = "nav_seg_mov", partida = "nav_seg_partida", visual = "nav_seg_visual", mapas = "nav_seg_mapas",
+        avanzado = "nav_seg_avanzado",
+    }
+    Window._SegNavIcons = {}
+    -- tamaño del ícono según el alto del botón de la sección (antes 24 px fijos: se veía muy chico)
+    local function segIconFit(item)
+        local b = item.img.Parent
+        local h = (b and b.AbsoluteSize.Y) or 0
+        local s = math.clamp(math.floor(h * 0.8), 22, 46)
+        item.img.Size = UDim2.fromOffset(s, s)
+        item.img.Position = UDim2.new(0, -4, 0.5, 0)
+        if item.img.Visible then item.pad.PaddingLeft = UDim.new(0, s + 12) end
+    end
+    function Window._RefreshSegIcon(item)
+        if not (item.img and item.img.Parent) then return end
+        local on = Theme.ThemeName == "Navidad"
+        item.img.Visible = false
+        item.pad.PaddingLeft = UDim.new(0, 8)
+        if not item.fitConn then
+            item.fitConn = item.img.Parent:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() pcall(segIconFit, item) end)
+        end
+        if not on then return end
+        YinIcons.get(item.name, function(asset)
+            if item.img.Parent and Theme.ThemeName == "Navidad" then
+                item.img.Image = asset
+                item.img.Visible = true
+                pcall(segIconFit, item)
+            end
+        end)
+    end
+
+    -- Nieve (solo con el tema Navidad): pocos copos cayendo dentro de la ventana. No reciben toques.
     local Snow = { Layer = nil, Conn = nil, Flakes = {}, Enabled = true }
     -- preferencia del usuario (Ajustes > Nieve), en su propio archivo para no tocar el formato de la config
     pcall(function()
@@ -954,61 +1013,4 @@
 
     function Window._RefreshTabIconLayout()
         local useCarousel = (SavedConfig.TabIconLayout or "Original") == "Carousel"
-        TabIconCarousel.Enabled = useCarousel
-
-        if useCarousel then
-            if Window.CompactNavigation and Window.SetCompactNavigation then
-                Window:SetCompactNavigation(false)
-            end
-            local navOpenBtn = Body:FindFirstChild("CompactNavigationOpen")
-            local navCloseBtn = Body:FindFirstChild("CompactNavigationClose")
-            if navOpenBtn then navOpenBtn.Visible = false end
-            if navCloseBtn then navCloseBtn.Visible = false end
-            ContentArea.Size = UDim2.new(1, 0, 1, -48)
-            ContentArea.Position = UDim2.new(0, 0, 0, 0)
-            TabList.Visible = false
-            TabListArt.Visible = false
-            TabListDivider.Visible = false
-            TabListDividerGlow.Visible = false
-            CatImage.Visible = false
-            TabCarousel.Visible = true
-
-            for _, tab in ipairs(Window.Tabs) do
-                if tab.Button and tab.Button.Parent ~= TabCarouselViewport then
-                    tab.Button.Parent = TabCarouselViewport
-                end
-                if tab.Button then
-                    tab.Button.Size = UDim2.fromOffset(TAB_ICON_SIZE, TAB_ICON_SIZE)
-                    tab.Button.AnchorPoint = Vector2.new(0.5, 0.5)
-                    tab.Button.Rotation = 0
-                    tab.Button.Text = ""
-                    tab.Button.TextXAlignment = Enum.TextXAlignment.Center
-                    tab.Button.Position = UDim2.new(0, TAB_ICON_SIZE / 2, 0.5, 0)
-                    tab.Button.ZIndex = 18
-                    tab.Button.BackgroundTransparency = Theme.TransparentTabs and 1 or 0
-                end
-                if tab.IconLabel then
-                    local iconSize = math.clamp((tonumber((Theme.IconSizes or {}).Tab) or 24) + 3, 12, 35)
-                    tab.IconLabel.Size = UDim2.fromOffset(iconSize, iconSize)
-                    tab.IconLabel.Position = UDim2.new(0.5, -(iconSize / 2), 0.5, -(iconSize / 2))
-                    tab.IconLabel.ZIndex = 19
-                    tab.IconLabel.Visible = true
-                end
-                if tab.NameLabel then
-                    tab.NameLabel.Visible = false
-                end
-                if tab.SpotifyMark then
-                    tab.SpotifyMark.Visible = false
-                end
-            end
-
-            TabIconCarousel.ViewW = TabCarouselViewport.AbsoluteSize.X / tabCarouselScale()
-            renderTabCarousel()
-            if TabIconCarousel.ActiveTab then
-                focusTabCarousel(TabIconCarousel.ActiveTab, false)
-            end
-        else
-            local navOpenBtn = Body:FindFirstChild("CompactNavigationOpen")
-            local navCloseBtn = Body:FindFirstChild("CompactNavigationClose")
-            if navOpenBtn then navOpenBtn.Visible = not Window.CompactNavigation end
-           
+        TabIconCarousel.Enabled = useCarouse

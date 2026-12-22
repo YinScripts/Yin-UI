@@ -42,6 +42,7 @@ githubusercontent.com/YinScripts/Yin-UI/" .. revision .. "/assets/iconos-yin/" .
         else
             YinIcons.apply(image, YinIcons.tabs[english] or YinIcons.tabs[spanish], hasNoThemedIcon)
         end
+        if YinIcons.onIcon then pcall(YinIcons.onIcon, image) end
     end
     function YinIcons.applyControl(image, key)
         local function hasNoThemedIcon()
@@ -49,6 +50,7 @@ githubusercontent.com/YinScripts/Yin-UI/" .. revision .. "/assets/iconos-yin/" .
             return not icons[key]
         end
         YinIcons.apply(image, ({ Search="search", Minimize="minimize", Maximize="maximize", Close="close" })[key], hasNoThemedIcon)
+        if YinIcons.onIcon then pcall(YinIcons.onIcon, image) end
     end
 
     -- 20/12 (tema de cristal, pedido de un usuario): con Theme.Glass las superficies pintadas con el tema (atributo ThemeRole)
@@ -91,7 +93,9 @@ githubusercontent.com/YinScripts/Yin-UI/" .. revision .. "/assets/iconos-yin/" .
         if skin or not obj:IsA("GuiObject") then return end
         skin = Instance.new("Frame")
         skin.Name = "YYLiquidSkin"
-        skin.Size = UDim2.fromScale(1, 1)
+        skin.AnchorPoint = Vector2.new(0.5, 0.5)
+        skin.Position = UDim2.fromScale(0.5, 0.5)
+        skin.Size = UDim2.new(1, -6, 1, -6) -- adentro del borde propio del boton (su color muestra prendido/apagado)
         skin.BackgroundColor3 = Color3.new(1, 1, 1)
         skin.BackgroundTransparency = 0.82
         skin.BorderSizePixel = 0
@@ -119,8 +123,51 @@ githubusercontent.com/YinScripts/Yin-UI/" .. revision .. "/assets/iconos-yin/" .
         st.Parent = skin
         skin.Parent = obj
     end
+    -- 21/12 (Darks: iconos liquid glass): cada icono queda debajo de una burbujita de vidrio (relleno blanco suave,
+    -- reflejo arriba y borde arcoiris). Es hija del icono, asi lo sigue sola (tamaño, lugar, visible).
+    local function liquidBubble(img, on)
+        local bub = img:FindFirstChild("YYLiquidBubble")
+        if not on then
+            if bub then bub:Destroy() end
+            return
+        end
+        if bub or not img:IsA("GuiObject") then return end
+        bub = Instance.new("Frame")
+        bub.Name = "YYLiquidBubble"
+        bub.AnchorPoint = Vector2.new(0.5, 0.5)
+        bub.Position = UDim2.fromScale(0.5, 0.5)
+        bub.Size = UDim2.new(1, 8, 1, 8)
+        bub.BackgroundColor3 = Color3.new(1, 1, 1)
+        bub.BackgroundTransparency = 0.8
+        bub.BorderSizePixel = 0
+        bub.Active = false
+        bub.ZIndex = img.ZIndex
+        local c = Instance.new("UICorner") c.CornerRadius = UDim.new(1, 0) c.Parent = bub
+        local shade = Instance.new("UIGradient")
+        shade.Rotation = 90
+        shade.Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.05), NumberSequenceKeypoint.new(0.4, 0.9), NumberSequenceKeypoint.new(1, 0.5),
+        })
+        shade.Parent = bub
+        local st = Instance.new("UIStroke")
+        st.Color = Color3.new(1, 1, 1)
+        st.Thickness = 1.2
+        st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+        local g = Instance.new("UIGradient") g.Rotation = 120 g.Color = liquidRimColors() g.Transparency = glassRimSeq() g.Parent = st
+        st.Parent = bub
+        bub.Parent = img
+    end
+    -- lo que se vuelve vidrio liquido con el tema Glass: "icon" (burbuja) o "skin" (capa encima del boton)
+    local LiquidReg = setmetatable({}, { __mode = "k" })
+    local function liquidRegister(obj, kind)
+        if typeof(obj) ~= "Instance" then return end
+        kind = kind == "icon" and "icon" or "skin"
+        LiquidReg[obj] = kind
+        if kind == "icon" then pcall(liquidBubble, obj, Theme.Glass ~= nil) else pcall(liquidSkin, obj, Theme.Glass ~= nil) end
+    end
+    YinIcons.onIcon = function(img) liquidRegister(img, "icon") end
     local function glassSkinFloat(fw)
-        if fw and fw.Parent then pcall(liquidSkin, fw, Theme.Glass ~= nil) end
+        if fw and fw.Parent then liquidRegister(fw, "skin") end
     end
     -- gota que se estira de la pestaña anterior a la nueva (solo con vidrio y animaciones de interfaz prendidas)
     local liquidDrop = nil
@@ -424,6 +471,11 @@ githubusercontent.com/YinScripts/Yin-UI/" .. revision .. "/assets/iconos-yin/" .
                 pcall(liquidSkin, fw, Theme.Glass ~= nil)
             end
         end
+        for obj, kind in pairs(LiquidReg) do
+            if obj.Parent then
+                if kind == "icon" then pcall(liquidBubble, obj, Theme.Glass ~= nil) else pcall(liquidSkin, obj, Theme.Glass ~= nil) end
+            end
+        end
         if not Theme.Glass and liquidDrop then pcall(function() liquidDrop:Destroy() end) liquidDrop = nil end
         if Theme.Glass and not glassConn then
             glassConn = Main.DescendantAdded:Connect(function(obj)
@@ -500,6 +552,7 @@ githubusercontent.com/YinScripts/Yin-UI/" .. revision .. "/assets/iconos-yin/" .
     Window = setmetatable({}, ZeroUI)
     Window._GlassSkinFloat = glassSkinFloat -- 21/12 Liquid Glass (definidas mas arriba, antes de existir Window)
     Window._LiquidTab = liquidTab
+    Window.LiquidRegister = liquidRegister -- para el script: botones propios (extra) con vidrio liquido
     Window.OnClose = nil
     Window.Tabs = {}
     YinYang.Kit.Tabs = function() return Window.Tabs end -- la Guía usa los íconos de cada pestaña con el tema activo
@@ -798,63 +851,4 @@ githubusercontent.com/YinScripts/Yin-UI/" .. revision .. "/assets/iconos-yin/" .
         img.Image = nav or base
         if Theme.ThemeName ~= "Navidad" then YinIcons.apply(img, YinIcons.stats[base]) end
         local custom = Theme.ThemeName == "Navidad" and Window._NavidadCustomMap[base] or nil
-        -- íconos navideños propios (Estadísticas, Export Stats): 30% más grandes, centrados en el mismo lugar
-        if img:GetAttribute("NavidadBaseSize") == nil then
-            img:SetAttribute("NavidadBaseSize", img.Size)
-            img:SetAttribute("NavidadBasePos", img.Position)
-        end
-        local bs, bp = img:GetAttribute("NavidadBaseSize"), img:GetAttribute("NavidadBasePos")
-        if custom then
-            local w, h = math.floor(bs.X.Offset * 1.3), math.floor(bs.Y.Offset * 1.3)
-            img.Size = UDim2.new(bs.X.Scale, w, bs.Y.Scale, h)
-            img.Position = UDim2.new(bp.X.Scale, bp.X.Offset - math.floor((w - bs.X.Offset) / 2), bp.Y.Scale, bp.Y.Offset - math.floor((h - bs.Y.Offset) / 2))
-        else
-            img.Size, img.Position = bs, bp
-        end
-        if custom then
-            YinIcons.get(custom, function(asset)
-                if img.Parent and Theme.ThemeName == "Navidad" and img:GetAttribute("NavidadIconBase") == base then
-                    img.Image = asset
-                end
-            end)
-        end
-        return nav ~= nil
-    end
-
-    -- Íconos navideños de las secciones (barra de secciones de Move / Map / Extra): un ícono al lado del nombre de
-    -- cada sección, solo con el tema Navidad. La clave es el Id de la sección que manda el script.
-    Window._SegNavIconNames = {
-        vel = "nav_seg_vel", salto = "nav_seg_salto", trimp = "nav_seg_trimp", aire = "nav_seg_aire",
-        vis = "nav_seg_vis", esp = "nav_seg_esp", farm = "nav_seg_farm",
-        mov = "nav_seg_mov", partida = "nav_seg_partida", visual = "nav_seg_visual", mapas = "nav_seg_mapas",
-        avanzado = "nav_seg_avanzado",
-    }
-    Window._SegNavIcons = {}
-    -- tamaño del ícono según el alto del botón de la sección (antes 24 px fijos: se veía muy chico)
-    local function segIconFit(item)
-        local b = item.img.Parent
-        local h = (b and b.AbsoluteSize.Y) or 0
-        local s = math.clamp(math.floor(h * 0.8), 22, 46)
-        item.img.Size = UDim2.fromOffset(s, s)
-        item.img.Position = UDim2.new(0, -4, 0.5, 0)
-        if item.img.Visible then item.pad.PaddingLeft = UDim.new(0, s + 12) end
-    end
-    function Window._RefreshSegIcon(item)
-        if not (item.img and item.img.Parent) then return end
-        local on = Theme.ThemeName == "Navidad"
-        item.img.Visible = false
-        item.pad.PaddingLeft = UDim.new(0, 8)
-        if not item.fitConn then
-            item.fitConn = item.img.Parent:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() pcall(segIconFit, item) end)
-        end
-        if not on then return end
-        YinIcons.get(item.name, function(asset)
-            if item.img.Parent and Theme.ThemeName == "Navidad" then
-                item.img.Image = asset
-                item.img.Visible = true
-                pcall(segIconFit, item)
-            end
-        end)
-    end
-
-    
+        -- íconos navideños propios (Estadísticas, Export Stats): 30% más grandes, centrados en el mismo luga
