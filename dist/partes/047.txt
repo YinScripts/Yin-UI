@@ -1,4 +1,121 @@
-oke")
+string(count)
+                    heart.ImageColor3=liked and Color3.fromRGB(255,78,133) or Color3.fromRGB(200,200,200)
+                    heart.ImageTransparency=liked and 0 or 0.35
+                end
+                paintLike()
+                local likeBusy=false
+                likeButton.MouseButton1Click:Connect(function()
+                    if likeBusy or type(post.id)~="string" or not post.id:match("^[%da-fA-F%-]+$") or #post.id~=36 then return end
+                    likeBusy=true
+                    task.spawn(function()
+                        local ok,result=pcall(call,"PUT","/posts/"..post.id.."/like",{userId=tostring(player.UserId),liked=not liked})
+                        likeBusy=false
+                        if not card.Parent then return end
+                        if ok and type(result)=="table" and type(result.liked)=="boolean" and type(result.likes)=="number" then
+                            liked=result.liked;count=math.max(0,result.likes);paintLike()
+                        else say("No se pudo actualizar el like. Intentá de nuevo.","Couldn't update the like. Try again.") end
+                    end)
+                end)
+                if post.category~="other" or isLogo then
+                    local apply=button(isCode and "Ver código" or (isLogo and "Usar logo" or "Aplicar"),isCode and "View code" or (isLogo and "Use logo" or "Apply"),actionRow)
+                    apply.Name="PostApply";apply.Size=UDim2.fromOffset(112,38);apply.Position=UDim2.new(1,canDelete and -230 or -112,0,1)
+                    apply.BackgroundTransparency=0.14;apply.TextSize=13;style(apply,"accent")
+                    -- 20/12: "Probar" un tema: se aplica unos segundos y vuelve el tuyo
+                    if post.category=="theme" and type(opts.preview)=="function" then
+                        local try=button("Probar","Try",actionRow)
+                        try.Name="PostTry";try.Size=UDim2.fromOffset(100,38);try.Position=UDim2.new(1,(canDelete and -230 or -112)-106,0,1);try.TextSize=13
+                        try.MouseButton1Click:Connect(function()
+                            local okP,res,why=pcall(opts.preview,post.category,post.data)
+                            if okP and res then say("Probando el tema 6 segundos...","Trying the theme for 6 seconds...")
+                            else local w=okP and type(why)=="string" and why or "No se pudo probar." say(w,w) end
+                        end)
+                    end
+                    apply.MouseButton1Click:Connect(function()
+                        if isCode then
+                            if type(opts.inspectToggle)~="function" then say("Código no disponible.","Code not available.");return end
+                            local okInspect,safe=pcall(opts.inspectToggle,post.data)
+                            if not okInspect or not safe or not safe.action or type(safe.action.code)~="string" then say("Código inválido.","Invalid code.");return end
+                            codeViewer.Text=safe.action.code;codeViewer.Visible=true;copyCode.Visible=true;hideCode.Visible=true
+                            say("Revisá el código antes de usarlo. El autor no está verificado.","Review the code before using it. The author is not verified.")
+                            return
+                        end
+                        if type(opts.apply)~="function" then say("Aplicar todavía no está disponible.","Apply is not available yet.");return end
+                        local okApply,result,reason=pcall(opts.apply,post.category,post.data,post.title)
+                        if okApply and result~=false and type(post.id)=="string" and #post.id==36 then
+                            task.spawn(function()
+                                local okA,res=pcall(call,"POST","/posts/"..post.id.."/apply",{userId=tostring(player.UserId)})
+                                if okA and type(res)=="table" and tonumber(res.applies) and appliesLabel.Parent then
+                                    applies=math.max(0,tonumber(res.applies));appliesLabel.Text="✓ "..applies
+                                end
+                            end)
+                        end
+                        if okApply and result~=false then if type(reason)=="string" then say(reason,reason) else say("Aplicado.","Applied.") end
+                        elseif okApply and type(reason)=="string" then say(reason,reason) else say("No se pudo aplicar.","Couldn't apply.") end
+                    end)
+                end
+                if canDelete then
+                    local remove=button("Eliminar","Delete",actionRow)
+                    remove.Size=UDim2.fromOffset(112,38)
+                    remove.Position=UDim2.new(1,-112,0,1)
+                    local confirmDelete=false
+                    remove.MouseButton1Click:Connect(function()
+                        if busy or not (adminKey or myToken) then return end
+                        if not confirmDelete then
+                            confirmDelete=true
+                            tr(remove,"¿Eliminar?","Delete?")
+                            say("Tocá otra vez para eliminar esta publicación.","Tap again to delete this post.")
+                            return
+                        end
+                        busy=true
+                        say("Eliminando publicación...","Deleting post...")
+                        local secret=not myToken and adminKey or nil
+                        task.spawn(function()
+                            local okDelete,result=pcall(call,"DELETE","/posts/"..post.id,nil,secret,myToken)
+                            if okDelete and type(result)=="table" and result.deleted==true and myToken then ownerTokens[post.id]=nil;saveTokens() end
+                            if not root.Parent then return end
+                            busy=false
+                            if okDelete and type(result)=="table" and result.deleted==true then
+                                if card.Parent then card:Destroy() end
+                                say("Publicación eliminada.","Post deleted.")
+                                showPosts()
+                            else
+                                say("No se pudo eliminar.","Couldn't delete.")
+                            end
+                        end)
+                    end)
+                end
+            end
+            filterCards()
+            busy=false
+        end)
+    end
+    loadMore.MouseButton1Click:Connect(function() showPosts(true) end)
+    local resetNavSelection
+    -- Barra fija en el contenedor de la página, visible solo en esta pestaña.
+    local nav=Instance.new("Frame")
+    nav.Name="YinCommunityNavigation";nav.Size=UDim2.new(1,0,0,52);nav.Position=UDim2.new(0,0,1,-52)
+    nav.BackgroundColor3=Color3.fromRGB(22,20,30);nav.BorderSizePixel=0;nav.ZIndex=30;nav.Parent=page.Parent
+    nav.BackgroundTransparency=1
+    style(nav,"bar")
+    local function syncNav()nav.Visible=page.Visible end
+    page:GetPropertyChangedSignal("Visible"):Connect(syncNav);syncNav()
+    page.Size=UDim2.new(1,0,1,-58)
+    local categories={{"Temas","theme","Themes"},{"Ajustes","config","Settings"},{"+","compose","+"},{"Toggles","toggle","Toggles"},{"Otros","other","Other"}}
+    local navButtons={}
+    for i,item in ipairs(categories) do
+        local b=Instance.new("TextButton");b.Name="CommunityNav"..i;b.Size=UDim2.new(.2,-2,1,-8);b.Position=UDim2.new((i-1)*.2,1,0,4)
+        b.BackgroundColor3=item[2]=="compose" and Color3.fromRGB(158,72,210) or Color3.fromRGB(38,35,48)
+        b.Text=T(item[1],item[3]);b:SetAttribute("TextSpanish",item[1]);b:SetAttribute("TextEnglish",item[3]);b.TextColor3=Color3.fromRGB(255,255,255);b.Font=Enum.Font.GothamBold;b.TextSize=item[2]=="compose" and 26 or 12;b.ZIndex=31;b.Parent=nav
+        style(b,"nav")
+        b.BackgroundTransparency=1
+        b.AutoButtonColor=false
+        local marker=Instance.new("Frame");marker.Name="ActiveMarker";marker.Size=UDim2.new(0,3,0.55,0);marker.Position=UDim2.new(0,3,0.225,0)
+        marker.BorderSizePixel=0;marker.Visible=false;marker.ZIndex=32;marker.Parent=b
+        style(marker,"marker")
+        local markerCorner=Instance.new("UICorner");markerCorner.CornerRadius=UDim.new(1,0);markerCorner.Parent=marker
+        local glow=Instance.new("UIStroke");glow.Thickness=2;glow.Transparency=0.55;glow.Parent=marker;style(glow,"accentstroke")
+        local outline=Instance.new("UIStroke");outline.Name="YYActiveStroke";outline.Thickness=1;outline.Transparency=0.45
+        outline.ApplyStrokeMode=Enum.ApplyStrokeMode.Border;outline.Enabled=false;outline.Parent=b;style(outline,"accentstroke")
         local outlineFade=Instance.new("UIGradient");outlineFade.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0),NumberSequenceKeypoint.new(1,0.85)});outlineFade.Parent=outline
         local fade=Instance.new("UIGradient");fade.Name="YYActiveGrad";fade.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0),NumberSequenceKeypoint.new(0.7,0.25),NumberSequenceKeypoint.new(1,0.6)});fade.Enabled=false;fade.Parent=b
         navButtons[#navButtons+1]={button=b,category=item[2],marker=marker,outline=outline,fade=fade}
@@ -696,153 +813,4 @@ end
         end)()
 
         local settings = type(options.Comunidad) == "table" and options.Comunidad or {}
-        local communityUrl = settings.apiUrl or "https://yin-comunidad-api.pixel-aventura.workers.dev"
-        local httpRequest = settings.request or (syn and syn.request) or (http and http.request) or fluxus_request or http_request or request
-        assert(type(httpRequest) == "function", "El ejecutor no admite HTTP")
-        assert(type(communityUrl) == "string" and communityUrl ~= "", "Falta URL de Comunidad")
-        local persist = function() return false end
-        if type(readfile) == "function" and type(writefile) == "function" and type(isfile) == "function" then
-            persist = makePersist({path=CUSTOM_THEMES_FILE, read=readfile, write=writefile, exists=isfile,
-                encode=function(value) return HttpService:JSONEncode(value) end,
-                snapshot=function() return {Themes=CustomThemes, Order=CustomThemeOrder} end})
-        end
-        local host = makeHooks({
-            customThemes=CustomThemes, customOrder=CustomThemeOrder, palettes=ThemePalettes,
-            backgrounds=ThemeBackgroundImages, videos=ThemeBackgroundVideos,
-            sounds=ThemeClickSounds, icons=ThemeTabIcons,
-            currentName=function() return Window.CurrentTheme end,
-            paletteToArray=colorToArray, applyRuntime=applyCustomThemeToRuntime,
-            clearRuntime=function(name)
-                ThemePalettes[name]=nil; ThemeBackgroundImages[name]=nil; ThemeBackgroundVideos[name]=nil
-                ThemeClickSounds[name]=nil; ThemeTabIcons[name]=nil
-            end,
-            persist=persist,
-            setTheme=function(name) Window:SetTheme(name); return Window.CurrentTheme == name end,
-            refresh=function() if Window._RefreshCommunityThemes then Window._RefreshCommunityThemes() end end,
-        })
-        host.window=Window; host.apiUrl=communityUrl; host.request=httpRequest
-        host.makeThemeAdapter=makeThemeAdapter; host.makeImageResolver=makeImageResolver
-        host.makeConfigAdapter=makeConfigAdapter; host.createTab=makeCommunityTab
-        host.getTheme=function()return Theme end
-        local navIcons={}
-        local function refreshNavIcons()
-            for _,item in ipairs(navIcons) do
-                local source
-                for _,tab in pairs(Window.Tabs or {}) do
-                    if (tab.NameEnglish==item.en or tab.NameSpanish==item.es) and tab.IconLabel then source=tab.IconLabel;break end
-                end
-                if source then
-                    item.image.Image=source.Image;item.image.ImageColor3=source.ImageColor3
-                    if item.source~=source then
-                        item.source=source
-                        source:GetPropertyChangedSignal("Image"):Connect(function()
-                            if item.image.Parent and item.source==source then item.image.Image=source.Image;item.image.ImageColor3=source.ImageColor3 end
-                        end)
-                    end
-                else
-                    YinIcons.applyTab(item.image,item.en,item.es)
-                end
-            end
-        end
-        host.bindNavIcon=function(image,en,es)
-            table.insert(navIcons,{image=image,en=en,es=es});refreshNavIcons()
-        end
-        host.bindThemeRefresh=function(refresh)
-            local setTheme=Window.SetTheme
-            Window.SetTheme=function(self,...)
-                local result=setTheme(self,...)
-                pcall(refresh);pcall(refreshNavIcons)
-                return result
-            end
-        end
-        host.makeToggleAdapter=makeToggleAdapter
-        local studio=FloatingPillV5.Studio
-        local installed
-        local function findBuiltin(id)
-            for _,entry in ipairs(Window._GlobalOptionRegistry or {}) do
-                if entry.Tab~=Window.CommunityTab and entry.Id==id and entry.Kind=="Toggle" and type(entry.GetValue)=="function" and type(entry.SetValue)=="function" then return entry end
-            end
-        end
-        host.listBuiltins=function()
-            local result={}
-            for _,entry in ipairs(Window._GlobalOptionRegistry or {}) do
-                if entry.Tab~=Window.CommunityTab and entry.Kind=="Toggle" and type(entry.Id)=="string" and type(entry.GetValue)=="function" and type(entry.SetValue)=="function" then
-                    table.insert(result,{id=entry.Id,name=entry.NameSpanish or entry.Id})
-                end
-            end
-            return result
-        end
-        host.toggleHost={
-            sanitizeDesign=function(data)
-                if type(data)~="table" then return nil end
-                return studio.Sanitize(data,false)
-            end,
-            captureDesign=function() return studio.Copy(studio.Data.Global) end,
-            hasBuiltin=function(id) return findBuiltin(id)~=nil end,
-            applyDesign=function(design,action,title)
-                if type(readfile)~="function" or type(writefile)~="function" or type(isfile)~="function" then return false end
-                local target=action.type=="builtin" and findBuiltin(action.id) or nil
-                if action.type=="builtin" and not target then return false end
-                local save=makePersist({path=studio.File,read=readfile,write=writefile,exists=isfile,
-                    encode=function(value) return HttpService:JSONEncode(value) end,
-                    snapshot=function() return {Version=1,Global=studio.Data.Global,Overrides=studio.Data.Overrides} end})
-                local previous=studio.Copy(studio.Data.Global)
-                studio.Data.Global=studio.Sanitize(design,false)
-                if not save() then studio.Data.Global=previous;return false end
-                studio.ApplyAll()
-                if target then
-                    local label=type(title)=="string" and title:sub(1,60) or "Toggle compartido"
-                    if not installed or not installed.install(action.id,label) then
-                        studio.Data.Global=previous;save();studio.ApplyAll();return false
-                    end
-                end
-                return true
-            end,
-        }
-        Window.CommunityTab=attachBridge(host)
-        local installPath="yin_yang_community_toggles.json"
-        installed=makeToggleStore({
-            load=function()
-                if type(isfile)~="function" or type(readfile)~="function" or type(writefile)~="function" then return false,{} end
-                local ok,exists=pcall(isfile,installPath)
-                if not ok then return false,{} end
-                if not exists then return true,{} end
-                local valid,data=pcall(function()return HttpService:JSONDecode(readfile(installPath))end)
-                if not valid or type(data)~="table" or data.Version~=1 or type(data.Items)~="table" then return false,{} end
-                return true,data.Items
-            end,
-            save=function(items)
-                local save=makePersist({path=installPath,read=readfile,write=writefile,exists=isfile,
-                    encode=function(value)return HttpService:JSONEncode(value)end,
-                    snapshot=function()return {Version=1,Items=items}end})
-                return save()
-            end,
-            create=function(id,label)
-                local target=findBuiltin(id)
-                local tab=Window.CommunityTab
-                if not target or not tab or not Window.ScreenGui or not Window.ScreenGui.Parent then return false end
-                local control,removeButton
-                local ok=pcall(function()
-                    control=tab:CreateFloatingToggle(label,label,target.GetValue(),function(value)target.SetValue(value)end)
-                    removeButton=tab:CreateButton("Quitar al reiniciar: "..label,"Remove on restart: "..label,function()
-                        if installed.forget(id,label) and removeButton then removeButton:Destroy() end
-                    end)
-                end)
-                if not ok then
-                    if control and control.Holder then pcall(function()control.Holder:Destroy()end) end
-                    if removeButton then pcall(function()removeButton:Destroy()end) end
-                    return false
-                end
-                return true
-            end,
-        })
-        if type(Window._RegisterGlobalOption)=="function" then
-            local register=Window._RegisterGlobalOption
-            Window._RegisterGlobalOption=function(tab,data)
-                register(tab,data)
-                if tab~=Window.CommunityTab and type(data)=="table" and data.Kind=="Toggle" then
-                    task.defer(function()if installed then installed.restore()end end)
-                end
-            end
-        end
-        installed.rest
+        local communityUrl = settings.apiUrl or "https://yin-c

@@ -1,4 +1,149 @@
-r
+k")
+                    if fallback then fallback.TextColor3 = active and Color3.fromRGB(255, 255, 255) or Theme.Text end
+                    local indicator = entry:FindFirstChild("ActiveIndicator")
+                    if indicator then indicator.Visible = active end
+                end
+            end
+        end
+
+        function Window._RegisterCompactTab(tab)
+            if not tab or tab.CompactButton then return end
+            local entry = mk("TextButton", {
+                Name = "CompactTab_" .. tostring(tab.NameSpanish or "Tab"), Parent = nav.List,
+                Size = UDim2.fromOffset(46, 46), BackgroundColor3 = Theme.Background,
+                BackgroundTransparency = 1, BorderSizePixel = 0, Text = "", AutoButtonColor = false,
+                LayoutOrder = #Window.Tabs, ZIndex = 18,
+            })
+            entry:SetAttribute("ThemeRole", "Background")
+            corner(entry, 11)
+            local icon = tab.IconAsset
+            if type(icon) == "string" and icon ~= "" then
+                local compactIcon = mk("ImageLabel", {
+                    Name = "Icon", Parent = entry, Size = UDim2.fromOffset(25, 25),
+                    Position = UDim2.new(0.5, -12, 0.5, -12), BackgroundTransparency = 1,
+                    Image = icon, ImageColor3 = Theme.TabIcon or Theme.Text, ScaleType = Enum.ScaleType.Fit, ZIndex = 19,
+                })
+                YinIcons.applyTab(compactIcon, tab.NameEnglish, tab.NameSpanish)
+            else
+                local fallback = mk("TextLabel", {
+                    Name = "Fallback", Parent = entry, Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1,
+                    Text = string.sub(tostring(tab.NameSpanish or "?"), 1, 1), TextColor3 = Theme.Text,
+                    Font = Enum.Font.GothamBold, TextSize = 16, ZIndex = 19,
+                })
+                fallback:SetAttribute("ThemeTextRole", "Text")
+            end
+            local indicator = mk("Frame", {
+                Name = "ActiveIndicator", Parent = entry, Size = UDim2.fromOffset(4, 16),
+                Position = UDim2.new(0, -5, 0.5, -8), BackgroundColor3 = Theme.Accent,
+                BackgroundTransparency = 0, BorderSizePixel = 0, Visible = false, ZIndex = 20,
+            })
+            indicator:SetAttribute("ThemeRole", "Accent")
+            corner(indicator, 999)
+            entry.MouseButton1Click:Connect(function()
+                if tab.Select then tab.Select() end
+            end)
+            tab.CompactButton = entry
+            Window._RefreshCompactNavigation()
+        end
+
+        function Window:SetCompactNavigation(enabled)
+            nav.Compact = enabled == true
+            self.CompactNavigation = nav.Compact
+            TabList.Visible = not nav.Compact
+            TabListArt.Visible = not nav.Compact
+            TabListDivider.Visible = false -- v15: sin línea divisoria
+            CatImage.Visible = (not nav.Compact) and Theme.ThemeName == "Dark"
+            nav.Rail.Visible = nav.Compact
+            nav.Open.Visible = not nav.Compact
+            nav.Close.Visible = nav.Compact
+            ContentArea.Position = nav.Compact and UDim2.new(0, 58, 0, 0) or UDim2.new(0, 110, 0, 0)
+            ContentArea.Size = nav.Compact and UDim2.new(1, -58, 1, 0) or UDim2.new(1, -110, 1, 0)
+            Window._RefreshCompactNavigation()
+            -- No reiniciar el fondo durante las vistas inmersivas de música o chat.
+            if self._ApplyFullBackground and not (self._SpotifyAmbient and self._SpotifyAmbient.Active)
+                and not (self._ChatAmbient and self._ChatAmbient.Active) then
+                self._ApplyFullBackground()
+            end
+            if self._SpotifyAmbient and self._SpotifyAmbient.Active then self._SpotifyAmbient.Layout() end
+            if self._ChatAmbient and self._ChatAmbient.Active then self._ChatAmbient.Layout() end
+        end
+
+        nav.Open.MouseButton1Click:Connect(function() Window:SetCompactNavigation(true) end)
+        nav.Close.MouseButton1Click:Connect(function() Window:SetCompactNavigation(false) end)
+    end)()
+
+    BackgroundArt = mk("ImageLabel", {
+        Name = "BackgroundArt",
+        Parent = ContentArea,
+        AnchorPoint = Vector2.new(0, 0.5),
+        Position = UDim2.new(0, 0, 0.5, 0),
+        Size = UDim2.new(1, 15, 1, 30),
+        BackgroundTransparency = 1,
+        Image = ThemeBackgroundImages[startTheme] or "",
+        ImageTransparency = 0.1,
+        ScaleType = Enum.ScaleType.Crop,
+        ZIndex = 5
+    })
+    corner(BackgroundArt, 8)
+    -- Fondo del tema Navidad desde GitHub (assets/fondos): se descarga una vez, queda guardado y se usa con
+    -- getcustomasset. Mientras carga (o si el ejecutor no puede) queda el fondo del archivo de temas.
+    local NavBg = { url = "https://raw.githubusercontent.com/YinScripts/Yin-UI/refs/heads/main/assets/fondos/navidad_fondo_v1.jpg",
+        path = "yyc/b_n1.jpg", asset = nil, loading = false }
+    function Window._NavidadBgApply(force)
+        if (not force and Theme.ThemeName ~= "Navidad") or not BackgroundArt.Parent then return end
+        if NavBg.asset then BackgroundArt.Image = NavBg.asset; return end
+        if NavBg.loading or type(getcustomasset) ~= "function" or type(writefile) ~= "function" then return end
+        NavBg.loading = true
+        task.spawn(function()
+            local ok, asset = pcall(function()
+                if type(isfile) ~= "function" or not isfile(NavBg.path) then
+                    local data = game:HttpGet(NavBg.url)
+                    if type(data) ~= "string" or #data < 1000 then return nil end
+                    if type(makefolder) == "function" and type(isfolder) == "function" and not isfolder("yyc") then makefolder("yyc") end
+                    writefile(NavBg.path, data)
+                end
+                return getcustomasset(NavBg.path)
+            end)
+            NavBg.loading = false
+            if ok and type(asset) == "string" and asset ~= "" then
+                NavBg.asset = asset
+                if Theme.ThemeName == "Navidad" and BackgroundArt.Parent then BackgroundArt.Image = asset end
+            end
+        end)
+    end
+    task.defer(function() pcall(Window._NavidadBgApply) end)
+    Window.BackgroundArt = BackgroundArt
+
+    -- Fondo completo, EXCLUSIVO del tema Navidad (ver setActiveTheme): la imagen cubre toda la ventana, también
+    -- la barra superior y las pestañas. Con cualquier otro tema queda como siempre (fondo solo en el área de contenido).
+    -- Iconos EXCLUSIVOS del tema Navidad: icono original -> icono navideño. Con cualquier otro tema vuelve el original.
+    Window._NavidadIconMap = {
+        ["rbxassetid://99086270459218"]  = "rbxassetid://71325091134162",  -- disco de la boombox
+        ["rbxassetid://90955646581059"]  = "rbxassetid://85040129377925",  -- Players
+        ["rbxassetid://80031485123484"]  = "rbxassetid://131034550856605", -- Ping
+        ["rbxassetid://126144525731859"] = "rbxassetid://138261713959809", -- Server ID
+        ["rbxassetid://128054256171328"] = "rbxassetid://116894523843499", -- Time
+        ["rbxassetid://84609306530754"]  = "rbxassetid://134133702100421", -- Region
+        ["rbxassetid://88363727246005"]  = "rbxassetid://111652786637018", -- Status
+    }
+    -- Íconos navideños nuevos (02/12, pedido de Nick): están en GitHub (assets/iconos-yin/nav_*.png) y se cargan
+    -- con YinIcons (se descargan una vez y quedan guardados). Solo con el tema Navidad.
+    Window._NavidadCustomMap = {
+        ["rbxassetid://88002112319084"]  = "nav_stats",   -- Inicio: título de Estadísticas
+        ["rbxassetid://116421707362805"] = "nav_export",  -- Inicio: Export Stats
+    }
+    Window._NavidadIcons = {}
+    function Window._ApplyNavidadIcon(img)
+        local base = img:GetAttribute("NavidadIconBase")
+        if base == nil then
+            base = img.Image
+            img:SetAttribute("NavidadIconBase", base)
+        end
+        local nav = Theme.ThemeName == "Navidad" and Window._NavidadIconMap[base] or nil
+        img.Image = nav or base
+        if Theme.ThemeName ~= "Navidad" then YinIcons.apply(img, YinIcons.stats[base]) end
+        local custom = Theme.ThemeName == "Navidad" and Window._NavidadCustomMap[base] or nil
+        -- íconos navideños propios (Estadísticas, Export Stats): 30% más grandes, centrados en el mismo lugar
         if img:GetAttribute("NavidadBaseSize") == nil then
             img:SetAttribute("NavidadBaseSize", img.Size)
             img:SetAttribute("NavidadBasePos", img.Position)
@@ -784,233 +929,4 @@ r
     Window.TabListArt    = TabListArt
 
     local LibrarySizePresets = {
-        Small  = { Width = 500,  Height = 430 },
-        Large  = { Width = 760,  Height = 720 },
-        PC     = { Width = 920,  Height = 620 },
-    }
-
-    local LibrarySizeMode = ((SavedConfig.LibrarySizeMode or "Small") == "Large") and "Large" or "Small"
-
-    local function getCurrentLibraryPreset()
-        return LibrarySizePresets[LibrarySizeMode] or LibrarySizePresets.Small
-    end
-
-    Window.DetectPlatformType = function()
-        local preferredInput = nil
-        pcall(function()
-            local preferred = UserInputService.PreferredInput
-            if preferred == Enum.PreferredInput.KeyboardAndMouse then
-                preferredInput = "PC"
-            elseif preferred == Enum.PreferredInput.Touch then
-                preferredInput = "Mobile"
-            end
-        end)
-        if preferredInput then return preferredInput end
-
-        local hasKeyboard, hasMouse, hasTouch = false, false, false
-        pcall(function() hasKeyboard = UserInputService.KeyboardEnabled end)
-        pcall(function() hasMouse    = UserInputService.MouseEnabled    end)
-        pcall(function() hasTouch    = UserInputService.TouchEnabled    end)
-
-        local screenX = 0
-        pcall(function()
-            screenX = workspace.CurrentCamera.ViewportSize.X
-        end)
-
-        if hasKeyboard and hasMouse and not hasTouch then return "PC"     end
-        if hasTouch and not hasMouse and not hasKeyboard then return "Mobile" end
-        return (screenX >= 1080) and "PC" or "Mobile"
-    end
-
-    Window.UpdateWindowSize = function()
-        local effectiveMode = LibrarySizeMode
-
-        local platformMode = SavedConfig.PlatformMode or "Auto"
-        if platformMode == "Auto" then
-            if Window.DetectPlatformType() == "PC" then
-                effectiveMode = "PC"
-            end
-        elseif platformMode == "PC" then
-            effectiveMode = "PC"
-        end
-
-        local preset = LibrarySizePresets[effectiveMode] or LibrarySizePresets.Small
-        local screen  = ScreenGui.AbsoluteSize
-        local width   = preset.Width
-        local height  = preset.Height
-
-        if screen.X > 0 and screen.Y > 0 then
-            width  = math.min(width,  math.floor(screen.X * 0.92))
-            height = math.min(height, math.floor(screen.Y * 0.92))
-        end
-
-        shownSize = UDim2.new(0, width, 0, height)
-        if Main and not isMaximized then
-            Main.Size        = shownSize
-            normalWindowSize = shownSize
-        end
-    end
-
-    Window.UpdateWindowSize()
-    ScreenGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(Window.UpdateWindowSize)
-
-    function Window:SetLibraryVersion(isLarge)
-        LibrarySizeMode = isLarge and "Large" or "Small"
-        self.LibrarySizeMode = LibrarySizeMode
-        self.LibraryHeight = getCurrentLibraryPreset().Height
-        SavedConfig.LibrarySizeMode = LibrarySizeMode
-        SavedConfig.LibraryHeight = self.LibraryHeight
-        SaveConfig()
-        Window.UpdateWindowSize()
-    end
-
-    Window.LibrarySizeMode = LibrarySizeMode
-    Window.LibraryHeight = getCurrentLibraryPreset().Height
-
-    -- Opcional: reutiliza la mecanica de iconos de TestUI_sprite_v7 sin cambiar
-    -- la navegacion original por defecto. Solo se activa desde Ajustes.
-    local TabIconCarousel = {
-        Enabled = false,
-        Items = {},
-        Offset = 0,
-        Velocity = 0,
-        ViewW = 0,
-        Anim = nil,
-        ActiveTab = nil,
-        Spin = 0,
-        LastOffset = 0,
-    }
-
-    local TAB_ICON_SIZE = 42
-    local TAB_ICON_GAP = 6
-    local TAB_ICON_STEP = TAB_ICON_SIZE + TAB_ICON_GAP
-    local TAB_DRAG_THRESHOLD = 7
-    local TAB_FRICTION = 4.2
-    local TAB_SPIN_GAIN = 0.6
-    local TAB_SPIN_MAX = 24
-    local TAB_SPIN_DECAY = 9
-
-    local function tabCarouselScale()
-        local s = MainScale.Scale
-        if type(s) ~= "number" or s < 0.05 then return 1 end
-        return s
-    end
-
-    local function applyTabCarouselSpin()
-        local spin = TabIconCarousel.Spin
-        for _, item in ipairs(TabIconCarousel.Items) do
-            local rotor = item.Tab and item.Tab.IconLabel
-            if rotor then
-                rotor.Rotation = spin * (0.6 + 0.8 * (item.Dist or 0))
-            end
-        end
-    end
-
-    local function renderTabCarousel()
-        if not TabIconCarousel.Enabled then return end
-        local count = #TabIconCarousel.Items
-        local viewW = TabIconCarousel.ViewW
-        if count == 0 or viewW <= 0 then return end
-
-        local length = count * TAB_ICON_STEP
-        TabIconCarousel.Offset = TabIconCarousel.Offset % length
-        local moved = ((TabIconCarousel.Offset - (TabIconCarousel.LastOffset or TabIconCarousel.Offset) + length / 2) % length) - length / 2
-        TabIconCarousel.LastOffset = TabIconCarousel.Offset
-        TabIconCarousel.Spin = math.clamp(TabIconCarousel.Spin - moved * TAB_SPIN_GAIN, -TAB_SPIN_MAX, TAB_SPIN_MAX)
-
-        for index, item in ipairs(TabIconCarousel.Items) do
-            local x = (((index - 1) * TAB_ICON_STEP - TabIconCarousel.Offset + TAB_ICON_SIZE) % length) - TAB_ICON_SIZE
-            item.Button.Position = UDim2.new(0, x + TAB_ICON_SIZE / 2, 0.5, 0)
-            local d = math.abs((x + TAB_ICON_SIZE / 2) - viewW / 2) / math.max(viewW / 2, 1)
-            local edge = math.clamp((d - 0.6) / 0.4, 0, 1)
-            item.Scale.Scale = 1 - 0.2 * edge
-            item.Dist = math.clamp(d, 0, 1)
-        end
-        applyTabCarouselSpin()
-    end
-
-    local function focusTabCarousel(tab, animate)
-        if not TabIconCarousel.Enabled or TabIconCarousel.ViewW <= 0 then return end
-        local index
-        for i, item in ipairs(TabIconCarousel.Items) do
-            if item.Tab == tab then
-                index = i
-                break
-            end
-        end
-        if not index then return end
-
-        local length = #TabIconCarousel.Items * TAB_ICON_STEP
-        local target = (index - 1) * TAB_ICON_STEP + TAB_ICON_SIZE / 2 - TabIconCarousel.ViewW / 2
-        local delta = (target - TabIconCarousel.Offset + length / 2) % length - length / 2
-        TabIconCarousel.Velocity = 0
-
-        if animate then
-            TabIconCarousel.Anim = {
-                From = TabIconCarousel.Offset,
-                To = TabIconCarousel.Offset + delta,
-                T0 = os.clock(),
-                Dur = 0.35,
-            }
-        else
-            TabIconCarousel.Anim = nil
-            TabIconCarousel.Offset = TabIconCarousel.Offset + delta
-            renderTabCarousel()
-            TabIconCarousel.Spin = 0
-            applyTabCarouselSpin()
-        end
-    end
-
-    local function relayoutTabCarousel()
-        if not TabIconCarousel.Enabled then return end
-        TabIconCarousel.ViewW = TabCarouselViewport.AbsoluteSize.X / tabCarouselScale()
-        TabIconCarousel.Anim = nil
-        TabIconCarousel.Velocity = 0
-        renderTabCarousel()
-        if TabIconCarousel.ActiveTab then
-            focusTabCarousel(TabIconCarousel.ActiveTab, false)
-        end
-    end
-
-    local carouselPress = nil
-
-    local function onTabCarouselPress(input, item)
-        local inputType = input.UserInputType
-        if inputType ~= Enum.UserInputType.MouseButton1 and inputType ~= Enum.UserInputType.Touch then return end
-        if carouselPress then return end
-
-        TabIconCarousel.Anim = nil
-        TabIconCarousel.Velocity = 0
-        carouselPress = {
-            Input = input,
-            StartX = input.Position.X,
-            LastX = input.Position.X,
-            LastT = os.clock(),
-            Moved = false,
-            Item = item,
-        }
-    end
-
-    function Window._RegisterCarouselTab(tab, button, onSelect)
-        for _, existing in ipairs(TabIconCarousel.Items) do
-            if existing.Tab == tab then return end
-        end
-
-        local item = {
-            Tab = tab,
-            Button = button,
-            Select = onSelect,
-            Scale = mk("UIScale", {Scale = 1}, button),
-        }
-        table.insert(TabIconCarousel.Items, item)
-
-        button.InputBegan:Connect(function(input)
-            if TabIconCarousel.Enabled then
-                onTabCarouselPress(input, item)
-            end
-        end)
-    end
-
-    function Window._RefreshTabIconLayout()
-        local useCarousel = (SavedConfig.TabIconLayout or "Original") == "Carousel"
-        TabIconCarousel.Enabled = useCarouse
+        Small

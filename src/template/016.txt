@@ -1136,17 +1136,162 @@
         st.Parent = bub
         bub.Parent = img
     end
-    -- lo que se vuelve vidrio liquido con el tema Glass: "icon" (burbuja) o "skin" (capa encima del boton)
+    -- 21/12 (Darks, imagen "Drag / Tap"): con el tema Glass los toggles flotantes son GELATINA de vidrio. Apagado: cuadrado
+    -- redondeado; prendido: bola (capsula si el boton es ancho). Al arrastrar se estira hacia donde lo movés y al soltar
+    -- vuelve rebotando. Se dibuja en un cuerpo propio (YYJellyBody) adentro del flotante, asi se deforma sin mover la
+    -- ventana ni tocar el arrastre. Sin loops: solo eventos y tweens. El fondo/borde/brillos propios se esconden y vuelven.
+    local Jelly = setmetatable({}, { __mode = "k" })
+    local function jellyRadius(fw, on)
+        local h = math.max(fw.AbsoluteSize.Y, 10)
+        return on and UDim.new(1, 0) or UDim.new(0, math.floor(h * 0.3))
+    end
+    local function jellySet(fw, on)
+        local j = Jelly[fw]
+        if not on then
+            if j then
+                Jelly[fw] = nil
+                for _, c in ipairs(j.Conns) do pcall(function() c:Disconnect() end) end
+                pcall(function() j.Body:Destroy() end)
+                pcall(function()
+                    local bt = fw:GetAttribute("YYJellyBT")
+                    if bt ~= nil then fw.BackgroundTransparency = bt; fw:SetAttribute("YYJellyBT", nil) end
+                    for inst, was in pairs(j.Hidden) do if inst.Parent then
+                        if inst:IsA("UIStroke") then inst.Enabled = was else inst.Visible = was end
+                    end end
+                end)
+            end
+            return
+        end
+        if j and j.Body.Parent then return end
+        j = { Conns = {}, Hidden = {}, Run = 0, State = false }
+        Jelly[fw] = j
+        if fw:GetAttribute("YYJellyBT") == nil then fw:SetAttribute("YYJellyBT", fw.BackgroundTransparency) end
+        fw.BackgroundTransparency = 1
+        for _, ch in ipairs(fw:GetChildren()) do
+            if ch:IsA("UIStroke") then j.Hidden[ch] = ch.Enabled; ch.Enabled = false
+            elseif ch.Name == "YYStudioFX" or ch.Name == "FloatGloss" or ch.Name == "YYLiquidSkin" then j.Hidden[ch] = ch.Visible; ch.Visible = false end
+        end
+        local body = Instance.new("Frame")
+        body.Name = "YYJellyBody"
+        body.AnchorPoint = Vector2.new(0.5, 0.5)
+        body.Position = UDim2.fromScale(0.5, 0.5)
+        body.Size = UDim2.fromScale(1, 1)
+        body.BackgroundColor3 = Color3.new(1, 1, 1)
+        body.BackgroundTransparency = 0.78
+        body.BorderSizePixel = 0
+        body.Active = false
+        body.ZIndex = fw.ZIndex
+        local corner_ = Instance.new("UICorner") corner_.CornerRadius = jellyRadius(fw, false) corner_.Parent = body
+        local shade = Instance.new("UIGradient")
+        shade.Rotation = 90
+        shade.Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.35, 0.8), NumberSequenceKeypoint.new(0.75, 0.9), NumberSequenceKeypoint.new(1, 0.35),
+        })
+        shade.Parent = body
+        local st = Instance.new("UIStroke")
+        st.Color = Color3.new(1, 1, 1)
+        st.Thickness = 2
+        st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+        local g = Instance.new("UIGradient") g.Rotation = 120 g.Color = liquidRimColors() g.Transparency = glassRimSeq() g.Parent = st
+        st.Parent = body
+        -- reflejo blanco arriba a la izquierda (como la gota de vidrio)
+        local hi = Instance.new("Frame")
+        hi.Name = "Shine"
+        hi.AnchorPoint = Vector2.new(0, 0)
+        hi.Position = UDim2.fromScale(0.12, 0.1)
+        hi.Size = UDim2.fromScale(0.45, 0.22)
+        hi.BackgroundColor3 = Color3.new(1, 1, 1)
+        hi.BackgroundTransparency = 0.55
+        hi.BorderSizePixel = 0
+        hi.ZIndex = fw.ZIndex
+        local hc = Instance.new("UICorner") hc.CornerRadius = UDim.new(1, 0) hc.Parent = hi
+        local hg = Instance.new("UIGradient") hg.Rotation = 90
+        hg.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 1) }) hg.Parent = hi
+        hi.Parent = body
+        body.Parent = fw
+        j.Body, j.Corner, j.Stroke = body, corner_, st
+        -- estirar al arrastrar (solo cuando cambia la posicion)
+        local lastPos, lastT = fw.AbsolutePosition, os.clock()
+        table.insert(j.Conns, fw:GetPropertyChangedSignal("AbsolutePosition"):Connect(function()
+            local now, p = os.clock(), fw.AbsolutePosition
+            local dt = math.max(now - lastT, 1 / 120)
+            local v = (p - lastPos) / dt
+            lastPos, lastT = p, now
+            if v.Magnitude < 30 then return end
+            local k = math.clamp(v.Magnitude / 1800, 0, 0.32)
+            local ang = math.deg(math.atan2(v.Y, v.X))
+            body.Rotation = ang
+            -- la rotacion gira el eje largo hacia el movimiento; el tamaño se corrige para no salirse tanto
+            body.Size = UDim2.fromScale(1 + k, 1 - k * 0.55)
+            j.Run = j.Run + 1
+            local run = j.Run
+            task.delay(0.07, function()
+                if j.Run ~= run or not body.Parent then return end
+                local t = TweenService:Create(body, TweenInfo.new(0.55, Enum.EasingStyle.Elastic, Enum.EasingDirection.Out),
+                    { Size = UDim2.fromScale(1, 1) })
+                t.Completed:Connect(function() if j.Run == run and body.Parent then body.Rotation = 0 end end)
+                t:Play()
+            end)
+        end))
+        -- si el estilo del flotante se vuelve a armar (tema, editor), se esconde de nuevo lo suyo
+        local function hideOne(ch)
+            if ch:IsA("UIStroke") then
+                if j.Hidden[ch] == nil then j.Hidden[ch] = ch.Enabled end
+                ch.Enabled = false
+                table.insert(j.Conns, ch:GetPropertyChangedSignal("Enabled"):Connect(function()
+                    if Jelly[fw] == j and ch.Enabled then j.Hidden[ch] = true; ch.Enabled = false end
+                end))
+            elseif ch.Name == "YYStudioFX" or ch.Name == "FloatGloss" or ch.Name == "YYLiquidSkin" then
+                if j.Hidden[ch] == nil then j.Hidden[ch] = ch.Visible end
+                ch.Visible = false
+            end
+        end
+        for ch in pairs(j.Hidden) do if ch:IsA("UIStroke") then
+            table.insert(j.Conns, ch:GetPropertyChangedSignal("Enabled"):Connect(function()
+                if Jelly[fw] == j and ch.Enabled then j.Hidden[ch] = true; ch.Enabled = false end
+            end))
+        end end
+        table.insert(j.Conns, fw.ChildAdded:Connect(function(ch) task.defer(function() if Jelly[fw] == j and ch.Parent == fw then hideOne(ch) end end) end))
+        table.insert(j.Conns, fw:GetPropertyChangedSignal("BackgroundTransparency"):Connect(function()
+            if Jelly[fw] == j and fw.BackgroundTransparency ~= 1 then
+                fw:SetAttribute("YYJellyBT", fw.BackgroundTransparency)
+                fw.BackgroundTransparency = 1
+            end
+        end))
+        table.insert(j.Conns, fw:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+            if body.Parent then j.Corner.CornerRadius = jellyRadius(fw, j.State) end
+        end))
+    end
+    -- prendido/apagado: bola o cuadrado, con un apretón rápido
+    local function jellyState(fw, state, instant)
+        local j = Jelly[fw]
+        if not (j and j.Body.Parent) then return end
+        state = state == true
+        local changed = j.State ~= state
+        j.State = state
+        local goal = jellyRadius(fw, state)
+        j.Stroke.Thickness = state and 2.5 or 2
+        j.Body.BackgroundTransparency = state and 0.68 or 0.78
+        if instant or not changed then j.Corner.CornerRadius = goal return end
+        TweenService:Create(j.Corner, TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { CornerRadius = goal }):Play()
+        j.Run = j.Run + 1
+        j.Body.Rotation = 0
+        j.Body.Size = UDim2.fromScale(1.14, 0.86)
+        TweenService:Create(j.Body, TweenInfo.new(0.6, Enum.EasingStyle.Elastic, Enum.EasingDirection.Out), { Size = UDim2.fromScale(1, 1) }):Play()
+    end
+    -- lo que se vuelve vidrio liquido con el tema Glass: "icon" (burbuja), "skin" (capa encima del boton) o "jelly"
     local LiquidReg = setmetatable({}, { __mode = "k" })
     local function liquidRegister(obj, kind)
         if typeof(obj) ~= "Instance" then return end
-        kind = kind == "icon" and "icon" or "skin"
+        kind = (kind == "icon" or kind == "jelly") and kind or "skin"
         LiquidReg[obj] = kind
-        if kind == "icon" then pcall(liquidBubble, obj, Theme.Glass ~= nil) else pcall(liquidSkin, obj, Theme.Glass ~= nil) end
+        if kind == "icon" then pcall(liquidBubble, obj, Theme.Glass ~= nil)
+        elseif kind == "jelly" then pcall(jellySet, obj, Theme.Glass ~= nil)
+        else pcall(liquidSkin, obj, Theme.Glass ~= nil) end
     end
     YinIcons.onIcon = function(img) liquidRegister(img, "icon") end
     local function glassSkinFloat(fw)
-        if fw and fw.Parent then liquidRegister(fw, "skin") end
+        if fw and fw.Parent then liquidRegister(fw, "jelly") end
     end
     -- gota que se estira de la pestaña anterior a la nueva (solo con vidrio y animaciones de interfaz prendidas)
     local liquidDrop = nil
@@ -1447,12 +1592,15 @@
             if fw and fw.Parent then
                 pcall(glassOne, fw)
                 for _, obj in ipairs(fw:GetDescendants()) do pcall(glassOne, obj) end
-                pcall(liquidSkin, fw, Theme.Glass ~= nil)
+                if not LiquidReg[fw] then liquidRegister(fw, "jelly") end
+                if floatData.RefreshVisual then pcall(floatData.RefreshVisual, true) end
             end
         end
         for obj, kind in pairs(LiquidReg) do
             if obj.Parent then
-                if kind == "icon" then pcall(liquidBubble, obj, Theme.Glass ~= nil) else pcall(liquidSkin, obj, Theme.Glass ~= nil) end
+                if kind == "icon" then pcall(liquidBubble, obj, Theme.Glass ~= nil)
+                elseif kind == "jelly" then pcall(jellySet, obj, Theme.Glass ~= nil)
+                else pcall(liquidSkin, obj, Theme.Glass ~= nil) end
             end
         end
         if not Theme.Glass and liquidDrop then pcall(function() liquidDrop:Destroy() end) liquidDrop = nil end
@@ -1531,7 +1679,8 @@
     Window = setmetatable({}, ZeroUI)
     Window._GlassSkinFloat = glassSkinFloat -- 21/12 Liquid Glass (definidas mas arriba, antes de existir Window)
     Window._LiquidTab = liquidTab
-    Window.LiquidRegister = liquidRegister -- para el script: botones propios (extra) con vidrio liquido
+    Window.LiquidRegister = liquidRegister
+    Window._JellyState = jellyState -- para el script: botones propios (extra) con vidrio liquido
     Window.OnClose = nil
     Window.Tabs = {}
     YinYang.Kit.Tabs = function() return Window.Tabs end -- la Guía usa los íconos de cada pestaña con el tema activo
