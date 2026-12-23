@@ -1,4 +1,533 @@
-.MouseButton1Click:Connect(previousTrack)
+         if not ok and song then
+                ok = normalizeSearchText((song.Name or "") .. " " .. (song.Artist or "")):find(query, 1, true) ~= nil
+            end
+            if ok then
+                shown = shown + 1
+                FavPage.makeRow(index, position)
+            end
+        end
+        if #list == 0 or shown == 0 then
+            local box = mk("Frame", {
+                Parent = FavPage.Body,
+                Size = UDim2.new(1, 0, 0, 170),
+                BackgroundTransparency = 1,
+                LayoutOrder = 1,
+                ZIndex = 42,
+            })
+            mk("ImageLabel", {
+                Parent = box,
+                Size = UDim2.fromOffset(44, 44),
+                AnchorPoint = Vector2.new(0.5, 0),
+                Position = UDim2.new(0.5, 0, 0, 24),
+                BackgroundTransparency = 1,
+                Image = #list == 0 and FavPage.HEART_OFF or FavPage.SEARCH,
+                ImageColor3 = spotifyDim,
+                ScaleType = Enum.ScaleType.Fit,
+                ZIndex = 43,
+            })
+            local t1 = mk("TextLabel", {
+                Parent = box,
+                Size = UDim2.new(1, 0, 0, 26),
+                Position = UDim2.new(0, 0, 0, 80),
+                BackgroundTransparency = 1,
+                Text = "",
+                Font = Enum.Font.GothamBlack,
+                TextSize = 18,
+                TextColor3 = spotifyText,
+                ZIndex = 43,
+            })
+            local t2 = mk("TextLabel", {
+                Parent = box,
+                Size = UDim2.new(1, -40, 0, 40),
+                Position = UDim2.new(0, 20, 0, 110),
+                BackgroundTransparency = 1,
+                Text = "",
+                Font = Enum.Font.GothamMedium,
+                TextSize = 13,
+                TextWrapped = true,
+                TextColor3 = spotifyDim,
+                ZIndex = 43,
+            })
+            if #list == 0 then
+                FavPage.text(t1, "Las canciones que te gusten aparecerán acá", "Songs you like will appear here")
+                FavPage.text(t2, "Tocá el corazón de cualquier canción para guardarla.", "Save songs by tapping the heart icon.")
+            else
+                FavPage.text(t1, "No se encontraron resultados", "No results found")
+                FavPage.text(t2, "Probá con otro nombre o artista.", "Try another name or artist.")
+            end
+        end
+        FavPage.PlayAll.Visible = #list > 0
+        FavPage.ShuffleBtn.Visible = #list > 0
+        local es = (#list == 1) and "1 canción" or (tostring(#list) .. " canciones")
+        local en = (#list == 1) and "1 song" or (tostring(#list) .. " songs")
+        if #list > 0 then
+            local tes, ten = FavPage.totalText(list)
+            es = es .. ", aprox. " .. tes
+            en = en .. ", about " .. ten
+        end
+        FavPage.text(FavPage.Count, "• " .. es, "• " .. en)
+        FavPage.signature = table.concat(list, ",") .. "|" .. query
+        FavPage.paint()
+    end
+
+    FavPage.refresh = function()
+        if not FavPage.open then
+            return
+        end
+        local sig = table.concat(FavPage.likedList(), ",") .. "|" .. normalizeSearchText(FavPage.query or "")
+        if sig ~= FavPage.signature then
+            FavPage.rebuild()
+        else
+            FavPage.paint()
+        end
+    end
+
+    FavPage.SearchInput:GetPropertyChangedSignal("Text"):Connect(function()
+        FavPage.query = FavPage.SearchInput.Text or ""
+        FavPage.refresh()
+    end)
+
+    FavPage.animate = function()
+        task.spawn(function()
+            while FavPage.open and FavPage.Root.Parent do
+                if SpotifyState.IsPlaying then
+                    for _, row in ipairs(FavPage.rows) do
+                        if row.Bars.Visible then
+                            for _, bar in ipairs(row.BarList) do
+                                FavPage.tween(bar, 0.18, {Size = UDim2.new(0, 3, math.random(25, 100) / 100, 0)})
+                            end
+                        end
+                    end
+                end
+                task.wait(0.2)
+            end
+        end)
+    end
+
+    FavPage.show = function()
+        if FavPage.open then
+            return
+        end
+        FavPage.open = true
+        SongsCard.Visible = false -- el catálogo no debe verse detrás de favoritos
+        FavPage.layout()
+        FavPage.rebuild()
+        FavPage.Scroll.CanvasPosition = Vector2.new(0, 0)
+        FavPage.Root.Position = UDim2.new(1, 0, 0, 0)
+        FavPage.Root.Visible = true
+        TweenService:Create(FavPage.Root, TweenInfo.new(0.32, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Position = UDim2.new(0, 0, 0, 0)}):Play()
+        task.defer(FavPage.layout)
+        FavPage.animate()
+    end
+
+    FavPage.hide = function()
+        if not FavPage.open then
+            return
+        end
+        FavPage.open = false
+        SongsCard.Visible = true
+        pcall(function() FavPage.SearchInput:ReleaseFocus() end)
+        local tw = TweenService:Create(FavPage.Root, TweenInfo.new(0.26, Enum.EasingStyle.Quart, Enum.EasingDirection.In), {Position = UDim2.new(1, 0, 0, 0)})
+        tw.Completed:Connect(function()
+            if not FavPage.open then
+                FavPage.Root.Visible = false
+            end
+        end)
+        tw:Play()
+    end
+
+    FavPage.playAll = function()
+        local list = FavPage.likedList()
+        if #list == 0 then
+            return
+        end
+        if SpotifyState.CurrentSound and isLiked(SpotifyState.SelectedIndex) then
+            SpotifyState.FavQueue = true
+            togglePlayback()
+        elseif SpotifyState.Shuffle then
+            FavPage.play(FavPage.randomFrom(list, nil))
+        else
+            FavPage.play(list[1])
+        end
+    end
+
+    bindRowTap(FavPage.Back, FavPage.hide)
+    bindRowTap(FavPage.PlayAll, FavPage.playAll)
+    bindRowTap(FavPage.MiniPlay, FavPage.playAll)
+    bindRowTap(FavPage.ShuffleBtn, function()
+        SpotifyState.Shuffle = not SpotifyState.Shuffle
+        FavPage.history = {}
+        FavPage.paint()
+    end)
+
+    SpotifyState.OnPlaybackChanged = FavPage.refresh
+    SpotifyState.FavoriteNeighbor = FavPage.neighbor
+
+    createSongRow = function(track, index, layoutOrder)
+        if SpotifyState.HiddenRows[index] then
+            return
+        end
+
+        local m = getSpotifyMetrics()
+        local cardH = m.cardHeight
+        local coverPad = m.compact and 9 or 11
+        local availableW = math.max(0, spotifyLogicalSize(SongList).X - ((m.gridColumns - 1) * m.gridGapX) - 8)
+        local cellW = math.max(90, math.floor(availableW / m.gridColumns))
+        local coverSize = math.max(42, cellW - 20)
+        coverSize = math.floor(math.min(coverSize, m.coverMax))
+
+        local Row = mk("Frame", {
+            Parent = SongList,
+            Size = UDim2.fromOffset(math.floor(coverSize + 20), cardH),
+            BackgroundColor3 = Color3.fromRGB(24, 24, 24),
+            BackgroundTransparency = 0.22,
+            BorderSizePixel = 0,
+            LayoutOrder = layoutOrder or (index + 1),
+            ClipsDescendants = true,
+            ZIndex = 11,
+        })
+        Row.Name = "SpotifySongCard_" .. index
+        corner(Row, 12)
+        stroke(Row, Color3.fromRGB(95, 95, 100), 1, 0.78)
+
+        local TapArea = mk("TextButton", {
+            Parent = Row, Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1,
+            Text = "", AutoButtonColor = false, ZIndex = 13,
+        })
+        TapArea.Name = "SongTapArea"
+
+        local Accent = mk("Frame", {
+            Parent = Row, Size = UDim2.new(1, 0, 0, 3), Position = UDim2.new(0, 0, 0, 0),
+            BackgroundColor3 = spotifyGreen, BorderSizePixel = 0,
+            Visible = index == SpotifyState.SelectedIndex, ZIndex = 14,
+        })
+        corner(Accent, 999)
+
+        local Cover = mk("ImageButton", {
+            Parent = Row, Size = UDim2.fromOffset(coverSize, coverSize),
+            Position = UDim2.new(0.5, -(coverSize / 2), 0, coverPad),
+            BackgroundColor3 = Color3.fromRGB(18, 18, 18), BackgroundTransparency = 0,
+            BorderSizePixel = 0, Image = "",
+            ScaleType = Enum.ScaleType.Crop, AutoButtonColor = false, ZIndex = 15,
+        })
+        corner(Cover, 9)
+
+        local Title = mk("TextLabel", {
+            Parent = Row, Size = UDim2.new(1, -22, 0, 20),
+            Position = UDim2.new(0, 11, 0, coverPad + coverSize + 9),
+            BackgroundTransparency = 1, Text = track.Name, Font = Enum.Font.GothamBold,
+            TextSize = m.compact and 12 or 14, TextColor3 = index == SpotifyState.SelectedIndex and spotifyGreen or spotifyText,
+            TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true, TextTruncate = Enum.TextTruncate.None, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 16,
+        })
+        Title.Name = "SongTitle"
+
+        local Artist = mk("TextLabel", {
+            Parent = Row, Size = UDim2.new(1, -22, 0, 16),
+            Position = UDim2.new(0, 11, 0, coverPad + coverSize + 31),
+            BackgroundTransparency = 1, Text = track.Artist, Font = Enum.Font.GothamMedium,
+            TextSize = m.compact and 9 or 10, TextColor3 = index == SpotifyState.SelectedIndex and Color3.fromRGB(100, 220, 120) or spotifyDim,
+            TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 12,
+        })
+        Artist.Name = "SongArtist"
+
+        local Duration = mk("TextLabel", {
+            Parent = Row, Size = UDim2.fromOffset(44, 16), Position = UDim2.new(1, -50, 1, -22),
+            BackgroundTransparency = 1, Text = track.Duration, Font = Enum.Font.GothamMedium, TextSize = 9,
+            TextColor3 = spotifyDim, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 12,
+        })
+        Duration.Name = "SongDuration"
+
+        local Plus = mk("ImageButton", {
+            Parent = Row, Size = UDim2.fromOffset(28, 28), AnchorPoint = Vector2.new(1, 1),
+            Position = UDim2.new(1, -7, 1, -5), BackgroundTransparency = 1, Image = "",
+            ImageColor3 = spotifyText, AutoButtonColor = false, ZIndex = 16, Active = true, Visible = false,
+        })
+        Plus.Name = "SongPlus"
+
+        local Play = mk("ImageButton", {
+            Parent = Row, Size = UDim2.fromOffset(30, 30), AnchorPoint = Vector2.new(1, 1),
+            Position = UDim2.new(1, -8, 0, coverPad + coverSize - 4), BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            BackgroundTransparency = 0, Image = asset(135609604299893), ImageColor3 = Color3.fromRGB(0, 0, 0),
+            AutoButtonColor = false, ZIndex = 17, Active = true,
+        })
+        Play.Name = "SongPlay"
+        corner(Play, 999)
+
+        bindRowTap(TapArea, function() SpotifyState.FavQueue = false playTrack(index) end)
+        Cover.Activated:Connect(function()
+            SpotifyState.FavQueue = false
+            playTrack(index)
+        end)
+
+        local _plusFired = false
+        local _playFired = false
+        local function fireLike()
+            if _plusFired then return end
+            _plusFired = true
+            toggleTrackLike(index)
+            task.defer(function() _plusFired = false end)
+        end
+        local function firePlay()
+            if _playFired then return end
+            _playFired = true
+            SpotifyState.FavQueue = false
+            playTrack(index)
+            task.defer(function() _playFired = false end)
+        end
+        Plus.Activated:Connect(fireLike)
+        Play.Activated:Connect(firePlay)
+
+        SpotifyState.RowButtons[index] = {
+            Row = Row, Accent = Accent, Cover = Cover, Title = Title, Artist = Artist,
+            Duration = Duration, Plus = Plus, Play = Play, TapArea = TapArea,
+        }
+
+        applySpotifyRowLayout(SpotifyState.RowButtons[index])
+        updateTrackRow(SpotifyState.RowButtons[index], index)
+        return Row
+    end
+clearSongRows = function()
+        for _, child in ipairs(SongList:GetChildren()) do
+            if child ~= SongListLayout and not child:IsA("UIPadding") then
+                safeDestroy(child)
+            end
+        end
+        SpotifyState.RowButtons = {}
+        SpotifyState._FavoritesTile = nil
+        SpotifyState._MySongsTile = nil
+        updateSongListCanvas()
+    end
+
+    local function renderCatalog(catalog)
+        clearSongRows()
+        SPage.CanvasPosition = Vector2.new(0, 0)
+
+        SpotifyState.Catalog = {}
+        for i, track in ipairs(catalog or {}) do
+            local normalized = normalizeTrack(track, i)
+            if normalized then
+                normalized.IsUserSong = false
+                table.insert(SpotifyState.Catalog, normalized)
+            end
+        end
+
+        SpotifyState.UserSongs = {}
+        for _, track in ipairs(loadUserSongs()) do
+            if type(track) == "table"
+                and type(track.Name) == "string"
+                and type(track.Artist) == "string"
+                and type(track.AudioURL) == "string"
+                and isDirectMp3Url(track.AudioURL) then
+                local preparedTrack = table.clone(track)
+                preparedTrack.AudioURL = normalizeDownloadUrl(preparedTrack.AudioURL)
+                if type(preparedTrack.CoverURL) == "string" then
+                    preparedTrack.CoverURL = normalizeDownloadUrl(preparedTrack.CoverURL)
+                end
+                local normalized = normalizeTrack(preparedTrack, #SpotifyState.Catalog + 1)
+                if normalized then
+                    normalized.IsUserSong = true
+                    table.insert(SpotifyState.UserSongs, normalized)
+                    table.insert(SpotifyState.Catalog, normalized)
+                end
+            end
+        end
+
+        if #SpotifyState.Catalog == 0 then
+            -- Spotify no muestra estado del catálogo en la vista visual.
+            PlayerSongTitle.Text = GetText("Catálogo vacío", "Empty catalog")
+            PlayerSongArtist.Text = GetText("Revisa el repositorio remoto", "Check the remote repository")
+            PlayerMeta.Text = GetText("Sin canciones disponibles", "No songs available")
+            AlbumArt.Image = ""
+            ProgressTimeLeft.Text = "0:00"
+            ProgressTimeRight.Text = "0:00"
+            ProgressFill.Size = UDim2.new(0, 0, 1, 0)
+            syncPlaybackUI()
+            return
+        end
+
+        -- Spotify no muestra el contador del catálogo en la vista visual.
+        loadSpotifyFavorites()
+        renderSongRows()
+        updateSongListCanvas()
+        updateSpotifyCanvas()
+
+        local order = getRenderOrder()
+        selectTrack(order[1] or 1)
+        updateProgress(SpotifyState.Catalog[1], SpotifyState.CurrentSound)
+        syncPlaybackUI()
+    end
+
+    local function loadCatalogFromRemote()
+        destroyAllSpotifySounds()
+        local catalogData = nil
+
+        local okRemote, remoteResult = pcall(function()
+            local raw = YYCache.Get(SPOTIFY_CATALOG_URL) or error("sin datos")
+            local loader = loadstring(raw)
+            if not loader then
+                error("loadstring_failed")
+            end
+            return loader()
+        end)
+
+        if okRemote and type(remoteResult) == "table" then
+            if type(remoteResult.Catalog) == "table" then
+                catalogData = remoteResult.Catalog
+            elseif type(remoteResult.catalog) == "table" then
+                catalogData = remoteResult.catalog
+            else
+                catalogData = remoteResult
+            end
+        else
+            warn("[Spotify] No se pudo cargar el catálogo remoto: " .. tostring(remoteResult))
+        end
+
+        if type(catalogData) ~= "table" then
+            catalogData = {}
+        end
+
+        SpotifyState.CatalogLoaded = true
+        renderCatalog(catalogData)
+        updateSpotifyCanvas()
+        -- Arreglo (Nick: "al entrar a Spotify la primera vez se congela medio segundo"): la primera vez que se abría
+        -- la pestaña, el layout veía tarjetas sin medir y re-armaba TODO el catálogo de golpe. Ahora se hace acá,
+        -- en segundo plano y con la pestaña cerrada, así al abrirla ya está listo y no hay nada que rehacer.
+        task.delay(0.5, function()
+            if SPage.Visible then return end
+            local t0 = os.clock()
+            pcall(refreshSpotifyUILayout)
+            SpotifyState._PrewarmMs = math.floor((os.clock() - t0) * 1000)
+        end)
+    end
+
+    do
+        local staticTranslations = {
+            ["Favoritos"] = "Favorites",
+            ["Tus canciones favoritas"] = "Your favorite songs",
+            ["Ajustes de reproducción"] = "Playback settings",
+            ["El catálogo se carga desde GitHub"] = "The catalog loads from GitHub",
+        }
+        for _, element in ipairs(SpotifyShell:GetDescendants()) do
+            if element:IsA("TextLabel") or element:IsA("TextButton") then
+                local english = staticTranslations[element.Text]
+                if english then
+                    element:SetAttribute("TextSpanish", element.Text)
+                    element:SetAttribute("TextEnglish", english)
+                    element.Text = GetText(element.Text, english)
+                end
+            end
+        end
+    end
+
+    table.insert(YLang.Listeners, function()
+        local titleSpanish, titleEnglish = "Selecciona una canción", "Select a song"
+        if PlayerSongTitle.Text == titleSpanish or PlayerSongTitle.Text == titleEnglish then
+            PlayerSongTitle.Text = GetText(titleSpanish, titleEnglish)
+        end
+        local artistSpanish, artistEnglish = "El catálogo se carga desde GitHub", "The catalog loads from GitHub"
+        if PlayerSongArtist.Text == artistSpanish or PlayerSongArtist.Text == artistEnglish then
+            PlayerSongArtist.Text = GetText(artistSpanish, artistEnglish)
+        end
+        local metaPairs = {
+            {"Esperando canción", "Waiting for a song"},
+            {"Pausado por el temporizador", "Paused by sleep timer"},
+            {"Reproducción pausada", "Playback paused"},
+            {"Reproducción activa", "Playback active"},
+        }
+        for _, pair in ipairs(metaPairs) do
+            if PlayerMeta.Text == pair[1] or PlayerMeta.Text == pair[2] then
+                PlayerMeta.Text = GetText(pair[1], pair[2])
+                break
+            end
+        end
+        if FP.Title and (FP.Title.Text == titleSpanish or FP.Title.Text == titleEnglish) then
+            FP.Title.Text = GetText(titleSpanish, titleEnglish)
+        end
+    end)
+
+    SpotifyPages:JumpTo(PlayerPage)
+    refreshSpotifyCatalogMode()
+    syncPlaybackUI()
+    pcall(refreshSpotifyUILayout)
+    updateSongListCanvas()
+    updateSpotifyCanvas()
+    task.defer(function()
+        pcall(updateSongListCanvas)
+        pcall(updateSpotifyCanvas)
+    end)
+    task.spawn(loadCatalogFromRemote)
+
+    RepeatBtn.MouseButton1Click:Connect(function()
+        SpotifyState.IsRepeat = not SpotifyState.IsRepeat
+        if SpotifyState.CurrentSound then
+            pcall(function()
+                SpotifyState.CurrentSound.Looped = SpotifyState.IsRepeat
+                if SpotifyState.IsRepeat and SpotifyState.CurrentSound.TimePosition > 0 then
+                    local len = SpotifyState.CurrentSound.TimeLength
+                    if len > 0 and (len - SpotifyState.CurrentSound.TimePosition) < 0.5 then
+                        SpotifyState.CurrentSound.TimePosition = 0
+                        SpotifyState.CurrentSound:Play()
+                    end
+                end
+            end)
+        end
+        syncPlaybackUI()
+    end)
+
+    LikeBtn.MouseButton1Click:Connect(function()
+        toggleTrackLike(SpotifyState.SelectedIndex)
+    end)
+
+    -- arreglo (consola de Nick: "Fire is not a valid member of RBXScriptSignal"): un evento de Roblox no se
+    -- puede disparar con :Fire(). Ahora el aro de afuera llama a la misma función del botón, y solo si el toque
+    -- cae fuera del botón (si cae adentro, el botón ya lo maneja: así no se pausa y reanuda dos veces).
+    local spotifyPlayPauseClick
+    PlayPauseBtnOuter.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.Touch or
+           input.UserInputType == Enum.UserInputType.MouseButton1 then
+            local p, a0, sz = input.Position, PlayPauseBtn.AbsolutePosition, PlayPauseBtn.AbsoluteSize
+            local inside = p.X >= a0.X and p.X <= a0.X + sz.X and p.Y >= a0.Y and p.Y <= a0.Y + sz.Y
+            if not inside and spotifyPlayPauseClick then spotifyPlayPauseClick() end
+        end
+    end)
+
+    spotifyPlayPauseClick = function()
+        if SpotifyState.CurrentSound then
+            if SpotifyState.IsPlaying then
+                SpotifyState.IsPlaying = false
+                pcall(function()
+                    SpotifyState.CurrentPausedPosition = math.max(0, tonumber(SpotifyState.CurrentSound.TimePosition) or 0)
+                    SpotifyState.CurrentSound:Pause()
+                end)
+                PlayerMeta.Text = GetText("Reproducción pausada", "Playback paused")
+            else
+                SpotifyState.IsPlaying = true
+                pcall(function()
+                    if SpotifyState.CurrentSound and SpotifyState.CurrentPausedPosition and SpotifyState.CurrentPausedPosition > 0 then
+                        SpotifyState.CurrentSound.TimePosition = math.max(0, SpotifyState.CurrentPausedPosition)
+                    end
+                    SpotifyState.CurrentSound:Play()
+                    task.defer(function()
+                        if SpotifyState.CurrentSound and SpotifyState.IsPlaying and SpotifyState.CurrentPausedPosition and SpotifyState.CurrentPausedPosition > 0 then
+                            pcall(function()
+                                SpotifyState.CurrentSound.TimePosition = math.max(0, SpotifyState.CurrentPausedPosition)
+                            end)
+                        end
+                    end)
+                end)
+                PlayerMeta.Text = GetText("Reproducción activa", "Playback active")
+            end
+            syncPlaybackUI()
+            return
+        end
+
+        if SpotifyState.Catalog[SpotifyState.SelectedIndex] then
+            playTrack(SpotifyState.SelectedIndex)
+        end
+    end
+    PlayPauseBtn.MouseButton1Click:Connect(spotifyPlayPauseClick)
+
+    PrevBtn.MouseButton1Click:Connect(previousTrack)
 
     NextBtn.MouseButton1Click:Connect(function()
         if #SpotifyState.Catalog == 0 then
@@ -435,320 +964,4 @@ return function(window, opts)
     local description=textbox("Descripción","Description",240)
     local image=textbox("Imagen: ID de Roblox o enlace directo de GitHub","Image: Roblox ID or direct GitHub link",500)
     local statsGroupButton=button("Compartir ajustes: Todas las pestañas","Share settings: All tabs")
-    statsGroupButton.Name="ConfigGroupSelector";statsGroupButton.Visible=false
-    local statsGroupIndex,statsGroup=0,nil
-    local modeButton=button("Toggle: solo diseño","Toggle: design only")
-    local builtinButton=button("Función: seleccionar","Function: select")
-    -- 20/12: compartir tus logos flotantes propios (Estudio de logos). Se publican en "Otros" con data.kind = "logo"
-    local logoButton=button("Logo: elegir uno tuyo","Logo: pick one of yours")
-    logoButton.Visible=false
-    local selectedLogo,logoIndex=nil,0
-    local codeBox=textbox("Código para compartir (revisar antes de usar)","Code to share (review before using)",8000)
-    codeBox.MultiLine=true;codeBox.TextWrapped=true;codeBox.Size=UDim2.new(1,0,0,140)
-    codeBox.TextYAlignment=Enum.TextYAlignment.Top
-    modeButton.Visible=false;builtinButton.Visible=false;codeBox.Visible=false
-    local mode,selectedBuiltin,builtinIndex="visual",nil,0
-    local codeViewer=textbox("Código de la publicación","Post code",8000)
-    codeViewer.MultiLine=true;codeViewer.TextEditable=false;codeViewer.TextWrapped=true;codeViewer.TextYAlignment=Enum.TextYAlignment.Top;codeViewer.Size=UDim2.new(1,0,0,140);codeViewer.Visible=false
-    local copyCode=button("Copiar código","Copy code")
-    copyCode.Visible=false
-    local hideCode=button("Cerrar código","Close code")
-    hideCode.Visible=false
-    local publish=button("Publicar","Publish")
-    local refresh=button("↻  Actualizar","↻  Refresh",toolbar)
-    refresh.Name="CommunityRefresh";refresh.Size=UDim2.fromOffset(98,44);refresh.Position=UDim2.new(1,-98,0,0);refresh.TextSize=12
-    -- 20/12: orden del feed (sobre lo cargado): nuevos / mas gustados / mias
-    local sortMode="new"
-    local sortButton=button("Nuevos","Newest",toolbar)
-    sortButton.Name="CommunitySort";sortButton.Size=UDim2.fromOffset(100,44);sortButton.Position=UDim2.new(1,-204,0,0);sortButton.TextSize=12
-    local cards=add("Frame",{Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,
-        BackgroundTransparency=1,LayoutOrder=nextOrder()})
-    add("UIListLayout",{Padding=UDim.new(0,8),SortOrder=Enum.SortOrder.LayoutOrder},cards)
-    local loadMore=button("Cargar más","Load more")
-    loadMore.Visible=false
-    -- El feed ocupa la parte superior; el formulario se muestra únicamente desde +.
-    cards.LayoutOrder=3;loadMore.LayoutOrder=4
-    selectCategory.LayoutOrder=101;name.LayoutOrder=102;description.LayoutOrder=103;image.LayoutOrder=104
-    statsGroupButton.LayoutOrder=105;modeButton.LayoutOrder=105;builtinButton.LayoutOrder=106;logoButton.LayoutOrder=106;codeBox.LayoutOrder=107
-    publish.LayoutOrder=108
-    codeViewer.LayoutOrder=10;copyCode.LayoutOrder=11;hideCode.LayoutOrder=12
-    local cancel=button("Volver al feed","Back to feed");cancel.LayoutOrder=109
-    local function showComposer(value)
-        composing=value
-        selectCategory.Visible=value;name.Visible=value;description.Visible=value;image.Visible=value;publish.Visible=value;cancel.Visible=value
-        statsGroupButton.Visible=value and category=="config"
-        modeButton.Visible=value and category=="toggle"
-        builtinButton.Visible=value and category=="toggle" and mode=="builtin"
-        logoButton.Visible=value and category=="logo"
-        codeBox.Visible=value and category=="toggle" and mode=="code"
-        cards.Visible=not value;toolbar.Visible=not value
-        if value then loadMore.Visible=false end
-    end
-    showComposer(false)
-    local busy=false
-    local adminKey=nil
-    local nextCursor=nil
-    local function call(method,path,body,secret,ownerToken)
-        local config={Url=opts.apiUrl..path,Method=method,Headers={["Content-Type"]="application/json",["X-Yin-User-Id"]=tostring(player.UserId)}}
-        if body then config.Body=http:JSONEncode(body) end
-        if secret then config.Headers.Authorization="Bearer "..secret end
-        if ownerToken then config.Headers["X-Yin-Owner-Token"]=ownerToken end
-        local response=opts.request(config)
-        if type(response) ~= "table" then error("Respuesta no disponible") end
-        local code=tonumber(response.StatusCode or response.Status or 0) or 0
-        if code < 200 or code >= 300 then error("HTTP "..tostring(code)) end
-        return http:JSONDecode(response.Body or "")
-    end
-    local searchableCards={}
-    -- 20/12: tokens de dueño (el servidor los da una sola vez al publicar): permiten borrar tus propias publicaciones
-    local OWNER_FILE="yyc/comu_owner.json"
-    local ownerTokens={}
-    pcall(function()
-        if type(isfile)=="function" and isfile(OWNER_FILE) then
-            local d=http:JSONDecode(readfile(OWNER_FILE))
-            if type(d)=="table" then ownerTokens=d end
-        end
-    end)
-    local function saveTokens()
-        pcall(function()
-            if type(writefile)~="function" then return end
-            if type(makefolder)=="function" and type(isfolder)=="function" and not isfolder("yyc") then makefolder("yyc") end
-            writefile(OWNER_FILE,http:JSONEncode(ownerTokens))
-        end)
-    end
-    local function filterCards()
-        local query=string.lower(search.Text or ""):match("^%s*(.-)%s*$")
-        local visible=0
-        for _,entry in ipairs(searchableCards) do
-            local matches=(query=="" or string.find(entry.text,query,1,true)~=nil) and (sortMode~="mine" or entry.mine)
-            entry.card.Visible=matches
-            if matches then visible=visible+1 end
-            entry.card.LayoutOrder=entry.idx
-        end
-        if query~="" then
-            say(tostring(visible).." resultados en publicaciones cargadas",tostring(visible).." results in loaded posts")
-        else
-            if #searchableCards==0 then say("Todavía no hay publicaciones.","No posts yet.") else say(tostring(#searchableCards).." publicaciones cargadas",tostring(#searchableCards).." posts loaded") end
-        end
-    end
-    -- busqueda: filtra al instante lo cargado y, si dejás de escribir 0.7 s, busca en TODAS las publicaciones (servidor)
-    local searchSeq=0
-    local showPosts
-    search:GetPropertyChangedSignal("Text"):Connect(function()
-        filterCards()
-        searchSeq=searchSeq+1
-        local mySeq=searchSeq
-        task.delay(0.7,function() if mySeq==searchSeq and showPosts then showPosts() end end)
-    end)
-    sortButton.MouseButton1Click:Connect(function()
-        sortMode=sortMode=="new" and "likes" or (sortMode=="likes" and "applies" or (sortMode=="applies" and "mine" or "new"))
-        if sortMode=="new" then tr(sortButton,"Nuevos","Newest") elseif sortMode=="likes" then tr(sortButton,"Más ♥","Most ♥")
-        elseif sortMode=="applies" then tr(sortButton,"Más usados","Most used") else tr(sortButton,"Mías","Mine") end
-        if showPosts then showPosts() end
-    end)
-    -- 20/12: fecha de la publicacion ("hace 2 h"); createdAt puede venir en ms, en s o como texto ISO
-    local function ago(v)
-        local t=tonumber(v)
-        if not t and type(v)=="string" then
-            local ok,dt=pcall(function() return DateTime.fromIsoDate(v) end)
-            if ok and dt then t=dt.UnixTimestamp end
-        end
-        if not t then return nil end
-        if t>1e12 then t=t/1000 end
-        local d=math.max(0,os.time()-t)
-        if d<60 then return "hace un momento","just now" end
-        if d<3600 then local m=math.floor(d/60) return "hace "..m.." min",m.." min ago" end
-        if d<86400 then local h=math.floor(d/3600) return "hace "..h.." h",h.." h ago" end
-        local dd=math.floor(d/86400)
-        if dd<30 then return "hace "..dd.." d",dd.." d ago" end
-        local mo=math.floor(dd/30) return "hace "..mo.." mes"..(mo>1 and "es" or ""),mo.." mo ago"
-    end
-    local function clearCards()
-        searchableCards={}
-        for _,child in ipairs(cards:GetChildren()) do if child:IsA("GuiObject") then child:Destroy() end end
-    end
-    copyCode.MouseButton1Click:Connect(function()
-        if type(setclipboard)~="function" then say("Tu ejecutor no permite copiar.","Your executor can't copy.");return end
-        local ok=pcall(setclipboard,codeViewer.Text)
-        if ok then say("Código copiado. Revisalo antes de usarlo.","Code copied. Review it before using it.") else say("No se pudo copiar.","Couldn't copy.") end
-    end)
-    hideCode.MouseButton1Click:Connect(function() codeViewer.Text="";codeViewer.Visible=false;copyCode.Visible=false;hideCode.Visible=false end)
-    statsGroupButton.MouseButton1Click:Connect(function()
-        local groups=type(opts.configGroups)=="function" and opts.configGroups() or {}
-        if type(groups)~="table" then groups={} end
-        statsGroupIndex=(statsGroupIndex+1)%(#groups+1)
-        statsGroup=statsGroupIndex==0 and nil or groups[statsGroupIndex]
-        if statsGroup then tr(statsGroupButton,"Compartir ajustes: "..statsGroup,"Share settings: "..statsGroup) else tr(statsGroupButton,"Compartir ajustes: Todas las pestañas","Share settings: All tabs") end
-    end)
-    modeButton.MouseButton1Click:Connect(function()
-        mode=mode=="visual" and "builtin" or (mode=="builtin" and "code" or "visual")
-        if mode=="visual" then tr(modeButton,"Toggle: solo diseño","Toggle: design only") elseif mode=="builtin" then tr(modeButton,"Toggle: función existente","Toggle: existing function") else tr(modeButton,"Toggle: código","Toggle: code") end
-        builtinButton.Visible=mode=="builtin";codeBox.Visible=mode=="code"
-    end)
-    builtinButton.MouseButton1Click:Connect(function()
-        if type(opts.listBuiltins)~="function" then say("Funciones no disponibles.","Functions not available.");return end
-        local ok,list=pcall(opts.listBuiltins)
-        if not ok or type(list)~="table" or #list==0 then say("Todavía no hay funciones disponibles.","No functions available yet.");return end
-        builtinIndex=builtinIndex % #list + 1
-        selectedBuiltin=list[builtinIndex].id
-        tr(builtinButton,"Función: "..tostring(list[builtinIndex].name or selectedBuiltin),"Function: "..tostring(list[builtinIndex].name or selectedBuiltin))
-    end)
-    function showPosts(append)
-        if busy then return end
-        if append and not nextCursor then return end
-        local params={}
-        if filter~="all" then params[#params+1]="category="..filter end
-        if sortMode=="likes" or sortMode=="applies" then params[#params+1]="sort="..sortMode end
-        local q=(search.Text or ""):match("^%s*(.-)%s*$")
-        if q~="" then params[#params+1]="q="..http:UrlEncode(q) end
-        if append then params[#params+1]="before="..nextCursor end
-        local path="/posts"..(#params>0 and ("?"..table.concat(params,"&")) or "")
-        if not append then nextCursor=nil;loadMore.Visible=false;clearCards() end
-        busy=true
-        say("Cargando publicaciones...","Loading posts...")
-        task.spawn(function()
-            local ok,res=pcall(call,"GET",path)
-            if not root.Parent then return end
-            if not ok or type(res) ~= "table" or type(res.posts) ~= "table" then
-                say("No se pudo cargar la comunidad.","Couldn't load the community.")
-                busy=false
-                return
-            end
-            nextCursor=type(res.nextCursor)=="string" and res.nextCursor:match("^%d+$") and res.nextCursor or nil
-            loadMore.Visible=nextCursor~=nil
-            if #res.posts == 0 then say("Todavía no hay publicaciones.","No posts yet.") else say(tostring(#res.posts).." publicaciones",tostring(#res.posts).." posts") end
-            for _,post in ipairs(res.posts) do
-                local imageValue=tostring(post.image or ""):match("^%s*(.-)%s*$")
-                local hasImage=imageValue~=""
-                local card=add("Frame",{Name="CommunityPost",Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,
-                    BackgroundColor3=Color3.fromRGB(29,31,35),BackgroundTransparency=0,BorderSizePixel=0,LayoutOrder=nextOrder()},cards)
-                card:SetAttribute("ThemeRole","Secondary");style(card,"card")
-                add("UICorner",{CornerRadius=UDim.new(0,12)},card)
-                local cardLine=add("UIStroke",{Thickness=1,Transparency=0.60},card);style(cardLine,"stroke")
-                add("UIPadding",{PaddingTop=UDim.new(0,12),PaddingBottom=UDim.new(0,12),PaddingLeft=UDim.new(0,14),PaddingRight=UDim.new(0,14)},card)
-                add("UIListLayout",{Padding=UDim.new(0,8),SortOrder=Enum.SortOrder.LayoutOrder},card)
-                local authorId=tostring(post.authorId or "")
-                local authorName=tostring(post.author or "Desconocido")
-                local header=add("Frame",{Name="PostHeader",Size=UDim2.new(1,0,0,36),BackgroundTransparency=1,LayoutOrder=1},card)
-                -- 20/12: reportar (tocar 2 veces). Con 5 reportes el servidor la oculta del feed
-                if authorId~=tostring(player.UserId) and type(post.id)=="string" and #post.id==36 then
-                    local flag=add("TextButton",{Name="ReportButton",Size=UDim2.fromOffset(34,34),Position=UDim2.new(1,-34,0,1),
-                        BackgroundTransparency=1,Text="⚑",TextColor3=Color3.fromRGB(170,170,180),Font=Enum.Font.GothamBold,TextSize=18,AutoButtonColor=true},header)
-                    style(flag,"dim")
-                    local armed,sent=false,false
-                    flag.MouseButton1Click:Connect(function()
-                        if sent then return end
-                        if not armed then
-                            armed=true
-                            say("Tocá la bandera otra vez para reportar esta publicación.","Tap the flag again to report this post.")
-                            task.delay(4,function() armed=false end)
-                            return
-                        end
-                        sent=true
-                        task.spawn(function()
-                            local okR,res=pcall(call,"POST","/posts/"..post.id.."/report",{userId=tostring(player.UserId),reason="Reportado desde Yin Yang"})
-                            if okR and type(res)=="table" and (res.reported or res.duplicate) then
-                                if res.duplicate then say("Ya habías reportado esta publicación.","You already reported this post.")
-                                else say("Reporte enviado. Gracias.","Report sent. Thanks.") end
-                                flag.TextColor3=Color3.fromRGB(255,90,90)
-                            else
-                                sent=false
-                                say("No se pudo enviar el reporte.","Couldn't send the report.")
-                            end
-                        end)
-                    end)
-                end
-                local avatar=add("ImageLabel",{Name="AuthorAvatar",Size=UDim2.fromOffset(36,36),Position=UDim2.fromOffset(0,0),
-                    BackgroundTransparency=0.45,Image=authorId:match("^%d+$") and ("rbxthumb://type=AvatarHeadShot&id="..authorId.."&w=150&h=150") or ""},header)
-                add("UICorner",{CornerRadius=UDim.new(1,0)},avatar);style(avatar,"card")
-                local whenEs,whenEn=ago(post.createdAt)
-                local authorLabel=add("TextLabel",{Name="AuthorName",Size=UDim2.new(1,-84,whenEs and 0.55 or 1,0),Position=UDim2.fromOffset(46,0),
-                    BackgroundTransparency=1,Text="@"..authorName,RichText=false,TextTruncate=Enum.TextTruncate.AtEnd,
-                    TextColor3=Color3.fromRGB(240,240,245),Font=Enum.Font.GothamBold,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left},header)
-                style(authorLabel,"text")
-                if whenEs then
-                    local when=add("TextLabel",{Name="PostDate",Size=UDim2.new(1,-46,0.45,0),Position=UDim2.new(0,46,0.55,0),
-                        BackgroundTransparency=1,Text=T(whenEs,whenEn),TextColor3=Color3.fromRGB(170,170,180),Font=Enum.Font.Gotham,
-                        TextSize=11,TextXAlignment=Enum.TextXAlignment.Left},header)
-                    when:SetAttribute("TextSpanish",whenEs);when:SetAttribute("TextEnglish",whenEn);style(when,"dim")
-                end
-
-                local titleLabel=add("TextLabel",{Name="PostTitle",Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,LayoutOrder=2,
-                    BackgroundTransparency=1,Text=tostring(post.title or ""),RichText=false,TextWrapped=true,
-                    TextColor3=Color3.fromRGB(255,255,255),Font=Enum.Font.GothamBold,TextSize=15,TextXAlignment=Enum.TextXAlignment.Left},card)
-                style(titleLabel,"text")
-
-                local detailLabel=add("TextLabel",{Name="PostDescription",Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,LayoutOrder=3,
-                    BackgroundTransparency=1,Text=tostring(post.description or ""),Visible=tostring(post.description or "")~="",RichText=false,TextWrapped=true,
-                    TextYAlignment=Enum.TextYAlignment.Top,TextColor3=Color3.fromRGB(235,235,239),
-                    Font=Enum.Font.Gotham,TextSize=15,LineHeight=1.2,TextXAlignment=Enum.TextXAlignment.Left},card)
-                style(detailLabel,"text")
-                -- 21/12 (Nick: "no muestra para qué pestaña es la configuración"): en Ajustes se ve de qué pestaña(s) son.
-                -- Sale de las claves guardadas ("Move::Velocidad" -> Move), así sirve también para publicaciones viejas.
-                if post.category=="config" and type(post.data)=="table" then
-                    local es,en
-                    if post.data.kind=="stats" and type(post.data.sliders)=="table" then
-                        local seen,tabs={},{}
-                        for id in pairs(post.data.sliders) do
-                            local tab=tostring(id):match("^(.-)::")
-                            if tab and tab~="" and not seen[tab] then seen[tab]=true;tabs[#tabs+1]=tab end
-                        end
-                        table.sort(tabs)
-                        if #tabs>0 then
-                            local shown=table.concat(tabs,", ",1,math.min(#tabs,3))..(#tabs>3 and (" +"..(#tabs-3)) or "")
-                            es=(#tabs==1 and "Pestaña: " or "Pestañas: ")..shown
-                            en=(#tabs==1 and "Tab: " or "Tabs: ")..shown
-                        end
-                    elseif post.data.kind==nil then
-                        es,en="Ajustes de la interfaz","Interface settings"
-                    end
-                    if es then
-                        local chip=add("TextLabel",{Name="PostTabs",Size=UDim2.new(0,0,0,24),AutomaticSize=Enum.AutomaticSize.X,LayoutOrder=4,
-                            BackgroundTransparency=0.15,BackgroundColor3=Color3.fromRGB(40,40,48),Text="  "..T(es,en).."  ",RichText=false,
-                            TextColor3=Color3.fromRGB(255,255,255),Font=Enum.Font.GothamBold,TextSize=12},card)
-                        add("UICorner",{CornerRadius=UDim.new(1,0)},chip)
-                        chip:SetAttribute("TextSpanish","  "..es.."  ");chip:SetAttribute("TextEnglish","  "..en.."  ")
-                        style(chip,"button")
-                    end
-                end
-                -- 20/12: temas: los colores en circulitos (como en la pestaña Temas)
-                local palette=post.category=="theme" and type(post.data)=="table" and type(post.data.theme)=="table" and type(post.data.theme.Palette)=="table" and post.data.theme.Palette or nil
-                if palette then
-                    local dots=add("Frame",{Name="PostPalette",Size=UDim2.new(1,0,0,22),BackgroundTransparency=1,LayoutOrder=4},card)
-                    local x=0
-                    for _,key in ipairs({"Background","Secondary","AccentOff","Accent","ToggleOn","Text"}) do
-                        local c=palette[key]
-                        if type(c)=="table" and tonumber(c[1]) and tonumber(c[2]) and tonumber(c[3]) then
-                            local dot=add("Frame",{Size=UDim2.fromOffset(20,20),Position=UDim2.fromOffset(x,1),BorderSizePixel=0,
-                                BackgroundColor3=Color3.fromRGB(math.clamp(c[1],0,255),math.clamp(c[2],0,255),math.clamp(c[3],0,255))},dots)
-                            add("UICorner",{CornerRadius=UDim.new(1,0)},dot)
-                            local ring=add("UIStroke",{Thickness=1,Transparency=0.5},dot);style(ring,"stroke")
-                            x=x+26
-                        end
-                    end
-                end
-
-                local isLogo=post.category=="other" and type(post.data)=="table" and post.data.kind=="logo" and type(post.data.logo)=="string"
-                -- logo sin imagen propia: se muestra la primera capa del logo
-                if isLogo and not hasImage then
-                    local okL,dec=pcall(function() return http:JSONDecode(post.data.logo:match("^YYLOGO1:(.+)$") or "") end)
-                    local first=okL and type(dec)=="table" and type(dec.Layers)=="table" and type(dec.Layers[1])=="table" and tostring(dec.Layers[1].Image or "") or ""
-                    if first:match("^rbxassetid://%d+$") or first:match("^rbxthumb://") then
-                        local prev=add("ImageLabel",{Name="LogoPreview",Size=UDim2.fromOffset(72,72),LayoutOrder=5,BackgroundTransparency=1,
-                            Image=first,ScaleType=Enum.ScaleType.Fit},card)
-                    end
-                end
-                if hasImage then
-                    local thumb=add("ImageLabel",{Name="PostImage",Size=UDim2.new(1,0,0,170),LayoutOrder=5,
-                        BackgroundColor3=Color3.fromRGB(55,53,65),BackgroundTransparency=0.35,Image="",ScaleType=Enum.ScaleType.Crop},card)
-                    add("UICorner",{CornerRadius=UDim.new(0,9)},thumb);style(thumb,"card")
-                    if imageValue:match("^%d+$") then thumb.Image="rbxassetid://"..imageValue
-                    elseif type(opts.resolveImage)=="function" then
-                        task.spawn(function()
-                            local imageOk,resolved=pcall(opts.resolveImage,imageValue)
-                            if imageOk and type(resolved)=="string" and thumb.Parent then thumb.Image=resolved end
-                        end)
-                    end
-                end
-                local entry={card=card,idx=card.LayoutOrder,mine=authorId==tostring(player.UserId),likes=math.max(0,tonumber(post.likes) or 0),
-                    text=string.lower(tostring(post.title or "").." "..tostring(p
+    statsGroupButton.Name="ConfigGroupSelector";statsGroupButton.Visible=fal

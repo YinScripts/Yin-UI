@@ -1,4 +1,320 @@
-ost.description or "").." "..authorName)}
+se
+    local statsGroupIndex,statsGroup=0,nil
+    local modeButton=button("Toggle: solo diseño","Toggle: design only")
+    local builtinButton=button("Función: seleccionar","Function: select")
+    -- 20/12: compartir tus logos flotantes propios (Estudio de logos). Se publican en "Otros" con data.kind = "logo"
+    local logoButton=button("Logo: elegir uno tuyo","Logo: pick one of yours")
+    logoButton.Visible=false
+    local selectedLogo,logoIndex=nil,0
+    local codeBox=textbox("Código para compartir (revisar antes de usar)","Code to share (review before using)",8000)
+    codeBox.MultiLine=true;codeBox.TextWrapped=true;codeBox.Size=UDim2.new(1,0,0,140)
+    codeBox.TextYAlignment=Enum.TextYAlignment.Top
+    modeButton.Visible=false;builtinButton.Visible=false;codeBox.Visible=false
+    local mode,selectedBuiltin,builtinIndex="visual",nil,0
+    local codeViewer=textbox("Código de la publicación","Post code",8000)
+    codeViewer.MultiLine=true;codeViewer.TextEditable=false;codeViewer.TextWrapped=true;codeViewer.TextYAlignment=Enum.TextYAlignment.Top;codeViewer.Size=UDim2.new(1,0,0,140);codeViewer.Visible=false
+    local copyCode=button("Copiar código","Copy code")
+    copyCode.Visible=false
+    local hideCode=button("Cerrar código","Close code")
+    hideCode.Visible=false
+    local publish=button("Publicar","Publish")
+    local refresh=button("↻  Actualizar","↻  Refresh",toolbar)
+    refresh.Name="CommunityRefresh";refresh.Size=UDim2.fromOffset(98,44);refresh.Position=UDim2.new(1,-98,0,0);refresh.TextSize=12
+    -- 20/12: orden del feed (sobre lo cargado): nuevos / mas gustados / mias
+    local sortMode="new"
+    local sortButton=button("Nuevos","Newest",toolbar)
+    sortButton.Name="CommunitySort";sortButton.Size=UDim2.fromOffset(100,44);sortButton.Position=UDim2.new(1,-204,0,0);sortButton.TextSize=12
+    local cards=add("Frame",{Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,
+        BackgroundTransparency=1,LayoutOrder=nextOrder()})
+    add("UIListLayout",{Padding=UDim.new(0,8),SortOrder=Enum.SortOrder.LayoutOrder},cards)
+    local loadMore=button("Cargar más","Load more")
+    loadMore.Visible=false
+    -- El feed ocupa la parte superior; el formulario se muestra únicamente desde +.
+    cards.LayoutOrder=3;loadMore.LayoutOrder=4
+    selectCategory.LayoutOrder=101;name.LayoutOrder=102;description.LayoutOrder=103;image.LayoutOrder=104
+    statsGroupButton.LayoutOrder=105;modeButton.LayoutOrder=105;builtinButton.LayoutOrder=106;logoButton.LayoutOrder=106;codeBox.LayoutOrder=107
+    publish.LayoutOrder=108
+    codeViewer.LayoutOrder=10;copyCode.LayoutOrder=11;hideCode.LayoutOrder=12
+    local cancel=button("Volver al feed","Back to feed");cancel.LayoutOrder=109
+    local function showComposer(value)
+        composing=value
+        selectCategory.Visible=value;name.Visible=value;description.Visible=value;image.Visible=value;publish.Visible=value;cancel.Visible=value
+        statsGroupButton.Visible=value and category=="config"
+        modeButton.Visible=value and category=="toggle"
+        builtinButton.Visible=value and category=="toggle" and mode=="builtin"
+        logoButton.Visible=value and category=="logo"
+        codeBox.Visible=value and category=="toggle" and mode=="code"
+        cards.Visible=not value;toolbar.Visible=not value
+        if value then loadMore.Visible=false end
+    end
+    showComposer(false)
+    local busy=false
+    local adminKey=nil
+    local nextCursor=nil
+    local function call(method,path,body,secret,ownerToken)
+        local config={Url=opts.apiUrl..path,Method=method,Headers={["Content-Type"]="application/json",["X-Yin-User-Id"]=tostring(player.UserId)}}
+        if body then config.Body=http:JSONEncode(body) end
+        if secret then config.Headers.Authorization="Bearer "..secret end
+        if ownerToken then config.Headers["X-Yin-Owner-Token"]=ownerToken end
+        local response=opts.request(config)
+        if type(response) ~= "table" then error("Respuesta no disponible") end
+        local code=tonumber(response.StatusCode or response.Status or 0) or 0
+        if code < 200 or code >= 300 then error("HTTP "..tostring(code)) end
+        return http:JSONDecode(response.Body or "")
+    end
+    local searchableCards={}
+    -- 20/12: tokens de dueño (el servidor los da una sola vez al publicar): permiten borrar tus propias publicaciones
+    local OWNER_FILE="yyc/comu_owner.json"
+    local ownerTokens={}
+    pcall(function()
+        if type(isfile)=="function" and isfile(OWNER_FILE) then
+            local d=http:JSONDecode(readfile(OWNER_FILE))
+            if type(d)=="table" then ownerTokens=d end
+        end
+    end)
+    local function saveTokens()
+        pcall(function()
+            if type(writefile)~="function" then return end
+            if type(makefolder)=="function" and type(isfolder)=="function" and not isfolder("yyc") then makefolder("yyc") end
+            writefile(OWNER_FILE,http:JSONEncode(ownerTokens))
+        end)
+    end
+    local function filterCards()
+        local query=string.lower(search.Text or ""):match("^%s*(.-)%s*$")
+        local visible=0
+        for _,entry in ipairs(searchableCards) do
+            local matches=(query=="" or string.find(entry.text,query,1,true)~=nil) and (sortMode~="mine" or entry.mine)
+            entry.card.Visible=matches
+            if matches then visible=visible+1 end
+            entry.card.LayoutOrder=entry.idx
+        end
+        if query~="" then
+            say(tostring(visible).." resultados en publicaciones cargadas",tostring(visible).." results in loaded posts")
+        else
+            if #searchableCards==0 then say("Todavía no hay publicaciones.","No posts yet.") else say(tostring(#searchableCards).." publicaciones cargadas",tostring(#searchableCards).." posts loaded") end
+        end
+    end
+    -- busqueda: filtra al instante lo cargado y, si dejás de escribir 0.7 s, busca en TODAS las publicaciones (servidor)
+    local searchSeq=0
+    local showPosts
+    search:GetPropertyChangedSignal("Text"):Connect(function()
+        filterCards()
+        searchSeq=searchSeq+1
+        local mySeq=searchSeq
+        task.delay(0.7,function() if mySeq==searchSeq and showPosts then showPosts() end end)
+    end)
+    sortButton.MouseButton1Click:Connect(function()
+        sortMode=sortMode=="new" and "likes" or (sortMode=="likes" and "applies" or (sortMode=="applies" and "mine" or "new"))
+        if sortMode=="new" then tr(sortButton,"Nuevos","Newest") elseif sortMode=="likes" then tr(sortButton,"Más ♥","Most ♥")
+        elseif sortMode=="applies" then tr(sortButton,"Más usados","Most used") else tr(sortButton,"Mías","Mine") end
+        if showPosts then showPosts() end
+    end)
+    -- 20/12: fecha de la publicacion ("hace 2 h"); createdAt puede venir en ms, en s o como texto ISO
+    local function ago(v)
+        local t=tonumber(v)
+        if not t and type(v)=="string" then
+            local ok,dt=pcall(function() return DateTime.fromIsoDate(v) end)
+            if ok and dt then t=dt.UnixTimestamp end
+        end
+        if not t then return nil end
+        if t>1e12 then t=t/1000 end
+        local d=math.max(0,os.time()-t)
+        if d<60 then return "hace un momento","just now" end
+        if d<3600 then local m=math.floor(d/60) return "hace "..m.." min",m.." min ago" end
+        if d<86400 then local h=math.floor(d/3600) return "hace "..h.." h",h.." h ago" end
+        local dd=math.floor(d/86400)
+        if dd<30 then return "hace "..dd.." d",dd.." d ago" end
+        local mo=math.floor(dd/30) return "hace "..mo.." mes"..(mo>1 and "es" or ""),mo.." mo ago"
+    end
+    local function clearCards()
+        searchableCards={}
+        for _,child in ipairs(cards:GetChildren()) do if child:IsA("GuiObject") then child:Destroy() end end
+    end
+    copyCode.MouseButton1Click:Connect(function()
+        if type(setclipboard)~="function" then say("Tu ejecutor no permite copiar.","Your executor can't copy.");return end
+        local ok=pcall(setclipboard,codeViewer.Text)
+        if ok then say("Código copiado. Revisalo antes de usarlo.","Code copied. Review it before using it.") else say("No se pudo copiar.","Couldn't copy.") end
+    end)
+    hideCode.MouseButton1Click:Connect(function() codeViewer.Text="";codeViewer.Visible=false;copyCode.Visible=false;hideCode.Visible=false end)
+    statsGroupButton.MouseButton1Click:Connect(function()
+        local groups=type(opts.configGroups)=="function" and opts.configGroups() or {}
+        if type(groups)~="table" then groups={} end
+        statsGroupIndex=(statsGroupIndex+1)%(#groups+1)
+        statsGroup=statsGroupIndex==0 and nil or groups[statsGroupIndex]
+        if statsGroup then tr(statsGroupButton,"Compartir ajustes: "..statsGroup,"Share settings: "..statsGroup) else tr(statsGroupButton,"Compartir ajustes: Todas las pestañas","Share settings: All tabs") end
+    end)
+    modeButton.MouseButton1Click:Connect(function()
+        mode=mode=="visual" and "builtin" or (mode=="builtin" and "code" or "visual")
+        if mode=="visual" then tr(modeButton,"Toggle: solo diseño","Toggle: design only") elseif mode=="builtin" then tr(modeButton,"Toggle: función existente","Toggle: existing function") else tr(modeButton,"Toggle: código","Toggle: code") end
+        builtinButton.Visible=mode=="builtin";codeBox.Visible=mode=="code"
+    end)
+    builtinButton.MouseButton1Click:Connect(function()
+        if type(opts.listBuiltins)~="function" then say("Funciones no disponibles.","Functions not available.");return end
+        local ok,list=pcall(opts.listBuiltins)
+        if not ok or type(list)~="table" or #list==0 then say("Todavía no hay funciones disponibles.","No functions available yet.");return end
+        builtinIndex=builtinIndex % #list + 1
+        selectedBuiltin=list[builtinIndex].id
+        tr(builtinButton,"Función: "..tostring(list[builtinIndex].name or selectedBuiltin),"Function: "..tostring(list[builtinIndex].name or selectedBuiltin))
+    end)
+    function showPosts(append)
+        if busy then return end
+        if append and not nextCursor then return end
+        local params={}
+        if filter~="all" then params[#params+1]="category="..filter end
+        if sortMode=="likes" or sortMode=="applies" then params[#params+1]="sort="..sortMode end
+        local q=(search.Text or ""):match("^%s*(.-)%s*$")
+        if q~="" then params[#params+1]="q="..http:UrlEncode(q) end
+        if append then params[#params+1]="before="..nextCursor end
+        local path="/posts"..(#params>0 and ("?"..table.concat(params,"&")) or "")
+        if not append then nextCursor=nil;loadMore.Visible=false;clearCards() end
+        busy=true
+        say("Cargando publicaciones...","Loading posts...")
+        task.spawn(function()
+            local ok,res=pcall(call,"GET",path)
+            if not root.Parent then return end
+            if not ok or type(res) ~= "table" or type(res.posts) ~= "table" then
+                say("No se pudo cargar la comunidad.","Couldn't load the community.")
+                busy=false
+                return
+            end
+            nextCursor=type(res.nextCursor)=="string" and res.nextCursor:match("^%d+$") and res.nextCursor or nil
+            loadMore.Visible=nextCursor~=nil
+            if #res.posts == 0 then say("Todavía no hay publicaciones.","No posts yet.") else say(tostring(#res.posts).." publicaciones",tostring(#res.posts).." posts") end
+            for _,post in ipairs(res.posts) do
+                local imageValue=tostring(post.image or ""):match("^%s*(.-)%s*$")
+                local hasImage=imageValue~=""
+                local card=add("Frame",{Name="CommunityPost",Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,
+                    BackgroundColor3=Color3.fromRGB(29,31,35),BackgroundTransparency=0,BorderSizePixel=0,LayoutOrder=nextOrder()},cards)
+                card:SetAttribute("ThemeRole","Secondary");style(card,"card")
+                add("UICorner",{CornerRadius=UDim.new(0,12)},card)
+                local cardLine=add("UIStroke",{Thickness=1,Transparency=0.60},card);style(cardLine,"stroke")
+                add("UIPadding",{PaddingTop=UDim.new(0,12),PaddingBottom=UDim.new(0,12),PaddingLeft=UDim.new(0,14),PaddingRight=UDim.new(0,14)},card)
+                add("UIListLayout",{Padding=UDim.new(0,8),SortOrder=Enum.SortOrder.LayoutOrder},card)
+                local authorId=tostring(post.authorId or "")
+                local authorName=tostring(post.author or "Desconocido")
+                local header=add("Frame",{Name="PostHeader",Size=UDim2.new(1,0,0,36),BackgroundTransparency=1,LayoutOrder=1},card)
+                -- 20/12: reportar (tocar 2 veces). Con 5 reportes el servidor la oculta del feed
+                if authorId~=tostring(player.UserId) and type(post.id)=="string" and #post.id==36 then
+                    local flag=add("TextButton",{Name="ReportButton",Size=UDim2.fromOffset(34,34),Position=UDim2.new(1,-34,0,1),
+                        BackgroundTransparency=1,Text="⚑",TextColor3=Color3.fromRGB(170,170,180),Font=Enum.Font.GothamBold,TextSize=18,AutoButtonColor=true},header)
+                    style(flag,"dim")
+                    local armed,sent=false,false
+                    flag.MouseButton1Click:Connect(function()
+                        if sent then return end
+                        if not armed then
+                            armed=true
+                            say("Tocá la bandera otra vez para reportar esta publicación.","Tap the flag again to report this post.")
+                            task.delay(4,function() armed=false end)
+                            return
+                        end
+                        sent=true
+                        task.spawn(function()
+                            local okR,res=pcall(call,"POST","/posts/"..post.id.."/report",{userId=tostring(player.UserId),reason="Reportado desde Yin Yang"})
+                            if okR and type(res)=="table" and (res.reported or res.duplicate) then
+                                if res.duplicate then say("Ya habías reportado esta publicación.","You already reported this post.")
+                                else say("Reporte enviado. Gracias.","Report sent. Thanks.") end
+                                flag.TextColor3=Color3.fromRGB(255,90,90)
+                            else
+                                sent=false
+                                say("No se pudo enviar el reporte.","Couldn't send the report.")
+                            end
+                        end)
+                    end)
+                end
+                local avatar=add("ImageLabel",{Name="AuthorAvatar",Size=UDim2.fromOffset(36,36),Position=UDim2.fromOffset(0,0),
+                    BackgroundTransparency=0.45,Image=authorId:match("^%d+$") and ("rbxthumb://type=AvatarHeadShot&id="..authorId.."&w=150&h=150") or ""},header)
+                add("UICorner",{CornerRadius=UDim.new(1,0)},avatar);style(avatar,"card")
+                local whenEs,whenEn=ago(post.createdAt)
+                local authorLabel=add("TextLabel",{Name="AuthorName",Size=UDim2.new(1,-84,whenEs and 0.55 or 1,0),Position=UDim2.fromOffset(46,0),
+                    BackgroundTransparency=1,Text="@"..authorName,RichText=false,TextTruncate=Enum.TextTruncate.AtEnd,
+                    TextColor3=Color3.fromRGB(240,240,245),Font=Enum.Font.GothamBold,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left},header)
+                style(authorLabel,"text")
+                if whenEs then
+                    local when=add("TextLabel",{Name="PostDate",Size=UDim2.new(1,-46,0.45,0),Position=UDim2.new(0,46,0.55,0),
+                        BackgroundTransparency=1,Text=T(whenEs,whenEn),TextColor3=Color3.fromRGB(170,170,180),Font=Enum.Font.Gotham,
+                        TextSize=11,TextXAlignment=Enum.TextXAlignment.Left},header)
+                    when:SetAttribute("TextSpanish",whenEs);when:SetAttribute("TextEnglish",whenEn);style(when,"dim")
+                end
+
+                local titleLabel=add("TextLabel",{Name="PostTitle",Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,LayoutOrder=2,
+                    BackgroundTransparency=1,Text=tostring(post.title or ""),RichText=false,TextWrapped=true,
+                    TextColor3=Color3.fromRGB(255,255,255),Font=Enum.Font.GothamBold,TextSize=15,TextXAlignment=Enum.TextXAlignment.Left},card)
+                style(titleLabel,"text")
+
+                local detailLabel=add("TextLabel",{Name="PostDescription",Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,LayoutOrder=3,
+                    BackgroundTransparency=1,Text=tostring(post.description or ""),Visible=tostring(post.description or "")~="",RichText=false,TextWrapped=true,
+                    TextYAlignment=Enum.TextYAlignment.Top,TextColor3=Color3.fromRGB(235,235,239),
+                    Font=Enum.Font.Gotham,TextSize=15,LineHeight=1.2,TextXAlignment=Enum.TextXAlignment.Left},card)
+                style(detailLabel,"text")
+                -- 21/12 (Nick: "no muestra para qué pestaña es la configuración"): en Ajustes se ve de qué pestaña(s) son.
+                -- Sale de las claves guardadas ("Move::Velocidad" -> Move), así sirve también para publicaciones viejas.
+                if post.category=="config" and type(post.data)=="table" then
+                    local es,en
+                    if post.data.kind=="stats" and type(post.data.sliders)=="table" then
+                        local seen,tabs={},{}
+                        for id in pairs(post.data.sliders) do
+                            local tab=tostring(id):match("^(.-)::")
+                            if tab and tab~="" and not seen[tab] then seen[tab]=true;tabs[#tabs+1]=tab end
+                        end
+                        table.sort(tabs)
+                        if #tabs>0 then
+                            local shown=table.concat(tabs,", ",1,math.min(#tabs,3))..(#tabs>3 and (" +"..(#tabs-3)) or "")
+                            es=(#tabs==1 and "Pestaña: " or "Pestañas: ")..shown
+                            en=(#tabs==1 and "Tab: " or "Tabs: ")..shown
+                        end
+                    elseif post.data.kind==nil then
+                        es,en="Ajustes de la interfaz","Interface settings"
+                    end
+                    if es then
+                        local chip=add("TextLabel",{Name="PostTabs",Size=UDim2.new(0,0,0,24),AutomaticSize=Enum.AutomaticSize.X,LayoutOrder=4,
+                            BackgroundTransparency=0.15,BackgroundColor3=Color3.fromRGB(40,40,48),Text="  "..T(es,en).."  ",RichText=false,
+                            TextColor3=Color3.fromRGB(255,255,255),Font=Enum.Font.GothamBold,TextSize=12},card)
+                        add("UICorner",{CornerRadius=UDim.new(1,0)},chip)
+                        chip:SetAttribute("TextSpanish","  "..es.."  ");chip:SetAttribute("TextEnglish","  "..en.."  ")
+                        style(chip,"button")
+                    end
+                end
+                -- 20/12: temas: los colores en circulitos (como en la pestaña Temas)
+                local palette=post.category=="theme" and type(post.data)=="table" and type(post.data.theme)=="table" and type(post.data.theme.Palette)=="table" and post.data.theme.Palette or nil
+                if palette then
+                    local dots=add("Frame",{Name="PostPalette",Size=UDim2.new(1,0,0,22),BackgroundTransparency=1,LayoutOrder=4},card)
+                    local x=0
+                    for _,key in ipairs({"Background","Secondary","AccentOff","Accent","ToggleOn","Text"}) do
+                        local c=palette[key]
+                        if type(c)=="table" and tonumber(c[1]) and tonumber(c[2]) and tonumber(c[3]) then
+                            local dot=add("Frame",{Size=UDim2.fromOffset(20,20),Position=UDim2.fromOffset(x,1),BorderSizePixel=0,
+                                BackgroundColor3=Color3.fromRGB(math.clamp(c[1],0,255),math.clamp(c[2],0,255),math.clamp(c[3],0,255))},dots)
+                            add("UICorner",{CornerRadius=UDim.new(1,0)},dot)
+                            local ring=add("UIStroke",{Thickness=1,Transparency=0.5},dot);style(ring,"stroke")
+                            x=x+26
+                        end
+                    end
+                end
+
+                local isLogo=post.category=="other" and type(post.data)=="table" and post.data.kind=="logo" and type(post.data.logo)=="string"
+                -- logo sin imagen propia: se muestra la primera capa del logo
+                if isLogo and not hasImage then
+                    local okL,dec=pcall(function() return http:JSONDecode(post.data.logo:match("^YYLOGO1:(.+)$") or "") end)
+                    local first=okL and type(dec)=="table" and type(dec.Layers)=="table" and type(dec.Layers[1])=="table" and tostring(dec.Layers[1].Image or "") or ""
+                    if first:match("^rbxassetid://%d+$") or first:match("^rbxthumb://") then
+                        local prev=add("ImageLabel",{Name="LogoPreview",Size=UDim2.fromOffset(72,72),LayoutOrder=5,BackgroundTransparency=1,
+                            Image=first,ScaleType=Enum.ScaleType.Fit},card)
+                    end
+                end
+                if hasImage then
+                    local thumb=add("ImageLabel",{Name="PostImage",Size=UDim2.new(1,0,0,170),LayoutOrder=5,
+                        BackgroundColor3=Color3.fromRGB(55,53,65),BackgroundTransparency=0.35,Image="",ScaleType=Enum.ScaleType.Crop},card)
+                    add("UICorner",{CornerRadius=UDim.new(0,9)},thumb);style(thumb,"card")
+                    if imageValue:match("^%d+$") then thumb.Image="rbxassetid://"..imageValue
+                    elseif type(opts.resolveImage)=="function" then
+                        task.spawn(function()
+                            local imageOk,resolved=pcall(opts.resolveImage,imageValue)
+                            if imageOk and type(resolved)=="string" and thumb.Parent then thumb.Image=resolved end
+                        end)
+                    end
+                end
+                local entry={card=card,idx=card.LayoutOrder,mine=authorId==tostring(player.UserId),likes=math.max(0,tonumber(post.likes) or 0),
+                    text=string.lower(tostring(post.title or "").." "..tostring(post.description or "").." "..authorName)}
                 searchableCards[#searchableCards+1]=entry
                 local isCode=post.category=="toggle" and type(post.data)=="table" and type(post.data.action)=="table" and post.data.action.type=="code"
                 local myToken=type(post.id)=="string" and ownerTokens[post.id] or nil
@@ -343,457 +659,4 @@ return function(host)
         local active, result = pcall(host.activateTheme, temp)
         if not active or result == false then pcall(host.removeTheme, temp) return false, "No se pudo probar" end
         task.delay(seconds or 6, function()
-            if host.getCurrentTheme() == temp and prev then pcall(host.activateTheme, prev) end
-            pcall(host.removeTheme, temp)
-        end)
-        return true
-    end
-    return adapter
-end
-
-        end)()
-        local makeImageResolver = (function()
--- Resuelve portadas de GitHub a assets locales; el host aporta el transporte.
-return function(httpRequest)
-    assert(type(httpRequest) == "function", "Falta transporte HTTP")
-    local maxBytes = 2 * 1024 * 1024
-    local function looksLikeImage(data, extension)
-        if type(data) ~= "string" or #data < 12 or #data > maxBytes then return false end
-        if extension == "png" then return data:sub(1, 8) == "\137PNG\r\n\26\n" end
-        if extension == "jpg" or extension == "jpeg" then return data:sub(1, 3) == "\255\216\255" end
-        if extension == "webp" then return data:sub(1, 4) == "RIFF" and data:sub(9, 12) == "WEBP" end
-        return false
-    end
-    local function extensionOf(url)
-        if type(url) ~= "string" or #url > 500 then return nil end
-        if not url:match("^https://raw%.githubusercontent%.com/[%w_.%-]+/[%w_.%-]+/[%w%._%-%/]+$") then return nil end
-        local ext = url:match("%.([%a]+)$")
-        ext = ext and string.lower(ext)
-        if ext == "png" or ext == "jpg" or ext == "jpeg" or ext == "webp" then return ext end
-        return nil
-    end
-    return function(url)
-        local ext = extensionOf(url)
-        if not ext then return nil, "Enlace de imagen inválido" end
-        if type(readfile) ~= "function" or type(writefile) ~= "function"
-            or type(isfile) ~= "function" or type(getcustomasset) ~= "function" then
-            return nil, "El ejecutor no admite caché de imágenes"
-        end
-        local hash = 5381
-        for i = 1, #url do hash = (hash * 33 + string.byte(url, i)) % 4294967296 end
-        local directory = type(isfolder) == "function" and type(makefolder) == "function"
-        local prefix = directory and "yycommunity/img_" or "yycommunity_img_"
-        local file = prefix .. string.format("%08x", hash) .. "." .. ext
-        local meta = file .. ".txt"
-        local cached = false
-        pcall(function()
-            if isfile(file) and isfile(meta) and readfile(meta) == url then
-                cached = looksLikeImage(readfile(file), ext)
-            end
-        end)
-        if not cached then
-            local ok, response = pcall(httpRequest, {Url=url, Method="GET"})
-            if not ok or type(response) ~= "table" then return nil, "No se pudo descargar" end
-            local status = tonumber(response.StatusCode or response.Status or 0) or 0
-            local data = response.Body
-            if status < 200 or status >= 300 or not looksLikeImage(data, ext) then return nil, "Imagen inválida o demasiado grande" end
-            local saved = pcall(function()
-                if directory and not isfolder("yycommunity") then makefolder("yycommunity") end
-                writefile(file, data)
-                writefile(meta, url)
-            end)
-            if not saved then return nil, "No se pudo guardar la imagen" end
-        end
-        local ok, result = pcall(getcustomasset, file)
-        if not ok or type(result) ~= "string" or result == "" then return nil, "No se pudo abrir la imagen" end
-        return result
-    end
-end
-
-        end)()
-        local makeConfigAdapter = (function()
--- Ajustes visuales portables; no incluye favoritos, teclas ni datos personales.
-return function(window)
-    assert(type(window) == "table", "Falta ventana")
-    local effects={Off=true,WhiteCyan=true,WhitePink=true,Rainbow=true,CatRainbow=true,RainbowDarkWhite=true,
-        ErisRainbow=true,ShylfieRainbow=true,SukunaRainbow=true,NeonPulse=true,GoldenShine=true,
-        FireEffect=true,IceBlue=true,PurpleGlow=true,MatrixGreen=true,RainbowFast=true,Sunset=true,
-        Aurora=true,Ocean=true,CottonCandy=true,Lava=true,Galaxy=true,Mint=true,Vaporwave=true,
-        Sakura=true,Toxic=true,Christmas=true,Chrome=true,Electric=true,Heartbeat=true}
-    local function valid(data)
-        return type(data) == "table" and data.version == 1
-            and (data.size == "Small" or data.size == "Large")
-            and (data.iconLayout == "Original" or data.iconLayout == "Carousel")
-            and (data.effect == nil or (type(data.effect)=="string" and effects[data.effect]==true))
-    end
-    -- Usa los mismos identificadores y sufijos que Place Stats / Export Stats.
-    local function statsMap()
-        local seen, list = {}, {}
-        for _,entry in ipairs(window._GlobalOptionRegistry or {}) do
-            if entry.Kind=="Slider" and type(entry.GetValue)=="function" and type(entry.SetValue)=="function" then
-                local base=tostring(entry.Id)
-                seen[base]=(seen[base] or 0)+1
-                local id=seen[base]>1 and (base.."#"..seen[base]) or base
-                list[#list+1]={id=id,tab=base:match("^(.-)::") or base,entry=entry}
-            end
-        end
-        return list
-    end
-    local function finite(v) return type(v)=="number" and v==v and v~=math.huge and v~=-math.huge end
-    return {
-        groups = function()
-            local seen,groups={},{}
-            for _,item in ipairs(statsMap()) do
-                if not seen[item.tab] then seen[item.tab]=true;groups[#groups+1]=item.tab end
-            end
-            return groups
-        end,
-        capture = function(action)
-            if type(action)=="table" and action.stats==true then
-                local sliders,count={},0
-                for _,item in ipairs(statsMap()) do
-                    if action.group==nil or item.tab==action.group then
-                        local ok,value=pcall(item.entry.GetValue)
-                        if ok and finite(value) then sliders[item.id]=value;count=count+1 end
-                    end
-                end
-                if count==0 then return nil,"No hay ajustes disponibles en la selección." end
-                return {kind="stats",version=1,sliders=sliders}
-            end
-            local data = {version=1, size=window.LibrarySizeMode or "Small", iconLayout=window.TabIconLayout or "Original"}
-            if effects[window.CurrentTextEffect] then data.effect=window.CurrentTextEffect end
-            if not valid(data) then return nil, "Ajustes incompatibles" end
-            return data
-        end,
-        apply = function(data)
-            if type(data)=="table" and data.kind=="stats" and data.version==1 and type(data.sliders)=="table" then
-                local byId={}
-                for _,item in ipairs(statsMap()) do byId[item.id]=item.entry end
-                local applied,skipped=0,0
-                for id,raw in pairs(data.sliders) do
-                    local entry=byId[id]
-                    local value=type(raw)=="number" and raw or nil
-                    if entry and finite(value) then
-                        local lo,hi=tonumber(entry.Min),tonumber(entry.Max)
-                        if lo and hi then value=math.max(lo,math.min(hi,value)) end
-                        if pcall(entry.SetValue,value) then applied=applied+1 else skipped=skipped+1 end
-                    else skipped=skipped+1 end
-                end
-                if applied==0 then return false,"No hay ajustes compatibles para aplicar." end
-                return true,tostring(applied).." ajuste(s) aplicado(s)"..(skipped>0 and (" · "..skipped.." omitido(s)") or "")
-            end
-            if not valid(data) then return false, "Ajustes incompatibles" end
-            if type(window.SetLibraryVersion) ~= "function" or type(window.SetTabIconLayout) ~= "function" then
-                return false, "Ajustes no disponibles"
-            end
-            if data.effect ~= nil and type(window.SetTextEffect) ~= "function" then return false,"Efecto no disponible" end
-            local oldSize, oldLayout, oldEffect = window.LibrarySizeMode, window.TabIconLayout, window.CurrentTextEffect
-            local ok = pcall(function()
-                window:SetLibraryVersion(data.size == "Large")
-                window:SetTabIconLayout(data.iconLayout)
-                if data.effect then window:SetTextEffect(data.effect) end
-            end)
-            if not ok then
-                pcall(window.SetLibraryVersion, window, oldSize == "Large")
-                pcall(window.SetTabIconLayout, window, oldLayout or "Original")
-                if data.effect and effects[oldEffect] then pcall(window.SetTextEffect,window,oldEffect) end
-                return false, "No se pudieron aplicar los ajustes"
-            end
-            return true
-        end,
-    }
-end
-
-        end)()
-        local makeToggleAdapter = (function()
--- Los toggles compartidos son datos; el código nunca se ejecuta al importarlos.
-return function(host)
-    assert(type(host)=="table" and type(host.sanitizeDesign)=="function", "Falta adaptador de diseño")
-    local function clean(data)
-        if type(data)~="table" or data.kind~="toggle" or data.version~=1 or type(data.action)~="table" then
-            return nil, "Toggle incompatible"
-        end
-        local ok,design=pcall(host.sanitizeDesign,data.design)
-        if not ok or type(design)~="table" then return nil, "Diseño inválido" end
-        local action=data.action
-        if action.type=="visual" then
-            return {kind="toggle",version=1,design=design,action={type="visual"}}
-        elseif action.type=="builtin" then
-            if type(action.id)~="string" or #action.id<1 or #action.id>200 or action.id:find("[%c]") then return nil,"Función inválida" end
-            return {kind="toggle",version=1,design=design,action={type="builtin",id=action.id}}
-        elseif action.type=="code" then
-            if type(action.code)~="string" or #action.code<1 or #action.code>8000 or action.code:find("%z") then return nil,"Código inválido" end
-            return {kind="toggle",version=1,design=design,action={type="code",code=action.code}}
-        end
-        return nil,"Función desconocida"
-    end
-    local adapter={}
-    function adapter.capture(action)
-        if type(host.captureDesign)~="function" then return nil,"Diseño no disponible" end
-        local ok,design=pcall(host.captureDesign)
-        if not ok then return nil,"No se pudo leer el diseño" end
-        return clean({kind="toggle",version=1,design=design,action=action})
-    end
-    function adapter.inspect(data)
-        return clean(data)
-    end
-    function adapter.apply(data,title)
-        local value,err=clean(data)
-        if not value then return false,err end
-        if value.action.type=="code" then return false,"Revisá y copiá el código antes de usarlo" end
-        if value.action.type=="builtin" and (type(host.hasBuiltin)~="function" or not host.hasBuiltin(value.action.id)) then
-            return false,"Esta función no está disponible"
-        end
-        if type(host.applyDesign)~="function" then return false,"Diseño no disponible" end
-        local ok,result=pcall(host.applyDesign,value.design,value.action,title)
-        if not ok or result~=true then return false,"No se pudo instalar" end
-        return true
-    end
-    return adapter
-end
-
-        end)()
-        local makeToggleStore = (function()
--- Solo guarda referencias a funciones existentes; nunca guarda ni ejecuta código.
-return function(host)
-    assert(type(host)=="table" and type(host.load)=="function" and type(host.save)=="function" and type(host.create)=="function")
-    local ok,loaded,items=pcall(host.load)
-    local writable=ok and loaded==true and type(items)=="table"
-    local records,created={},{}
-    local function valid(id,title)
-        return type(id)=="string" and #id>0 and #id<=200 and not id:find("[%c]")
-            and type(title)=="string" and #title>0 and #title<=60 and not title:find("[%c]")
-    end
-    local function same(a,id,title) return a.id==id and a.title==title end
-    local function key(id,title) return id.."\0"..title end
-    if writable then
-        if #items>100 then writable=false end
-        for k in pairs(items) do
-            if type(k)~="number" or k%1~=0 or k<1 or k>#items then writable=false;break end
-        end
-        local seen,titles={},{}
-        for _,v in ipairs(items) do
-            if type(v)~="table" or not valid(v.id,v.title) or seen[key(v.id,v.title)] or titles[v.title] then writable=false;break end
-            seen[key(v.id,v.title)]=true;titles[v.title]=true;records[#records+1]={id=v.id,title=v.title}
-        end
-    end
-    if not writable then records={} end
-    local function save()
-        if not writable then return false end
-        local okSave,result=pcall(host.save,records)
-        return okSave and result==true
-    end
-    local store={}
-    function store.restore()
-        if not writable then return end
-        for _,item in ipairs(records) do
-            local k=key(item.id,item.title)
-            if not created[k] then
-                created[k]=true
-                local made,result=pcall(host.create,item.id,item.title)
-                if not made or result~=true then created[k]=nil end
-            end
-        end
-    end
-    function store.install(id,title)
-        if not writable or not valid(id,title) then return false end
-        for _,item in ipairs(records) do
-            if same(item,id,title) then store.restore();return created[key(id,title)]==true end
-            if item.title==title then return false end
-        end
-        if #records>=100 then return false end
-        records[#records+1]={id=id,title=title}
-        if not save() then table.remove(records);return false end
-        store.restore()
-        if not created[key(id,title)] then
-            table.remove(records);save();return false
-        end
-        return true
-    end
-    function store.forget(id,title)
-        if not writable then return false end
-        for i,item in ipairs(records) do
-            if same(item,id,title) then
-                table.remove(records,i)
-                if not save() then table.insert(records,i,item);return false end
-                return true
-            end
-        end
-        return false
-    end
-    return store
-end
-
-        end)()
-        local makeHooks = (function()
--- Conecta el registro privado de Yin-UI al adaptador de temas.
--- La integración debe aportar persistencia con confirmación de escritura.
-return function(runtime)
-    assert(type(runtime) == "table", "Falta registro de Yin-UI")
-    for _, name in ipairs({"currentName", "paletteToArray", "applyRuntime", "clearRuntime", "persist", "setTheme"}) do
-        assert(type(runtime[name]) == "function", "Falta función: " .. name)
-    end
-    assert(type(runtime.customThemes) == "table" and type(runtime.customOrder) == "table", "Falta registro de temas personalizados")
-    assert(type(runtime.palettes) == "table", "Faltan paletas")
-    local keys = {"Background", "Secondary", "AccentOff", "Text", "TextDim", "Stroke", "Accent", "ToggleOn"}
-    local function removeOrder(name)
-        for i = #runtime.customOrder, 1, -1 do
-            if runtime.customOrder[i] == name then table.remove(runtime.customOrder, i) end
-        end
-    end
-    local function refresh()
-        if type(runtime.refresh) == "function" then pcall(runtime.refresh) end
-    end
-    local host = {}
-    function host.getCurrentTheme()
-        local name = runtime.currentName()
-        if type(name) ~= "string" then return nil, nil end
-        local custom = runtime.customThemes[name]
-        if custom then return name, custom end
-        local source = runtime.palettes[name]
-        if type(source) ~= "table" then return nil, nil end
-        local out = {}
-        for _, key in ipairs(keys) do
-            local ok, value = pcall(runtime.paletteToArray, source[key])
-            if not ok or type(value) ~= "table" then return nil, nil end
-            out[key] = value
-        end
-        local background = type(runtime.backgrounds) == "table" and runtime.backgrounds[name] or ""
-        local video = type(runtime.videos) == "table" and runtime.videos[name] or nil
-        local sound = type(runtime.sounds) == "table" and runtime.sounds[name] or ""
-        local icons = type(runtime.icons) == "table" and runtime.icons[name] or nil
-        return name, {Palette=out, Background=background or "", Sound=sound or "",
-            Video=type(video) == "table" and video.Id or "",
-            VideoLooped=type(video) ~= "table" or video.Looped ~= false,
-            VideoVolume=type(video) == "table" and video.Volume or 0,
-            TabIcons=icons}
-    end
-    function host.themeExists(name)
-        return runtime.customThemes[name] ~= nil or runtime.palettes[name] ~= nil
-    end
-    function host.installTheme(name, data)
-        if host.themeExists(name) then return false end
-        local applied, result = pcall(runtime.applyRuntime, name, data)
-        if not applied or result ~= true then pcall(runtime.clearRuntime, name); return false end
-        runtime.customThemes[name] = data
-        table.insert(runtime.customOrder, name)
-        local saved, persisted = pcall(runtime.persist)
-        if not saved or persisted ~= true then
-            runtime.customThemes[name] = nil
-            removeOrder(name)
-            pcall(runtime.clearRuntime, name)
-            return false
-        end
-        refresh()
-        return true
-    end
-    function host.activateTheme(name)
-        local ok, result = pcall(runtime.setTheme, name)
-        return ok and result ~= false
-    end
-    function host.removeTheme(name)
-        local previous = runtime.customThemes[name]
-        if previous == nil then return false end
-        local position
-        for i, value in ipairs(runtime.customOrder) do if value == name then position = i; break end end
-        runtime.customThemes[name] = nil
-        removeOrder(name)
-        pcall(runtime.clearRuntime, name)
-        local ok, saved = pcall(runtime.persist)
-        if not ok or saved ~= true then
-            runtime.customThemes[name] = previous
-            table.insert(runtime.customOrder, position or (#runtime.customOrder + 1), name)
-            pcall(runtime.applyRuntime, name, previous)
-            refresh()
-            return false
-        end
-        refresh()
-        return true
-    end
-    return host
-end
-
-        end)()
-        local makePersist = (function()
--- Confirma escritura y lectura; conserva una copia previa antes de reemplazarla.
--- Las funciones se inyectan desde Yin-UI para poder comprobar su disponibilidad.
-return function(io)
-    assert(type(io) == "table" and type(io.path) == "string", "Falta ruta")
-    for _, key in ipairs({"encode", "read", "write", "exists", "snapshot"}) do
-        assert(type(io[key]) == "function", "Falta función: " .. key)
-    end
-    local path = io.path
-    local backup = path .. ".comunidad.bak"
-    local function read(pathname)
-        local ok, value = pcall(io.read, pathname)
-        if ok and type(value) == "string" then return value end
-        return nil
-    end
-    local function writeChecked(pathname, value)
-        local ok = pcall(io.write, pathname, value)
-        return ok and read(pathname) == value
-    end
-    return function()
-        local encoded, data = pcall(function() return io.encode(io.snapshot()) end)
-        if not encoded or type(data) ~= "string" or data == "" then return false end
-        local checked, present = pcall(io.exists, path)
-        if not checked or type(present) ~= "boolean" then return false end
-        local previous
-        if present then
-            previous = read(path)
-            if not previous or not writeChecked(backup, previous) then return false end
-        end
-        if writeChecked(path, data) then return true end
-        if previous then writeChecked(path, previous) end
-        return false
-    end
-end
-
-        end)()
-        local attachBridge = (function()
--- Une los componentes de Comunidad con el registro de temas de una ventana Yin-UI.
--- El código que vive dentro de CreateWindow entrega las funciones privadas necesarias.
-return function(deps)
-    assert(type(deps) == "table" and type(deps.window) == "table", "Falta ventana")
-    assert(type(deps.makeThemeAdapter) == "function", "Falta adaptador de temas")
-    assert(type(deps.makeImageResolver) == "function", "Falta resolutor de imágenes")
-    assert(type(deps.createTab) == "function", "Falta interfaz de Comunidad")
-    assert(type(deps.request) == "function", "El ejecutor no admite HTTP")
-    assert(type(deps.apiUrl) == "string" and deps.apiUrl ~= "", "Falta URL de Comunidad")
-    for _, name in ipairs({"getCurrentTheme", "themeExists", "installTheme", "activateTheme", "removeTheme"}) do
-        assert(type(deps[name]) == "function", "Falta función de temas: " .. name)
-    end
-    local adapter = deps.makeThemeAdapter({
-        getCurrentTheme = deps.getCurrentTheme,
-        themeExists = deps.themeExists,
-        installTheme = deps.installTheme,
-        activateTheme = deps.activateTheme,
-        removeTheme = deps.removeTheme,
-    })
-    local resolve = deps.makeImageResolver(deps.request)
-    local config = type(deps.makeConfigAdapter) == "function" and deps.makeConfigAdapter(deps.window) or nil
-    local toggle = type(deps.makeToggleAdapter)=="function" and type(deps.toggleHost)=="table" and deps.makeToggleAdapter(deps.toggleHost) or nil
-    local options = {
-        apiUrl = deps.apiUrl,
-        request = deps.request,
-        getTheme = deps.getTheme,
-        bindThemeRefresh = deps.bindThemeRefresh,
-        bindNavIcon = deps.bindNavIcon,
-        resolveImage = resolve,
-        listBuiltins = deps.listBuiltins,
-        configGroups = config and config.groups or nil,
-        inspectToggle = function(data)
-            if not toggle then return nil end
-            return toggle.inspect(data)
-        end,
-        -- 20/12: logos flotantes propios (IconCatalog.Custom del Estudio de logos)
-        listLogos = function()
-            local C = IconCatalog and IconCatalog.Custom
-            local out = {}
-            if C then for _, id in ipairs(C.Order) do local r = C.Logos[id]; if r then out[#out + 1] = {id = id, name = r.Name} end end end
-            return out
-        end,
-        capture = function(category, action)
-            if category == "logo" then
-                local C = IconCatalog and IconCatalog.Custom
-                local rec = C and type(action) == "table" and C
+            if host.getCurrentTheme() == temp and prev then pcall
