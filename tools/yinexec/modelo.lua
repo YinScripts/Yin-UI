@@ -78,6 +78,42 @@ local function meter(b, n) trozos[#trozos + 1] = { b, n } local o = tam tam += n
 local ult = os.clock()
 local function respirar() if os.clock() - ult > 0.05 then task.wait() ult = os.clock() end end
 
+-- abre todas las mallas y texturas a la vez (la espera es de red); lo que no llegue a tiempo se abre despues de a una
+local pre, faltan = {}, 0
+local function abrir(id, imagen)
+	id = uri(id)
+	local k = id and ((imagen and "i" or "m") .. id)
+	if not id or pre[k] ~= nil then return end
+	pre[k] = false
+	faltan += 1
+	task.spawn(function()
+		local ok, x = pcall(function() if imagen then return AS:CreateEditableImageAsync(Content.fromUri(id)) end return AS:CreateEditableMeshAsync(Content.fromUri(id)) end)
+		pre[k] = { ok, x }
+		faltan -= 1
+	end)
+end
+local function tomar(id, imagen)
+	local k = (imagen and "i" or "m") .. id
+	local x = pre[k]
+	if x then pre[k] = nil return x[1], x[2] end
+	return pcall(function() if imagen then return AS:CreateEditableImageAsync(Content.fromUri(id)) end return AS:CreateEditableMeshAsync(Content.fromUri(id)) end)
+end
+do
+	local nm, ni = 0, 0
+	for _, p in ipairs(usar) do
+		local sm = p:FindFirstChildWhichIsA("SpecialMesh")
+		local sa = p:FindFirstChildOfClass("SurfaceAppearance")
+		local a, b = nil, nil
+		if p:IsA("MeshPart") then a = p.MeshId b = p.TextureID if sa then pcall(function() if sa.ColorMap ~= "" then b = sa.ColorMap end end) end
+		elseif sm and sm.MeshType == Enum.MeshType.FileMesh then a, b = sm.MeshId, sm.TextureId end
+		if a and nm < 40 then nm += 1 abrir(a, false) end
+		if b and ni < 14 then ni += 1 abrir(b, true) end
+	end
+	local lim = os.clock() + 8
+	while faltan > 0 and os.clock() < lim do task.wait() end
+end
+local tRed = os.clock() - t0
+
 local mallas, porMalla, tris = {}, {}, 0
 local MAXT = P.maxt or 160000
 local function malla(id)
@@ -86,7 +122,7 @@ local function malla(id)
 	if porMalla[id] ~= nil then local i = porMalla[id] if i then tris += mallas[i].nt end return i or nil end
 	porMalla[id] = false
 	if tris > MAXT then aviso("Muy pesado: desde " .. id .. " en adelante las mallas nuevas salen como cajas.") return nil end
-	local ok, em = pcall(function() return AS:CreateEditableMeshAsync(Content.fromUri(id)) end)
+	local ok, em = tomar(id, false)
 	if not ok then aviso("No pude abrir la malla " .. id .. ": " .. tostring(em):sub(1, 90)) return nil end
 	local bien, err = pcall(function()
 		local caras = em:GetFaces()
@@ -146,7 +182,7 @@ local function textura(id)
 	if porTex[id] ~= nil then return porTex[id] or nil end
 	porTex[id] = false
 	if #texs >= 14 then aviso("Mas de 14 texturas: algunas piezas salen con su color liso.") return nil end
-	local ok, ei = pcall(function() return AS:CreateEditableImageAsync(Content.fromUri(id)) end)
+	local ok, ei = tomar(id, true)
 	if not ok then aviso("No pude abrir la textura " .. id .. ": " .. tostring(ei):sub(1, 90)) return nil end
 	local bien, err = pcall(function()
 		local w, h = ei.Size.X, ei.Size.Y
@@ -227,10 +263,11 @@ for _, d in ipairs(obj:GetDescendants()) do local c = d.ClassName if c == "Parti
 local junto = buffer.create(math.max(tam, 1))
 do local o = 0 for _, t in ipairs(trozos) do buffer.copy(junto, o, t[1], 0, t[2]) o += t[2] end end
 local ruta = propio and ("ID " .. P.id) or obj:GetFullName()
-local cab = HS:JSONEncode({ n = obj.Name, cl = obj.ClassName, ruta = ruta, base = { base:GetComponents() }, total = total, ocultas = ocultas, piezas = piezas, mallas = mallas, texs = texs, avisos = avisos, extra = extra, tam = tam, t = math.floor((os.clock() - t0) * 100) / 100 })
+local cab = HS:JSONEncode({ n = obj.Name, cl = obj.ClassName, ruta = ruta, base = { base:GetComponents() }, total = total, ocultas = ocultas, piezas = piezas, mallas = mallas, texs = texs, avisos = avisos, extra = extra, tam = tam, tred = math.floor(tRed * 100) / 100, t = math.floor((os.clock() - t0) * 100) / 100 })
 local b64
 pcall(function() b64 = buffer.tostring(game:GetService("EncodingService"):Base64Encode(junto)) end)
 if not b64 then b64 = (crypt and (crypt.base64encode or (crypt.base64 and crypt.base64.encode)) or base64_encode)(buffer.tostring(junto)) end
+for _, x in pairs(pre) do if x and x[1] then pcall(function() x[2]:Destroy() end) end end
 if propio then pcall(function() obj:Destroy() end) end
 local txt = cab .. "\n" .. b64
 if P.sid and P.url then
