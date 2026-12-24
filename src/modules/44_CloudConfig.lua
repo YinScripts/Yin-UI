@@ -179,8 +179,14 @@
             elseif code == 413 then say("Tu configuración es demasiado grande. Borrá perfiles o temas que no uses.", "Your config is too big. Delete profiles or themes you don't use.", BAD)
             else say("La nube no respondió bien (" .. code .. "). Probá más tarde.", "The cloud didn't answer properly (" .. code .. "). Try later.", BAD) end
         end
-        local function cuando(t)
-            return os.date("%d/%m %H:%M", t)
+        -- "hace 5 min": la hora local no sirve porque algunos ejecutores informan otra zona horaria
+        local function cuando(t, en)
+            local m = math.max(0, math.floor((os.time() - (tonumber(t) or 0)) / 60))
+            if m < 1 then return en and "just now" or "recién" end
+            local n, es, ing = m, "min", "min"
+            if m >= 2880 then n, es, ing = math.floor(m / 1440), "días", "days"
+            elseif m >= 60 then n, es, ing = math.floor(m / 60), "h", "h" end
+            return en and (n .. " " .. ing .. " ago") or ("hace " .. n .. " " .. es)
         end
         local function abrirCodigo(si)
             filaCaja.Visible = si
@@ -203,7 +209,7 @@
             if not fs or type(req) ~= "function" then
                 say("Tu ejecutor no permite guardar archivos o conectarse, así que esta opción no funciona acá.", "Your executor can't save files or connect, so this option doesn't work here.", WARN)
             elseif yo.key and yo.t then
-                say("Última copia: " .. cuando(yo.t) .. " · " .. tostring(yo.n or 0) .. " opciones", "Last backup: " .. cuando(yo.t) .. " · " .. tostring(yo.n or 0) .. " options")
+                say("Última copia: " .. cuando(yo.t) .. " · " .. tostring(yo.n or 0) .. " opciones", "Last backup: " .. cuando(yo.t, true) .. " · " .. tostring(yo.n or 0) .. " options")
             else
                 say("Todavía no guardaste nada desde este celular.", "You haven't saved anything from this device yet.")
             end
@@ -240,7 +246,7 @@
                         say("Guardado. Tu código es " .. yo.key .. ". Copialo y guardalo: lo vas a necesitar en otro celular.",
                             "Saved. Your code is " .. yo.key .. ". Copy it and keep it: you'll need it on another device.", OK)
                     else
-                        say("Guardado: " .. cuando(yo.t) .. " · " .. cant .. " opciones", "Saved: " .. cuando(yo.t) .. " · " .. cant .. " options", OK)
+                        say("Guardado: " .. cuando(yo.t) .. " · " .. cant .. " opciones", "Saved: " .. cuando(yo.t, true) .. " · " .. cant .. " options", OK)
                     end
                 elseif d.needKey then
                     yo.key = nil
@@ -262,8 +268,8 @@
             end
             if not confirmar then
                 confirmar = true
-                say("Se reemplaza lo que tenés ahora por la copia" .. (yo.t and " del " .. cuando(yo.t) or "") .. ". Tocá Recuperar otra vez.",
-                    "This replaces your current setup with the backup" .. (yo.t and " from " .. cuando(yo.t) or "") .. ". Tap Restore again.", WARN)
+                say("Se reemplaza lo que tenés ahora por la copia" .. (yo.t and " (" .. cuando(yo.t) .. ")" or "") .. ". Tocá Recuperar otra vez.",
+                    "This replaces your current setup with the backup" .. (yo.t and " (" .. cuando(yo.t, true) .. ")" or "") .. ". Tap Restore again.", WARN)
                 task.delay(6, function() confirmar = false end)
                 return
             end
@@ -325,8 +331,8 @@
                 caja.Text = ""
                 abrirCodigo(false)
                 pintar()
-                say(es .. " Copia del " .. cuando(yo.t) .. " · " .. tostring(yo.n or 0) .. " opciones. Tocá Recuperar.",
-                    en .. " Backup from " .. cuando(yo.t) .. " · " .. tostring(yo.n or 0) .. " options. Tap Restore.", OK)
+                say(es .. " Copia: " .. cuando(yo.t) .. " · " .. tostring(yo.n or 0) .. " opciones. Tocá Recuperar.",
+                    en .. " Backup: " .. cuando(yo.t, true) .. " · " .. tostring(yo.n or 0) .. " options. Tap Restore.", OK)
             elseif code ~= 200 then fallo(code)
             elseif d.exists then say("Código incorrecto. Fijate que esté completo.", "Wrong code. Check that it's complete.", BAD)
             else say("No hay ninguna copia tuya en la nube.", "There's no backup of yours in the cloud.", WARN) end
