@@ -54,11 +54,29 @@ if #usar > MAXP then
 	for i = #usar, MAXP + 1, -1 do usar[i] = nil end
 end
 
+-- foto de todas las posiciones en el mismo instante (si se mueve, igual sale armado)
+local cfs = {}
+for _, p in ipairs(usar) do cfs[p] = p.CFrame end
+local pivote = obj:IsA("PVInstance") and obj:GetPivot() or cfs[usar[1]]
+do -- pivote lejos de las piezas (pasa con los cuerpos que arma Evade): se usa el torso o la pieza mas grande
+	local cen, may = Vector3.zero, usar[1]
+	for _, p in ipairs(usar) do cen += cfs[p].Position / #usar if p.Size.Magnitude > may.Size.Magnitude then may = p end end
+	local radio = 0
+	for _, p in ipairs(usar) do radio = math.max(radio, (cfs[p].Position - cen).Magnitude + p.Size.Magnitude / 2) end
+	if (pivote.Position - cen).Magnitude > radio * 3 + 5 then
+		local ref
+		for _, n in ipairs({ "Torso", "UpperTorso", "HumanoidRootPart" }) do local q = obj:FindFirstChild(n, true) if q and cfs[q] then ref = q break end end
+		ref = ref or may
+		pivote = cfs[ref]
+		aviso("El pivote del modelo esta lejos de sus piezas: se mide desde '" .. ref.Name .. "'.")
+	end
+end
+
 -- ===== datos binarios =====
 local trozos, tam = {}, 0
 local function meter(b, n) trozos[#trozos + 1] = { b, n } local o = tam tam += n return o end
 local ult = os.clock()
-local function respirar() if os.clock() - ult > 0.02 then task.wait() ult = os.clock() end end
+local function respirar() if os.clock() - ult > 0.05 then task.wait() ult = os.clock() end end
 
 local mallas, porMalla, tris = {}, {}, 0
 local MAXT = P.maxt or 160000
@@ -164,7 +182,7 @@ local function hex(c) return string.format("%02x%02x%02x", math.round(math.clamp
 local function v3(v) return { v.X, v.Y, v.Z } end
 local piezas = {}
 for _, p in ipairs(usar) do
-	local e = { n = p.Name, cl = p.ClassName, sz = v3(p.Size), cf = { p.CFrame:GetComponents() }, c = hex(p.Color), mat = p.Material.Name, tr = p.Transparency, rf = p.Reflectance, pa = p.Parent and p.Parent.Name }
+	local e = { n = p.Name, cl = p.ClassName, sz = v3(p.Size), cf = { cfs[p]:GetComponents() }, c = hex(p.Color), mat = p.Material.Name, tr = p.Transparency, rf = p.Reflectance, pa = p.Parent and p.Parent.Name }
 	local sa = p:FindFirstChildOfClass("SurfaceAppearance")
 	local function deSA() if not sa then return end local ok, id = pcall(function() return sa.ColorMap end) if ok and id ~= "" then e.sa = 1 pcall(function() e.sc = hex(sa.Color) end) return id end end
 	if p:IsA("MeshPart") then
@@ -202,7 +220,7 @@ for _, p in ipairs(usar) do
 end
 
 -- marco del modelo: su pivote (o el de la pieza)
-local base = obj:IsA("PVInstance") and obj:GetPivot() or usar[1].CFrame
+local base = pivote
 if P.mundo then base = CFrame.new(base.Position) end
 local extra = {}
 for _, d in ipairs(obj:GetDescendants()) do local c = d.ClassName if c == "ParticleEmitter" or c == "Beam" or c == "Trail" or c == "PointLight" or c == "SpotLight" or c == "Motor6D" or c == "Weld" or c == "WeldConstraint" or c == "Bone" or c == "Attachment" or c == "Decal" or c == "Sound" then extra[c] = (extra[c] or 0) + 1 end end
