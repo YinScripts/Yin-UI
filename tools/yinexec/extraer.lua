@@ -235,19 +235,19 @@ local function w(s) T[#T + 1] = s end
 w("-- " .. NOMBRE .. ": extraido con YinExec el " .. os.date("%d/%m/%Y") .. " de " .. tostring(game.PlaceId))
 for _, i in ipairs(info) do w("-- " .. i) end
 w("-- K.Build() -> Model suelto · K.Attach(personaje) -> lo cuelga, devuelve quitar() · K.Play(personaje) -> objeto + animacion, devuelve parar() · K.ToKeyframeSequence()")
-w([[
+w([==[
 local RunService = game:GetService("RunService")
 local K = {}
 local V, C, RGB = Vector3.new, CFrame.new, Color3.fromRGB
 local function NS(t) local k = {} for i, v in ipairs(t) do k[i] = NumberSequenceKeypoint.new(v[1], v[2], v[3]) end return NumberSequence.new(k) end
 local function CS(t) local k = {} for i, v in ipairs(t) do k[i] = ColorSequenceKeypoint.new(v[1], RGB(v[2], v[3], v[4])) end return ColorSequence.new(k) end
-]])
+]==])
 do local q = {} for _, s in ipairs(sonidos) do q[#q + 1] = '"rbxassetid://' .. s .. '"' end w("K.Sounds = { " .. table.concat(q, ", ") .. " }") end
 if modelo then
 	w("local RAIZ = " .. raizNombre .. "\n-- clase, nombre, padre, propiedades, referencias (numero = otro renglon; texto = pieza del personaje)\nlocal NODOS = {")
 	w(table.concat(lineas, "\n"))
 	w("}")
-	w([[
+	w([==[
 function K.Build()
     local o = {}
     for i, d in ipairs(NODOS) do
@@ -297,11 +297,11 @@ function K.Attach(char)
     m.Parent = char
     return function() m:Destroy() end, m
 end
-]])
+]==])
 else w("function K.Attach() return function() end end\n") end
 if animTxt then
 	w(animTxt)
-	w([[
+	w([==[
 local PISTA = {} -- "Padre>Pieza" -> lista de { tiempo, CFrame }
 for linea in DATA:gmatch("[^\n]+") do
     local c = linea:split(";")
@@ -387,7 +387,7 @@ function K.ToKeyframeSequence(char) -- con un R6 comun convierte la de Evade; si
     end
     return seq
 end
-]])
+]==])
 else w("K.Play = K.Attach\n") end
 w("return K")
 local txt = table.concat(T, "\n")
