@@ -50,8 +50,15 @@ if A.emote then
 	if #sonidos == 0 then for _, d in ipairs(mod:GetDescendants()) do if d:IsA("Sound") and idDe(d.SoundId) then sonidos[#sonidos + 1] = idDe(d.SoundId) end end end
 	local an = mod:FindFirstChild("Animations")
 	local r6 = an and (an:FindFirstChild("R6") or an)
-	local a = r6 and (r6:FindFirstChild("Animation") or r6:FindFirstChildWhichIsA("Animation", true))
-	animId = a and idDe(a.AnimationId)
+	-- Evade usa tres formas: Animations/R6/Animation, AnimationClassic o AnimationR6 (y Animation suelta = R15)
+	for _, a in ipairs({ r6 and r6:FindFirstChild("Animation") or false, mod:FindFirstChild("AnimationClassic") or false, mod:FindFirstChild("AnimationR6") or false, r6 and r6:FindFirstChildWhichIsA("Animation", true) or false, mod:FindFirstChild("Animation") or false }) do
+		if not animId and a and a:IsA("Animation") then
+			animId = idDe(a.AnimationId)
+			if animId and a.Parent == mod and a.Name == "Animation" then aviso("Solo tiene animacion R15.") end
+		end
+	end
+	local r15 = an and an:FindFirstChild("R15") and an.R15:FindFirstChild("Animation") or (mod:FindFirstChild("AnimationClassic") or mod:FindFirstChild("AnimationR6")) and mod:FindFirstChild("Animation")
+	if r15 and idDe(r15.AnimationId) and idDe(r15.AnimationId) ~= animId then info[#info + 1] = "Version R15 de la animacion: " .. idDe(r15.AnimationId) end
 	local intro = r6 and r6:FindFirstChild("Intro")
 	if intro and idDe(intro.AnimationId) then info[#info + 1] = "Tiene una animacion de entrada aparte: " .. idDe(intro.AnimationId) .. " (extraela con animacion)" end
 	local okC, Con = pcall(require, items:FindFirstChild("Content"))
@@ -60,6 +67,8 @@ if A.emote then
 		for _ = 1, 40 do
 			for _, k in ipairs({ "CharacterClassic", "Character" }) do local ok, v = pcall(Con.Peek, mod, k) if ok and typeof(v) == "Instance" then cc = v break end end
 			if cc and cc:FindFirstChild("EmoteModel") then break end
+			local okH, hay = pcall(Con.Has, mod, "CharacterClassic")
+			if okH and hay == false and not cc then break end
 			task.wait(0.15)
 		end
 		modelo = cc and cc:FindFirstChild("EmoteModel")
