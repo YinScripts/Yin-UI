@@ -1,0 +1,3 @@
+-- Helicopter (MemeDash). Generado por generador/memedash de Modelos3DGuia. Pistas: ms,quieto,x,y,z,qx,qy,qz,qw (milesimas) de las uniones R6 de Evade
+local V,C,RGB,NS,CS=...
+return {Name="Helicopter",Variants={{Len=50,Tracks={R="0,0,0,0,0,-707,0,0,707;17,0,0,0,0,-500,500,500,500;33,0,0,0,0,-19,709,705,0;50,0,0,0,0,488,515,498,-499",H="0,0,0,0,0,0,0,0,1000",LA="0,0,-901,-64,0,0,0,-906,423",RA="0,0,883,-79,0,0,0,906,423",LL="0,0,38,-30,0,0,0,-217,976",RL="0,0,-38,-30,0,0,0,217,976"},Props={}}}}

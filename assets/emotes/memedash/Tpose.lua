@@ -1,0 +1,3 @@
+-- T-Pose (MemeDash). Generado por generador/memedash de Modelos3DGuia. Pistas: ms,quieto,x,y,z,qx,qy,qz,qw (milesimas) de las uniones R6 de Evade
+local V,C,RGB,NS,CS=...
+return {Name="T-Pose",Variants={{Len=0,Tracks={R="0,0,0,0,0,0,0,0,1000",H="0,0,0,0,0,0,0,0,1000",LA="0,0,-500,-400,0,0,0,-707,707",RA="0,0,500,-400,0,0,0,707,707",LL="0,0,0,0,0,0,0,0,1000",RL="0,0,0,0,0,0,0,0,1000"},Props={}}}}
