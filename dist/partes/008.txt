@@ -1,4 +1,51 @@
-      end
+Medium, TextSize = 13,
+            TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false, ZIndex = 10,
+        })
+        PF.Box:SetAttribute("ThemeTextRole", "Text")
+        PF.Rows = mk("Frame", { Parent = page, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, ZIndex = 9 })
+        mk("UIListLayout", { Parent = PF.Rows, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder })
+        local function pintar()
+            for _, ch in ipairs(PF.Rows:GetChildren()) do if ch:IsA("GuiObject") then ch:Destroy() end end
+            local nombres = {}
+            for n in pairs(PF.Data.list) do nombres[#nombres + 1] = n end
+            table.sort(nombres, function(a, b) return (PF.Data.list[a].t or 0) > (PF.Data.list[b].t or 0) end)
+            if #nombres == 0 then
+                local l = mk("TextLabel", { Parent = PF.Rows, Size = UDim2.new(1, 0, 0, 22), BackgroundTransparency = 1, ZIndex = 10,
+                    Text = GetText("Todavía no hay perfiles: escribí un nombre y tocá Guardar.", "No profiles yet: type a name and tap Save."),
+                    TextColor3 = Theme.TextDim, Font = Enum.Font.GothamMedium, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left })
+                l:SetAttribute("ThemeTextRole", "TextDim")
+            end
+            for i, n in ipairs(nombres) do
+                local p = PF.Data.list[n]
+                local sel = PF.Sel == n
+                local b = mk("TextButton", { Parent = PF.Rows, LayoutOrder = i, Size = UDim2.new(1, 0, 0, 40), Text = "", AutoButtonColor = false,
+                    BackgroundColor3 = sel and Theme.Accent or Theme.Secondary, BackgroundTransparency = sel and 0.75 or 0, ZIndex = 10 })
+                b:SetAttribute("ThemeRole", sel and "Accent" or "Secondary")
+                corner(b, 10)
+                stroke(b, sel and Theme.Accent or Theme.Stroke, sel and 1.4 or 1, sel and 0.2 or 0.6)
+                local t1 = mk("TextLabel", { Parent = b, Position = UDim2.fromOffset(12, 4), Size = UDim2.new(1, -24, 0, 18), BackgroundTransparency = 1, ZIndex = 11,
+                    Text = (PF.Data.auto == n and "⭐ " or "") .. n, TextColor3 = Theme.Text, Font = Enum.Font.GothamBold, TextSize = 13,
+                    TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd })
+                t1:SetAttribute("ThemeTextRole", "Text")
+                local fecha = p.t and os.date("%d/%m %H:%M", p.t) or ""
+                local t2 = mk("TextLabel", { Parent = b, Position = UDim2.fromOffset(12, 21), Size = UDim2.new(1, -24, 0, 14), BackgroundTransparency = 1, ZIndex = 11,
+                    Text = fecha .. " · " .. tostring(p.n or 0) .. GetText(" opciones", " options") .. (PF.Data.auto == n and GetText(" · se carga al iniciar", " · loads on start") or ""),
+                    TextColor3 = Theme.TextDim, Font = Enum.Font.GothamMedium, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Left })
+                t2:SetAttribute("ThemeTextRole", "TextDim")
+                b.MouseButton1Click:Connect(function()
+                    playSound(Sounds.Click, 0.4)
+                    PF.Sel = n
+                    PF.Box.Text = n
+                    pintar()
+                end)
+            end
+        end
+        PF.Status = AutoTabAjustes:CreateLabel("Elegí un perfil de la lista o creá uno nuevo.", "Pick a profile from the list or create a new one.", 11)
+        local function elegido()
+            local n = nombreValido(PF.Box.Text)
+            if n ~= "" and PF.Data.list[n] then return n end
+            return PF.Sel
+        end
         AutoTabAjustes:CreateButton("💾 Guardar / crear perfil", "💾 Save / create profile", function()
             local n = nombreValido(PF.Box.Text)
             if n == "" or n:sub(1, 1) == "{" then n = PF.Sel end
@@ -83,8 +130,10 @@
         leer()
         pintar()
         -- auto cargar: el script crea sus opciones mientras carga; se espera a que dejen de aparecer (5 s quietas)
+        local pendiente = nubePendiente()
         task.spawn(function()
-            if not PF.Data.auto or not PF.Data.list[PF.Data.auto] then return end
+            local auto = PF.Data.auto and PF.Data.list[PF.Data.auto] and PF.Data.auto
+            if not auto and not pendiente then return end
             local last, quietSince, t0 = -1, os.clock(), os.clock()
             while os.clock() - t0 < 90 do
                 local n = #(Window._GlobalOptionRegistry or {})
@@ -92,8 +141,14 @@
                 if os.clock() - quietSince >= 5 and n > 0 then break end
                 task.wait(0.5)
             end
-            PF.Sel = PF.Data.auto
-            aplicar(PF.Data.auto, true)
+            if pendiente then
+                aplicarValores(pendiente.v, function()
+                    if type(pendiente.f) == "table" then sacarFlotantes(pendiente.f) end
+                end)
+                return
+            end
+            PF.Sel = auto
+            aplicar(auto, true)
         end)
     end
 
@@ -716,52 +771,4 @@ do
         Kit.Corner(icon, 12)
         local name = Label(row, {Position = UDim2.fromOffset(72, 13), Size = UDim2.new(1, -168, 0, 18), TextSize = 14,
             TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Text = o.Title or ""}, "Text")
-        Label(row, {Position = UDim2.fromOffset(72, 32), Size = UDim2.new(1, -168, 0, 28), Font = Enum.Font.Gotham, TextSize = 11, TextWrapped = true,
-            TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, Text = o.Desc or ""}, "TextDim")
-        local buy = Btn(row, {AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(84, 32), TextSize = 13,
-            Text = o.Button or "···"}, "Accent", "AccentText")
-        Kit.Corner(buy, 16)
-        buy.MouseEnter:Connect(function() Kit.Tween(buy, 0.12, {Size = UDim2.fromOffset(88, 34)}) end)
-        buy.MouseLeave:Connect(function() Kit.Tween(buy, 0.12, {Size = UDim2.fromOffset(84, 32)}) end)
-        local I = {Row = row, Icon = icon, Name = name, Button = buy}
-        -- estilo del botón: "accent" (comprar) o "muted" (ya está)
-        function I:SetButton(text, style)
-            buy.Text = text
-            if style == "muted" then Kit.Role(buy, {bg = "Background", text = "TextDim"}) else Kit.Role(buy, {bg = "Accent", text = "AccentText"}) end
-        end
-        return I
-    end
-    -- resumen con foto: título chico, texto grande, 2 pastillas con icono y barra con texto abajo
-    function Widgets:Summary(o)
-        o = o or {}
-        local acc = Kit.New("Frame", {LayoutOrder = self:_next(), Size = UDim2.new(1, 0, 0, 92), BackgroundTransparency = 0.2, BorderSizePixel = 0},
-            self.Frame, {bg = "Secondary"})
-        Kit.Corner(acc, 16)
-        local grad = Kit.New("UIGradient", {Rotation = 0}, acc)
-        local function paintGrad(p) grad.Color = ColorSequence.new(p.Accent:Lerp(p.Secondary, 0.7), p.Secondary) end
-        paintGrad(Kit.Palette())
-        acc.Destroying:Connect(Kit.OnTheme(paintGrad))
-        local av = Kit.New("ImageLabel", {Position = UDim2.fromOffset(12, 12), Size = UDim2.fromOffset(42, 42), BorderSizePixel = 0,
-            Image = o.UserId and ("rbxthumb://type=AvatarHeadShot&id=" .. o.UserId .. "&w=150&h=150") or ""}, acc, {bg = "Background"})
-        Kit.Corner(av, 21)
-        Kit.Stroke(av, "Accent", 2, 0)
-        Label(acc, {Position = UDim2.fromOffset(62, 10), Size = UDim2.new(1, -150, 0, 14), TextSize = 10, Text = o.Caption or "",
-            TextXAlignment = Enum.TextXAlignment.Left}, "TextDim")
-        local title = Label(acc, {Position = UDim2.fromOffset(62, 24), Size = UDim2.new(1, -150, 0, 26), TextSize = 22, Font = Enum.Font.GothamBlack,
-            TextXAlignment = Enum.TextXAlignment.Left, Text = ""}, "Text")
-        local pills = {}
-        for i, pd in ipairs(o.Pills or {}) do
-            local f = Kit.New("Frame", {AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 10 + (i - 1) * 26), Size = UDim2.fromOffset(84, 22),
-                BackgroundTransparency = 0.2, BorderSizePixel = 0}, acc, {bg = "Background"})
-            Kit.Corner(f, 11)
-            Kit.New("UIListLayout", {FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center,
-                HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, 4)}, f)
-            Kit.New("ImageLabel", {Size = UDim2.fromOffset(14, 14), BackgroundTransparency = 1, Image = pd.Icon or "", ImageColor3 = pd.Color or Color3.new(1, 1, 1), LayoutOrder = 1}, f)
-            pills[i] = Kit.New("TextLabel", {LayoutOrder = 2, Size = UDim2.fromOffset(0, 18), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1,
-                TextSize = 13, Font = Enum.Font.GothamBlack, TextColor3 = pd.Color or Color3.new(1, 1, 1), Text = "-"}, f)
-        end
-        local _, fill = Kit.Bar(acc, {Position = UDim2.fromOffset(12, 64), Size = UDim2.new(1, -24, 0, 8)}, "Accent", "Background")
-        local fg = Kit.New("UIGradient", {}, fill)
-        local function paintFill(p) fg.Color = ColorSequence.new(p.Accent, p.Accent:Lerp(Color3.new(1, 1, 1), 0.45)) end
-        paintFill(Kit.Palette())
-        acc.Destroying:Connect(Kit.OnT
+        Label(row, {Positio

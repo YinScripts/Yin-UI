@@ -20,9 +20,13 @@
             "yin_yang_custom_themes.json", "yin_yang_custom_logos.json", "yin_yang_float_studio.json",
             "YinYang_Optimizacion.json", "YinYang_Shader_Autosave.json", "YinYang_Spotify_MySongs.json",
             "YinYang_CustomStickers.json", "YinYang_Perfiles.json", "YinYang_UnlockSlots7a12.json", "yyc/p.bin",
+            "Yin_Yang_FlotEncima.txt", "Yin_Yang_NavidadOnce.txt", "yin_yang_community_toggles.json",
         }
-        -- posiciones en pantalla: solo se recuperan si la pantalla es del mismo tamaño
-        local POSICIONES = { ["Yin_Yang_FloatPos.json"] = true, ["YinYang_BotonesMovidos.json"] = true }
+        -- las opciones en vivo y los flotantes que están afuera (ver Window._NubeCapturar en Perfiles)
+        local OPCIONES = "yyc/nube_op.json"
+        local function esHitbox(f) return #f <= 80 and f:match("^YinYang_Hitbox_[%w_%-]+%.json$") ~= nil end
+        -- botones del juego movidos: van en píxeles, solo se recuperan si la pantalla es del mismo tamaño
+        local POSICIONES = { ["YinYang_BotonesMovidos.json"] = true }
         local function permitidos()
             local list, seen = {}, {}
             local function add(f)
@@ -43,8 +47,17 @@
         -- "t" = texto tal cual; "x" = archivo cifrado de la librería, viaja como texto
         local function juntar()
             pcall(SaveConfig)
-            local files, n, bytes = {}, 0, 0
-            for _, f in ipairs((permitidos())) do
+            local files, n, bytes, opciones = {}, 0, 0, 0
+            local lista = permitidos()
+            -- hitbox guardadas con Hitbox Studio (una por mapa)
+            pcall(function()
+                local k = 0
+                for _, p in ipairs(listfiles("")) do
+                    local f = tostring(p):match("[^/\\]+$")
+                    if f and k < 12 and esHitbox(f) then k = k + 1 lista[#lista + 1] = f end
+                end
+            end)
+            for _, f in ipairs(lista) do
                 pcall(function()
                     if not isfile(f) then return end
                     local s = readfile(f)
@@ -52,13 +65,22 @@
                     local bin = f:sub(-4) == ".bin"
                     if bin then s = yyXor(s) end
                     if type(s) ~= "string" or not utf8.len(s) then return end
+                    if esHitbox(f) and bytes + #s > 120000 then return end
                     files[f] = (bin and "x" or "t") .. s
                     n = n + 1
                     bytes = bytes + #s
                 end)
             end
+            pcall(function()
+                local d, c = Window._NubeCapturar()
+                if c > 0 then
+                    local s = HttpService:JSONEncode(d)
+                    files[OPCIONES] = "t" .. s
+                    n, bytes, opciones = n + 1, bytes + #s, c
+                end
+            end)
             files["pantalla"] = "t" .. pantalla()
-            return files, n, bytes
+            return files, n, bytes, opciones
         end
         local function escribir(files)
             local _, ok = permitidos()
@@ -68,18 +90,11 @@
                 if type(makefolder) == "function" and type(isfolder) == "function" and not isfolder("yyc") then makefolder("yyc") end
             end)
             for f, v in pairs(files) do
-                if ok[f] and type(v) == "string" and #v > 1 and not (otra and POSICIONES[f]) then
+                if (ok[f] or f == OPCIONES or esHitbox(f)) and type(v) == "string" and #v > 1 and not (otra and POSICIONES[f]) then
                     local s = v:sub(2)
                     if v:sub(1, 1) == "x" then s = yyXor(s) end
                     if s and pcall(writefile, f, s) then n = n + 1 end
                 end
-            end
-            return n
-        end
-        local function contarOpciones()
-            local n = 0
-            for _, e in ipairs(Window._GlobalOptionRegistry or {}) do
-                if e.Kind == "Toggle" or e.Kind == "Slider" or e.Kind == "Dropdown" then n = n + 1 end
             end
             return n
         end
@@ -229,10 +244,9 @@
             correr(function()
                 say("Guardando...", "Saving...")
                 task.wait(0.8) -- el script escribe sus archivos con una pequeña espera
-                local files, n, bytes = juntar()
+                local files, n, bytes, cant = juntar()
                 if n == 0 then return say("No hay nada configurado para guardar.", "There's nothing set up to save.", WARN) end
                 if bytes > MAX then return fallo(413) end
-                local cant = contarOpciones()
                 local code, d = pedir("save", { key = yo.key, files = files, options = cant })
                 if d.saved then
                     local nueva = type(d.key) == "string"

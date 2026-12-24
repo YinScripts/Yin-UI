@@ -447,16 +447,15 @@ local function BuildAjustesExtras(Window, AutoTabAjustes, getSlidersHidden, setS
             end
         end
         local aplicando = false
-        local function aplicar(nombre, silencioso)
-            local p = PF.Data.list[nombre]
-            if aplicando or type(p) ~= "table" or type(p.v) ~= "table" then return end
+        local function aplicarValores(vals, alTerminar)
+            if aplicando or type(vals) ~= "table" then return end
             aplicando = true
             task.spawn(function()
                 local mute = PerfOpt.Flags.NoUISounds
                 PerfOpt.Flags.NoUISounds = true
                 local cambiados = 0
                 for i, c in ipairs(controles()) do
-                    local v = p.v[c.key]
+                    local v = vals[c.key]
                     if v ~= nil then
                         local ok, actual = pcall(c.e.GetValue)
                         local igual = ok and (actual == v or (type(v) == "number" and type(actual) == "number" and math.abs(actual - v) < 1e-3))
@@ -469,10 +468,74 @@ local function BuildAjustesExtras(Window, AutoTabAjustes, getSlidersHidden, setS
                 end
                 PerfOpt.Flags.NoUISounds = mute
                 aplicando = false
+                if alTerminar then alTerminar(cambiados) end
+            end)
+        end
+        local function aplicar(nombre, silencioso)
+            local p = PF.Data.list[nombre]
+            aplicarValores(type(p) == "table" and p.v, function(cambiados)
                 if not silencioso or cambiados > 0 then
                     setStatus("Perfil \"" .. nombre .. "\" cargado (" .. cambiados .. " cambios)", "Profile \"" .. nombre .. "\" loaded (" .. cambiados .. " changes)")
                 end
             end)
+        end
+        -- Copia en la nube (23/12): todas las opciones del script más los flotantes que están afuera, con su lugar y su candado.
+        -- Window.NubeOmitir = { ["nombre en español"] = true }: opciones que son una acción del momento y no se copian.
+        local NUBE_FILE = "yyc/nube_op.json"
+        function Window._NubeCapturar()
+            local vals, n, omitir = {}, 0, type(Window.NubeOmitir) == "table" and Window.NubeOmitir or {}
+            for _, c in ipairs(controles()) do
+                local ok, v = pcall(c.e.GetValue)
+                local t = type(v)
+                if ok and not omitir[c.e.NameSpanish] and (t == "boolean" or t == "string" or (t == "number" and v == v and math.abs(v) < 1e15)) then
+                    vals[c.key] = v
+                    n = n + 1
+                end
+            end
+            local fl, gui = {}, Window.ScreenGui
+            local vp = gui.AbsoluteSize
+            for id, f in pairs(Window._Flotantes or {}) do
+                pcall(function()
+                    local afuera, candado, win = f.Get()
+                    if afuera and win and win.Parent and vp.X > 0 and vp.Y > 0 then
+                        local p, s = win.AbsolutePosition - gui.AbsolutePosition, win.AbsoluteSize
+                        fl[id] = { x = math.clamp((p.X + s.X / 2) / vp.X, 0, 1), y = math.clamp((p.Y + s.Y / 2) / vp.Y, 0, 1), l = candado == true }
+                    end
+                end)
+            end
+            return { v = vals, f = fl }, n
+        end
+        local function sacarFlotantes(fl)
+            local mute = PerfOpt.Flags.NoUISounds
+            PerfOpt.Flags.NoUISounds = true
+            for id, p in pairs(fl) do
+                pcall(function()
+                    local f = (Window._Flotantes or {})[id]
+                    if not f or type(p) ~= "table" or type(p.x) ~= "number" or type(p.y) ~= "number" then return end
+                    if not f.Get() then f.Toggle() end
+                    local _, candado, win = f.Get()
+                    if not win then return end
+                    local k = FloatingPillV5.ScaleBase() / 2
+                    win.Position = UDim2.new(math.clamp(p.x, 0, 1), -win.Size.X.Offset * k, math.clamp(p.y, 0, 1), -win.Size.Y.Offset * k)
+                    for _, ft in ipairs(Window.FloatingToggles or {}) do
+                        if ft.Window == win and ft.ClampPosition then ft.ClampPosition() end
+                    end
+                    if (p.l == true) ~= (candado == true) then f.Lock() end
+                end)
+                task.wait()
+            end
+            PerfOpt.Flags.NoUISounds = mute
+        end
+        -- lo recuperado se aplica una sola vez: el archivo se borra antes, así una opción que falle no se repite en cada inicio
+        local function nubePendiente()
+            local d
+            pcall(function()
+                if fs and isfile(NUBE_FILE) then
+                    d = HttpService:JSONDecode(readfile(NUBE_FILE))
+                    if type(delfile) == "function" then delfile(NUBE_FILE) else writefile(NUBE_FILE, "{}") end
+                end
+            end)
+            return type(d) == "table" and type(d.v) == "table" and d or nil
         end
         local function nombreValido(t)
             t = tostring(t or ""):gsub("^%s+", ""):gsub("%s+$", "")
@@ -621,8 +684,10 @@ local function BuildAjustesExtras(Window, AutoTabAjustes, getSlidersHidden, setS
         leer()
         pintar()
         -- auto cargar: el script crea sus opciones mientras carga; se espera a que dejen de aparecer (5 s quietas)
+        local pendiente = nubePendiente()
         task.spawn(function()
-            if not PF.Data.auto or not PF.Data.list[PF.Data.auto] then return end
+            local auto = PF.Data.auto and PF.Data.list[PF.Data.auto] and PF.Data.auto
+            if not auto and not pendiente then return end
             local last, quietSince, t0 = -1, os.clock(), os.clock()
             while os.clock() - t0 < 90 do
                 local n = #(Window._GlobalOptionRegistry or {})
@@ -630,8 +695,14 @@ local function BuildAjustesExtras(Window, AutoTabAjustes, getSlidersHidden, setS
                 if os.clock() - quietSince >= 5 and n > 0 then break end
                 task.wait(0.5)
             end
-            PF.Sel = PF.Data.auto
-            aplicar(PF.Data.auto, true)
+            if pendiente then
+                aplicarValores(pendiente.v, function()
+                    if type(pendiente.f) == "table" then sacarFlotantes(pendiente.f) end
+                end)
+                return
+            end
+            PF.Sel = auto
+            aplicar(auto, true)
         end)
     end
 

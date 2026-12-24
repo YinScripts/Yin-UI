@@ -1,4 +1,103 @@
-          raw = result.Body
+extSize = 11,
+        Visible = false,
+        ZIndex = 55,
+    }, StickerPanel)
+    corner(AddStickerInput, 7)
+    local ConfirmAdd = mk("TextButton", {
+        Size = UDim2.fromOffset(68, 28),
+        Position = UDim2.new(1, -76, 1, -36),
+        BackgroundColor3 = UI.C.blue,
+        BorderSizePixel = 0,
+        Text = "AGREGAR",
+        TextColor3 = Color3.fromRGB(255,255,255),
+        Font = Enum.Font.GothamBlack,
+        TextSize = 10,
+        Visible = false,
+        ZIndex = 55,
+    }, StickerPanel)
+    corner(ConfirmAdd, 7)
+    local STICKERS_URL = "https://raw.githubusercontent.com/Sephtis32/Yin-stickers/refs/heads/main/YinYang_Stickers.lua"
+    local StickerPalettes = {}
+    local StickerOrder = nil
+    local FALLBACK_STICKERS = {
+        {"rbxassetid://135857695171095", "Sonrisa"},
+        {"rbxassetid://138363247925206", "Llorar"},
+        {"rbxassetid://76164124882568", "Amor"},
+        {"rbxassetid://76164124882568", "Corazon"},
+        {"rbxassetid://133861773375312", "Emoji"},
+        {"rbxassetid://109165098870367", "Risa"},
+        {"rbxassetid://89213081637073", "Sorpresa"},
+        {"rbxassetid://80817302481160", "Triste"},
+        {"rbxassetid://72815688632249", "Enojado"},
+        {"rbxassetid://72602706593283", "Wink"},
+        {"rbxassetid://129224642026377", "Cool"},
+    }
+    for _, item in ipairs(FALLBACK_STICKERS) do
+        StickerPalettes[item[2]] = {Image=item[1], LabelES=item[2], LabelEN=item[2]}
+    end
+    local function normalizeFrames(list)
+        if type(list) ~= "table" then return nil end
+        local out = {}
+        for _, id in ipairs(list) do
+            if type(id) == "string" and id:match("^rbxassetid://%d+$") and #out < 3 then
+                out[#out+1] = id
+            end
+        end
+        return #out >= 2 and out or nil
+    end
+    local function intervalValue(v)
+        local n = tonumber(v)
+        if not n then return 0.5 end
+        return math.clamp(n, 0.08, 5)
+    end
+    local function stickerParse(text)
+        local body = tostring(text or ""):match("^%[%[STICKER:(.-)%]%]$")
+        if not body then return nil end
+        local frames, interval = {}, nil
+        for token in body:gmatch("[^|]+") do
+            if token:match("^rbxassetid://%d+$") then
+                if #frames < 3 then frames[#frames+1] = token end
+            elseif tonumber(token) and not interval then
+                interval = intervalValue(token)
+            else
+                return nil
+            end
+        end
+        if #frames < 1 then return nil end
+        if #frames == 1 then return frames, nil end
+        return frames, interval or 0.5
+    end
+    local function stickerBuild(assetId, frames, interval)
+        local list = normalizeFrames(frames)
+        if not list then return "[[STICKER:" .. tostring(assetId) .. "]]" end
+        return "[[STICKER:" .. table.concat(list, "|") .. "|" .. tostring(intervalValue(interval)) .. "]]"
+    end
+    local function animateSticker(label, frames, interval)
+        local list = normalizeFrames(frames)
+        if not label or not label.Parent then return end
+        if not list then
+            label.Image = (type(frames) == "string" and frames) or label.Image
+            return
+        end
+        task.spawn(function()
+            pcall(function() ContentProvider:PreloadAsync(list) end)
+            local index = 1
+            label.Image = list[index]
+            while label.Parent do
+                task.wait(intervalValue(interval))
+                if not label.Parent then break end
+                index = index % #list + 1
+                label.Image = list[index]
+            end
+        end)
+    end
+    local function loadStickerRepo()
+        local raw
+        local ok, result = pcall(function()
+            return request({Url=STICKERS_URL, Method="GET"})
+        end)
+        if ok and result and result.Success ~= false and type(result.Body) == "string" and #result.Body > 20 then
+            raw = result.Body
         end
         if not raw then
             local ok2, body = pcall(function() return game:HttpGet(STICKERS_URL, true) end)
@@ -805,81 +904,4 @@
             key=key, row=row, name=tostring(name or "Unknown"), uid=tonumber(uid) or 0,
             text=tostring(text or ""), ts=tonumber(ts) or os.time(), id=id, reply=reply,
             isSticker=stickerFrames ~= nil,
-            fbKey=info.fbKey, dn=info.dn, script=info.script, scriptImg=info.scriptImg, t=info.t,
-            order=row.LayoutOrder, firstInGroup=firstInGroup, edited=info.edited, state=info.state, stamp=stampLabel, statusHolder=statusHolder, timeText=timeText, isMe=isMe,
-            trBody=trBody, trSrc=trSrc,
-            searchText=string.lower(tostring(name or "") .. " " .. tostring(info.dn or "") .. " " .. ((stickerFrames or isInvite) and "" or tostring(text or ""))),
-        }
-        local reactionWrap = mk("TextLabel", {
-            Size = UDim2.fromOffset(0, 26),
-            AutomaticSize = Enum.AutomaticSize.X,
-            BackgroundColor3 = THEME.PANEL2,
-            BackgroundTransparency = 0,
-            BorderSizePixel = 0,
-            Text = "",
-            TextColor3 = THEME.TXT,
-            Font = Enum.Font.GothamMedium,
-            TextSize = 14,
-            TextXAlignment = Enum.TextXAlignment.Center,
-            TextYAlignment = Enum.TextYAlignment.Center,
-            Visible = false,
-            LayoutOrder = 4,
-        }, content)
-        corner(reactionWrap, 13)
-        stroke(reactionWrap, THEME.BG, 2, 0)
-        mk("UIPadding", {
-            PaddingLeft = UDim.new(0, 8),
-            PaddingRight = UDim.new(0, 8),
-        }, reactionWrap)
-        meta.content=content
-        meta.reactionWrap=reactionWrap
-        messageRows[key]=meta
-        if info.fbKey then Chat.byFbKey[info.fbKey] = meta end
-        if type(info.reacts) == "table" then Chat.setReactCounts(key, info.reacts) end
-        refreshReactionChips(meta)
-        Chat.setStatus(meta, info.state)
-        Chat.applySearch(meta)
-        bindLongPress(row, meta)
-        if Chat.tr and not isMe and trBody then Chat.tr.message(meta) end
-        EmptyLabel.Visible = false
-        if reRender then
-        elseif isMe or firebaseInitialLoad or wasNearBottom then
-            task.defer(scrollBottom)
-        else
-            Chat.newBelow = (Chat.newBelow or 0) + 1
-            Chat.refreshNewPill()
-        end
-        return meta
-    end
-    local function processIncoming(name, uid, text, ts, id, reply, info)
-        text = tostring(text or ""):sub(1, CONFIG.MAX_CHAR)
-        if text == "" or not tonumber(uid) then return end
-        if text:match("^%[%[SERVERINVITE:") or text:match("^%[%[ANUNCIO%]%]") then return end
-        local dedupe = table.concat({tostring(uid), tostring(text), tostring(math.floor((tonumber(ts) or os.time()) / 4))}, "|")
-        if contentSeen[dedupe] then return end
-        contentSeen[dedupe] = true
-        local key = sourceKey(name, uid, text, ts, id)
-        if renderedKeys[key] then return messageRows[key] end
-        reply = reply or findStoredReply(uid, text, ts)
-        addHistory(name, uid, text, ts, id, reply)
-        return renderMessage(name, uid, text, ts, id, reply, info)
-    end
-    local function sendPayload(text, extra)
-        local room, gen = Chat.room, Chat.roomGen
-        local target = Chat.kind == "private" and Chat.target or nil
-        local cid = CID_PREFIX .. tostring(LocalPlayer.UserId) .. "_" .. tostring(os.time()) .. "_" .. tostring(math.random(100000,999999))
-        local ts = os.time()
-        local reply = pendingReply
-        local payload = {
-            uid=LocalPlayer.UserId, user=LocalPlayer.Name, dn=LocalPlayer.DisplayName,
-            text=text, cid=cid, t="msg", ts={ [".sv"]="timestamp" },
-            script="YinYang", scriptImg=SCRIPT_IMG,
-        }
-        if type(reply) == "table" then
-            payload.reply = {uid=reply.uid, user=reply.user, dn=reply.dn, text=reply.text, key=reply.key}
-        end
-        for k, v in pairs(extra or {}) do payload[k] = v end
-        addHistory(LocalPlayer.Name, LocalPlayer.UserId, text, ts, cid, reply)
-        local meta = renderMessage(LocalPlayer.Name, LocalPlayer.UserId, text, ts, cid, reply, {
-            dn=LocalPlayer.DisplayName, t=payload.t, place=payload.place, job=payload.job,
-            game=payload.game, pc=payload.pc, mx=payload.mx, stat
+            fbKey=info.fbKey, dn=info.dn, script=info.script

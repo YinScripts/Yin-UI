@@ -1,4 +1,81 @@
-alse
+m = EmojiGrid.CanvasPosition.Y + EmojiGrid.AbsoluteSize.Y
+        if bottom >= EmojiGrid.AbsoluteCanvasSize.Y - 180 then
+            loadNextEmojiBatch()
+        end
+    end)
+    for _, s in ipairs(customStickers) do
+        if type(s) == "table" and type(s.id) == "string" then
+            createStickerButton(MineGrid, s.id, true)
+        end
+    end
+    local AddStickerBtn = mk("TextButton", {
+        Size=UDim2.fromOffset(62,62), BackgroundColor3=THEME.PANEL, BackgroundTransparency=0.2,
+        BorderSizePixel=0, Text="+", TextColor3=THEME.DIM, Font=Enum.Font.GothamBold, TextSize=26, ZIndex=53,
+        LayoutOrder=9999,
+    }, MineGrid)
+    corner(AddStickerBtn, 8)
+    stroke(AddStickerBtn, THEME.ACC2, 1, 0.45)
+    showStickerTab = function(mine, emoji, favs)
+        favs = favs == true
+        StickerGrid.Visible = not mine and not emoji and not favs
+        MineGrid.Visible = mine
+        EmojiGrid.Visible = emoji == true
+        UI.FavGrid.Visible = favs
+        AddStickerInput.Visible = mine and AddStickerInput.Visible or false
+        ConfirmAdd.Visible = mine and ConfirmAdd.Visible or false
+        TabStickers.BackgroundColor3 = (not mine and not emoji and not favs) and THEME.ACC or THEME.PANEL2
+        TabMine.BackgroundColor3 = mine and THEME.ACC or THEME.PANEL2
+        TabEmoji.BackgroundColor3 = (emoji == true) and THEME.ACC or THEME.PANEL2
+        UI.TabFavs.BackgroundColor3 = favs and THEME.ACC or THEME.PANEL2
+        for _, tab in ipairs({TabStickers, TabMine, TabEmoji, UI.TabFavs}) do
+            tab.TextColor3 = tab.BackgroundColor3 == THEME.ACC and Color3.fromRGB(10, 10, 10) or THEME.TXT
+        end
+        if favs then Chat.populateFavs() end
+    end
+    TabStickers.MouseButton1Click:Connect(function() showStickerTab(false) end)
+    TabMine.MouseButton1Click:Connect(function() showStickerTab(true) end)
+    TabEmoji.MouseButton1Click:Connect(function() showStickerTab(false, true) end)
+    UI.TabFavs.MouseButton1Click:Connect(function() showStickerTab(false, false, true) end)
+    PanelClose.MouseButton1Click:Connect(function() StickerPanel.Visible=false reactionPickerTargetKey=nil end)
+    AddStickerBtn.MouseButton1Click:Connect(function()
+        AddStickerInput.Visible = not AddStickerInput.Visible
+        ConfirmAdd.Visible = AddStickerInput.Visible
+    end)
+    ConfirmAdd.MouseButton1Click:Connect(function()
+        local id = tostring(AddStickerInput.Text or ""):match("^%s*(.-)%s*$") or ""
+        if id == "" then return end
+        if not id:match("^rbxassetid://%d+$") then
+            local digits = id:match("(%d+)")
+            if not digits then return end
+            id = "rbxassetid://" .. digits
+        end
+        customStickers[#customStickers+1] = {id=id, name="Custom"}
+        saveCustomStickers()
+        createStickerButton(MineGrid, id, true)
+        refreshGrid(MineGrid, MineLayout)
+        AddStickerInput.Text=""
+        AddStickerInput.Visible=false
+        ConfirmAdd.Visible=false
+    end)
+    StickerButton.MouseButton1Click:Connect(function()
+        reactionPickerTargetKey = nil
+        StickerPanel.Visible = not StickerPanel.Visible
+        if StickerPanel.Visible then showStickerTab(false) end
+    end)
+    task.spawn(function()
+        local myGen = generation
+        local tick, lastRgen = 0, -1
+        while generation == myGen and ScreenGui.Parent do
+            Chat.pollNow = false
+            if Chat.view == "chat" then
+                local room, rgen = Chat.room, Chat.roomGen
+                if rgen ~= lastRgen then tick, lastRgen = 0, rgen end
+                tick += 1
+                local ok, data = Chat.fbCall("GET", "chat/" .. room .. "/messages", nil, "orderBy=%22$key%22&limitToLast=40")
+                if ok and rgen == Chat.roomGen then
+                    Chat.handleRoomData(type(data) == "table" and data or {}, room)
+                    if firebaseInitialLoad then
+                        firebaseInitialLoad = false
                         if next(messageRows) == nil then
                             EmptyLabel.Text = "Aún no hay mensajes. ¡Escribe el primero!"
                             EmptyLabel.Visible = true
@@ -946,103 +1023,4 @@ function YinYang:CreateWindow(title_text, startTheme, options)
         -- Los íconos del catálogo no los traen, así que para ellos no cambia nada.
         if iconData.NoBackground ~= true then
             if typeof(iconData.BgColor) == "Color3" then
-                ToggleButton.BackgroundColor3 = iconData.BgColor
-            end
-            if typeof(iconData.BorderColor) == "Color3" then
-                local _bcStroke = ToggleButton:FindFirstChildOfClass("UIStroke")
-                if _bcStroke then _bcStroke.Color = iconData.BorderColor end
-            end
-        end
-
-        for i, layerDef in ipairs(iconData.Layers) do
-            local sc = layerDef.Scale or 1.6
-            local off = -((sc - 1) / 2)
-            local label
-            local spriteState = nil
-
-            if type(layerDef.SpriteSheet) == "table" then
-                label, spriteState = createSpriteSheetLabels(
-                    ToggleButton,
-                    layerDef.SpriteSheet,
-                    UDim2.new(sc, 0, sc, 0),
-                    UDim2.new(off, 0, off, 0),
-                    30 + i
-                )
-            else
-                label = mk("ImageLabel", {
-                    Parent               = ToggleButton,
-                    Size                 = UDim2.new(sc, 0, sc, 0),
-                    Position             = UDim2.new(off, 0, off, 0),
-                    BackgroundTransparency = 1,
-                    Image                = layerDef.Image or "",
-                    ZIndex                = 30 + i,
-                })
-            end
-
-            if not label then
-                continue
-            end
-
-            -- Color / Transparency por capa (logos propios); las capas del catálogo no los traen
-            if label:IsA("ImageLabel") then
-                if typeof(layerDef.Color) == "Color3" then
-                    label.ImageColor3 = layerDef.Color
-                end
-                if tonumber(layerDef.Transparency) then
-                    label.ImageTransparency = math.clamp(tonumber(layerDef.Transparency), 0, 1)
-                end
-            end
-
-            mk("UIAspectRatioConstraint", { AspectRatio = 1 }, label)
-
-            local state = {
-                angle       = 0,
-                speed       = layerDef.Speed or 60,
-                tSpeed      = layerDef.Speed or 60,
-                time        = 0,
-                turboEndTime = 0,
-                turboSpeed   = layerDef.TurboSpeed or 350,
-                sprite      = spriteState,
-            }
-            table.insert(logoLayers, { label = label, def = layerDef, state = state })
-        end
-
-        logoRenderConn = game:GetService("RunService").RenderStepped:Connect(function(dt)
-            if PerfOpt.Flags.NoLogoAnim then return end
-            for _, entry in ipairs(logoLayers) do
-                local lbl = entry.label
-                local def = entry.def
-                local st  = entry.state
-                if not lbl or not lbl.Parent then continue end
-
-                local mv  = def.Movement  or "None"
-                local spd = def.Speed     or 60
-                local amt = def.Amount    or 0
-                local dir = def.Direction or 1
-
-                st.time = st.time + dt
-
-                if st.sprite then
-                    local sprite = st.sprite
-                    sprite.Acc = sprite.Acc + dt
-                    local step = 1 / sprite.Config.FPS
-                    if sprite.Acc > 0.25 then
-                        sprite.Acc = 0.25
-                    end
-                    local moved = false
-                    while sprite.Acc >= step do
-                        sprite.Acc = sprite.Acc - step
-                        sprite.Frame = (sprite.Frame + 1) % sprite.Config.TotalFrames
-                        moved = true
-                    end
-                    if moved then
-                        updateSpriteSheetFrame(sprite, sprite.Frame)
-                    end
-                end
-
-                if mv == "Spin" then
-                    local now    = os.clock()
-                    local inTurbo = st.turboEndTime > 0 and now < st.turboEndTime
-
-                    if inTurbo then
-                        st.
+       

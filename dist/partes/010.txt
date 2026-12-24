@@ -1,4 +1,69 @@
-roke(card, 0.5)
+ct(function() fade(0.12, restT) end)
+        end
+        button.MouseButton1Down:Connect(function()
+            fade(0.08, pressT)
+            task.delay(0.16, function() fade(0.18, restT) end)
+        end)
+        if o.OnClick then
+            button.MouseButton1Click:Connect(function() o.OnClick() end)
+        end
+        return holder, {Button = button, Label = label, Arrow = arrow}
+    end
+
+    -- línea de estado con ícono: o = {Text, Es, En, Name, TextName, Neutral (color), Height, IconY, LayoutOrder, Visible,
+    --                               TextColor / IconColor (colores iniciales), Manual (el script repinta el color él mismo)}
+    -- devuelve el texto (cambialo con Page.SetStatus), la tarjeta y el ícono
+    function Page.Status(parent, o)
+        o = o or {}
+        local holder = Page.Card(parent, {Name = o.Name or "PageStatus", Height = o.Height or 50, Transparency = 0.78, LayoutOrder = o.LayoutOrder})
+        if o.Visible == false then holder.Visible = false end
+        local neutral = o.Neutral or Color3.fromRGB(175, 185, 205)
+        local icon = new("ImageLabel", {Name = "StatusIcon", Size = UDim2.fromOffset(24, 24), Position = UDim2.fromOffset(14, o.IconY or 13), BackgroundTransparency = 1,
+            Image = "rbxassetid://88658875299906", ImageColor3 = o.IconColor or Page.AdaptStatus(neutral), ZIndex = 12}, holder)
+        local label = new("TextLabel", {Name = o.TextName or "PageStatusText", Size = UDim2.new(1, -62, 1, -12), Position = UDim2.fromOffset(48, 6),
+            BackgroundTransparency = 1, Text = o.Text or "", TextColor3 = o.TextColor or Page.AdaptStatus(neutral), TextSize = 11, Font = Enum.Font.GothamMedium,
+            TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Center, ZIndex = 12}, holder)
+        label:SetAttribute("IgnoreTextEffect", true)
+        lang(label, o.Es, o.En)
+        if not o.Manual then
+            label:SetAttribute("StatusColor", neutral)
+            holder:GetPropertyChangedSignal("BackgroundColor3"):Connect(function()
+                local stored = label:GetAttribute("StatusColor")
+                if typeof(stored) == "Color3" then
+                    label.TextColor3 = Page.AdaptStatus(stored)
+                    icon.ImageColor3 = Page.AdaptStatus(stored)
+                end
+            end)
+        end
+        return label, holder, icon
+    end
+    -- cambia el texto y el color de una línea de estado (deja de traducirse sola: es un mensaje del momento)
+    function Page.SetStatus(label, text, color)
+        if not (label and label.Parent) then return end
+        local adapted = Page.AdaptStatus(color)
+        label:SetAttribute("TextSpanish", nil)
+        label:SetAttribute("TextEnglish", nil)
+        label:SetAttribute("StatusColor", color)
+        label.Text = text
+        label.TextColor3 = adapted
+        local icon = label.Parent:FindFirstChild("StatusIcon")
+        if icon then icon.ImageColor3 = adapted end
+    end
+    -- tarjeta de perfil que se despliega: foto de cuerpo entero (aro de acento girando, brillo de "cargando" y flotado
+    -- suave), nombre, @usuario, id y chip de estado. o = {Name, LayoutOrder, OpenHeight}
+    -- devuelve V con Card, :Show(abrir), :SetChip(texto, color), :Loading(nombre, sub), :Found(userId, nombre, sub, id, chip),
+    -- :Missing(nombre, sub, chip)
+    function Page.Profile(parent, o)
+        o = o or {}
+        local openHeight = o.OpenHeight or 132
+        local p = Kit.Palette()
+        local card = new("Frame", {Name = o.Name or "PageProfile", Size = UDim2.new(1, 0, 0, 0), BackgroundColor3 = p.Secondary, BackgroundTransparency = 0.7,
+            BorderSizePixel = 0, ClipsDescendants = true, Visible = false, ZIndex = 10}, nil)
+        if o.LayoutOrder then card.LayoutOrder = o.LayoutOrder end
+        card.Parent = parent
+        card:SetAttribute("ThemeRole", "Secondary")
+        Kit.Corner(card, 12)
+        Page.Stroke(card, 0.5)
         -- marco de la foto: fondo con degradado suave + aro de acento girando
         local photo = new("Frame", {Size = UDim2.fromOffset(108, 108), Position = UDim2.fromOffset(12, 12), BackgroundColor3 = p.Background,
             BorderSizePixel = 0, ZIndex = 11}, card)
@@ -603,67 +668,4 @@ do
             round(f, 14)
             local st = new("UIStroke", {Color = Color3.new(1, 1, 1), Transparency = 0.25, Thickness = 1.5}, f)
             local stGrad = new("UIGradient", {Color = ColorSequence.new({ColorSequenceKeypoint.new(0, p.Accent), ColorSequenceKeypoint.new(0.5, p.Secondary), ColorSequenceKeypoint.new(1, p.Accent)})}, st)
-            if not still() then TS:Create(stGrad, TweenInfo.new(5, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1), {Rotation = 360}):Play() end
-            local circle = new("Frame", {Size = UDim2.fromOffset(40, 40), Position = UDim2.fromOffset(12, 12), BackgroundColor3 = p.Accent, BackgroundTransparency = 0.15, BorderSizePixel = 0, ZIndex = 12}, f)
-            circle:SetAttribute("ThemeRole", "Accent")
-            round(circle, 999)
-            local ic = new("ImageLabel", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(26, 26), BackgroundTransparency = 1, ImageColor3 = getContrastColor(p.Accent), ScaleType = Enum.ScaleType.Fit, ZIndex = 13}, circle)
-            if applyIcon(ic, g) then
-                -- ícono del tema (ya trae sus colores): círculo suave para no taparlo
-                circle.BackgroundColor3 = p.Background
-                circle.BackgroundTransparency = 0.45
-                circle:SetAttribute("ThemeRole", "Background")
-            else
-                ic.ImageColor3 = getContrastColor(p.Accent)
-            end
-            local icScale = new("UIScale", {Scale = still() and 1 or 0.4}, ic)
-            if not still() then tw(icScale, 0.5, {Scale = 1}, Enum.EasingStyle.Back) end
-            local count = 0
-            for _, sec in ipairs(g.Sections or {}) do count = count + #(sec[3] or {}) end
-            txt(f, string.upper(g.Es), string.upper(g.En), 15, Enum.Font.GothamBlack, "Text", {Position = UDim2.fromOffset(64, 11), Size = UDim2.new(1, -74, 0, 18), AutomaticSize = Enum.AutomaticSize.None, TextWrapped = false})
-            txt(f, g.Sum[1], g.Sum[2], 11, Enum.Font.GothamMedium, "TextDim", {Position = UDim2.fromOffset(64, 31), Size = UDim2.new(1, -120, 0, 26), AutomaticSize = Enum.AutomaticSize.None})
-            local pill = new("TextLabel", {AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 12), Size = UDim2.fromOffset(0, 18), AutomaticSize = Enum.AutomaticSize.X,
-                BackgroundColor3 = p.Accent, BackgroundTransparency = 0.75, Text = T(count .. " opciones", count .. " options"), TextSize = 9, Font = Enum.Font.GothamBlack, TextColor3 = p.Text, ZIndex = 12}, f)
-            pill:SetAttribute("IgnoreTextEffect", true)
-            round(pill, 999)
-            new("UIPadding", {PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8)}, pill)
-        end
-
-        -- ---------- render ----------
-        local Current = o.Start or (GUIDE[1] and GUIDE[1].Key)
-        local chips = {}
-        local function clear()
-            for _, c in ipairs(content:GetChildren()) do
-                if c:IsA("GuiObject") then c:Destroy() end
-            end
-        end
-        local function renderTab(key)
-            clear()
-            local order, idx = 0, 0
-            local function nextOrder() order = order + 1 return order end
-            for _, g in ipairs(GUIDE) do
-                if g.Key == key then
-                    tabHeader(content, g, nextOrder())
-                    for _, sec in ipairs(g.Sections) do
-                        sectionTitle(content, sec[1], sec[2], nextOrder(), #sec[3])
-                        for _, item in ipairs(sec[3]) do
-                            idx = idx + 1
-                            optionCard(content, item, nextOrder(), nil, idx)
-                        end
-                    end
-                end
-            end
-        end
-        local function norm(s)
-            s = string.lower(s or "")
-            return (s:gsub("á", "a"):gsub("é", "e"):gsub("í", "i"):gsub("ó", "o"):gsub("ú", "u"):gsub("ñ", "n"))
-        end
-        local function renderSearch(q)
-            clear()
-            local nq = norm(q)
-            local order, found = 0, 0
-            for _, g in ipairs(GUIDE) do
-                for _, sec in ipairs(g.Sections) do
-                    for _, item in ipairs(sec[3]) do
-                        local extra = ""
-                        for _, s in ipairs(item.sl or {}) do extra = extra .
+            if not still() then TS:Create(stGrad, TweenInfo.new(5, Enu

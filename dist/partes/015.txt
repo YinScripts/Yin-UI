@@ -1,4 +1,78 @@
-    local nameLbl = mk("TextLabel", {
+        if Chat.likedByMe[meta.key] then return end
+        Chat.likedByMe[meta.key] = true
+        addLocalReaction(meta, "❤️")
+    end
+    Chat.discordCache = {}
+    Chat.discordWait = {}
+    Chat.discordCode = function(text)
+        text = tostring(text or "")
+        return text:match("discord%.gg/([%w%-]+)") or text:match("discord%.com/invite/([%w%-]+)")
+            or text:match("discordapp%.com/invite/([%w%-]+)")
+    end
+    Chat.fetchDiscord = function(code, cb)
+        local cached = Chat.discordCache[code]
+        if cached == "pending" then table.insert(Chat.discordWait[code], cb) return end
+        if cached ~= nil then cb(cached) return end
+        Chat.discordCache[code] = "pending"
+        Chat.discordWait[code] = {cb}
+        task.spawn(function()
+            local data = false
+            pcall(function()
+                local res = request({Url = "https://discord.com/api/v10/invites/" .. code .. "?with_counts=true", Method = "GET"})
+                local okD, d = pcall(HttpService.JSONDecode, HttpService, res and res.Body or "")
+                if okD and type(d) == "table" and type(d.guild) == "table" then
+                    data = {
+                        name = tostring(d.guild.name or "Servidor de Discord"), id = tostring(d.guild.id or ""),
+                        icon = d.guild.icon, members = tonumber(d.approximate_member_count),
+                        online = tonumber(d.approximate_presence_count),
+                    }
+                    local gca = getcustomasset or getsynasset
+                    if type(d.guild.icon) == "string" and writefile and gca then
+                        pcall(function()
+                            local r = request({Url = ("https://cdn.discordapp.com/icons/%s/%s.png?size=128"):format(data.id, d.guild.icon), Method = "GET"})
+                            if r and type(r.Body) == "string" and #r.Body > 100 then
+                                local fname = "YYChat_dc_" .. data.id .. ".png"
+                                writefile(fname, r.Body)
+                                data.iconAsset = gca(fname)
+                            end
+                        end)
+                    end
+                end
+            end)
+            Chat.discordCache[code] = data
+            for _, f in ipairs(Chat.discordWait[code] or {}) do pcall(f, data) end
+            Chat.discordWait[code] = nil
+        end)
+    end
+    Chat.discordCard = function(parent, code, isMe)
+        local BLURPLE = Color3.fromRGB(88, 101, 242)
+        local card = mk("Frame", {
+            Size = UDim2.fromOffset(310, 142), BackgroundColor3 = Color3.fromRGB(43, 45, 49),
+            BorderSizePixel = 0, LayoutOrder = 3,
+        }, parent)
+        corner(card, 16)
+        stroke(card, BLURPLE, 1.2, 0.35)
+        mk("TextLabel", {
+            Size = UDim2.new(1, -24, 0, 16), Position = UDim2.fromOffset(14, 10), BackgroundTransparency = 1,
+            Text = isMe and "INVITASTE A UN SERVIDOR DE DISCORD" or "TE INVITARON A UN SERVIDOR DE DISCORD",
+            TextColor3 = Color3.fromRGB(181, 186, 193), Font = Enum.Font.GothamBlack, TextSize = 11,
+            TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+        }, card)
+        local iconBox = mk("Frame", {
+            Size = UDim2.fromOffset(54, 54), Position = UDim2.fromOffset(14, 34),
+            BackgroundColor3 = BLURPLE, BorderSizePixel = 0,
+        }, card)
+        corner(iconBox, 16)
+        local initials = mk("TextLabel", {
+            Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "",
+            TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBlack, TextSize = 18,
+        }, iconBox)
+        UI.noTr(initials)
+        local iconImg = mk("ImageLabel", {
+            Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Image = "", ScaleType = Enum.ScaleType.Crop, ZIndex = 2,
+        }, iconBox)
+        corner(iconImg, 16)
+        local nameLbl = mk("TextLabel", {
             Size = UDim2.new(1, -96, 0, 22), Position = UDim2.fromOffset(80, 36), BackgroundTransparency = 1,
             Text = "Cargando...", TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 17,
             TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
@@ -580,81 +654,4 @@
         loadNextEmojiBatch()
     end
     EmojiGrid:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
-        local bottom = EmojiGrid.CanvasPosition.Y + EmojiGrid.AbsoluteSize.Y
-        if bottom >= EmojiGrid.AbsoluteCanvasSize.Y - 180 then
-            loadNextEmojiBatch()
-        end
-    end)
-    for _, s in ipairs(customStickers) do
-        if type(s) == "table" and type(s.id) == "string" then
-            createStickerButton(MineGrid, s.id, true)
-        end
-    end
-    local AddStickerBtn = mk("TextButton", {
-        Size=UDim2.fromOffset(62,62), BackgroundColor3=THEME.PANEL, BackgroundTransparency=0.2,
-        BorderSizePixel=0, Text="+", TextColor3=THEME.DIM, Font=Enum.Font.GothamBold, TextSize=26, ZIndex=53,
-        LayoutOrder=9999,
-    }, MineGrid)
-    corner(AddStickerBtn, 8)
-    stroke(AddStickerBtn, THEME.ACC2, 1, 0.45)
-    showStickerTab = function(mine, emoji, favs)
-        favs = favs == true
-        StickerGrid.Visible = not mine and not emoji and not favs
-        MineGrid.Visible = mine
-        EmojiGrid.Visible = emoji == true
-        UI.FavGrid.Visible = favs
-        AddStickerInput.Visible = mine and AddStickerInput.Visible or false
-        ConfirmAdd.Visible = mine and ConfirmAdd.Visible or false
-        TabStickers.BackgroundColor3 = (not mine and not emoji and not favs) and THEME.ACC or THEME.PANEL2
-        TabMine.BackgroundColor3 = mine and THEME.ACC or THEME.PANEL2
-        TabEmoji.BackgroundColor3 = (emoji == true) and THEME.ACC or THEME.PANEL2
-        UI.TabFavs.BackgroundColor3 = favs and THEME.ACC or THEME.PANEL2
-        for _, tab in ipairs({TabStickers, TabMine, TabEmoji, UI.TabFavs}) do
-            tab.TextColor3 = tab.BackgroundColor3 == THEME.ACC and Color3.fromRGB(10, 10, 10) or THEME.TXT
-        end
-        if favs then Chat.populateFavs() end
-    end
-    TabStickers.MouseButton1Click:Connect(function() showStickerTab(false) end)
-    TabMine.MouseButton1Click:Connect(function() showStickerTab(true) end)
-    TabEmoji.MouseButton1Click:Connect(function() showStickerTab(false, true) end)
-    UI.TabFavs.MouseButton1Click:Connect(function() showStickerTab(false, false, true) end)
-    PanelClose.MouseButton1Click:Connect(function() StickerPanel.Visible=false reactionPickerTargetKey=nil end)
-    AddStickerBtn.MouseButton1Click:Connect(function()
-        AddStickerInput.Visible = not AddStickerInput.Visible
-        ConfirmAdd.Visible = AddStickerInput.Visible
-    end)
-    ConfirmAdd.MouseButton1Click:Connect(function()
-        local id = tostring(AddStickerInput.Text or ""):match("^%s*(.-)%s*$") or ""
-        if id == "" then return end
-        if not id:match("^rbxassetid://%d+$") then
-            local digits = id:match("(%d+)")
-            if not digits then return end
-            id = "rbxassetid://" .. digits
-        end
-        customStickers[#customStickers+1] = {id=id, name="Custom"}
-        saveCustomStickers()
-        createStickerButton(MineGrid, id, true)
-        refreshGrid(MineGrid, MineLayout)
-        AddStickerInput.Text=""
-        AddStickerInput.Visible=false
-        ConfirmAdd.Visible=false
-    end)
-    StickerButton.MouseButton1Click:Connect(function()
-        reactionPickerTargetKey = nil
-        StickerPanel.Visible = not StickerPanel.Visible
-        if StickerPanel.Visible then showStickerTab(false) end
-    end)
-    task.spawn(function()
-        local myGen = generation
-        local tick, lastRgen = 0, -1
-        while generation == myGen and ScreenGui.Parent do
-            Chat.pollNow = false
-            if Chat.view == "chat" then
-                local room, rgen = Chat.room, Chat.roomGen
-                if rgen ~= lastRgen then tick, lastRgen = 0, rgen end
-                tick += 1
-                local ok, data = Chat.fbCall("GET", "chat/" .. room .. "/messages", nil, "orderBy=%22$key%22&limitToLast=40")
-                if ok and rgen == Chat.roomGen then
-                    Chat.handleRoomData(type(data) == "table" and data or {}, room)
-                    if firebaseInitialLoad then
-                        firebaseInitialLoad = f
+        local botto

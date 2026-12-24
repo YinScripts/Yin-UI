@@ -1,4 +1,103 @@
-speed  = st.turboSpeed
+         ToggleButton.BackgroundColor3 = iconData.BgColor
+            end
+            if typeof(iconData.BorderColor) == "Color3" then
+                local _bcStroke = ToggleButton:FindFirstChildOfClass("UIStroke")
+                if _bcStroke then _bcStroke.Color = iconData.BorderColor end
+            end
+        end
+
+        for i, layerDef in ipairs(iconData.Layers) do
+            local sc = layerDef.Scale or 1.6
+            local off = -((sc - 1) / 2)
+            local label
+            local spriteState = nil
+
+            if type(layerDef.SpriteSheet) == "table" then
+                label, spriteState = createSpriteSheetLabels(
+                    ToggleButton,
+                    layerDef.SpriteSheet,
+                    UDim2.new(sc, 0, sc, 0),
+                    UDim2.new(off, 0, off, 0),
+                    30 + i
+                )
+            else
+                label = mk("ImageLabel", {
+                    Parent               = ToggleButton,
+                    Size                 = UDim2.new(sc, 0, sc, 0),
+                    Position             = UDim2.new(off, 0, off, 0),
+                    BackgroundTransparency = 1,
+                    Image                = layerDef.Image or "",
+                    ZIndex                = 30 + i,
+                })
+            end
+
+            if not label then
+                continue
+            end
+
+            -- Color / Transparency por capa (logos propios); las capas del catálogo no los traen
+            if label:IsA("ImageLabel") then
+                if typeof(layerDef.Color) == "Color3" then
+                    label.ImageColor3 = layerDef.Color
+                end
+                if tonumber(layerDef.Transparency) then
+                    label.ImageTransparency = math.clamp(tonumber(layerDef.Transparency), 0, 1)
+                end
+            end
+
+            mk("UIAspectRatioConstraint", { AspectRatio = 1 }, label)
+
+            local state = {
+                angle       = 0,
+                speed       = layerDef.Speed or 60,
+                tSpeed      = layerDef.Speed or 60,
+                time        = 0,
+                turboEndTime = 0,
+                turboSpeed   = layerDef.TurboSpeed or 350,
+                sprite      = spriteState,
+            }
+            table.insert(logoLayers, { label = label, def = layerDef, state = state })
+        end
+
+        logoRenderConn = game:GetService("RunService").RenderStepped:Connect(function(dt)
+            if PerfOpt.Flags.NoLogoAnim then return end
+            for _, entry in ipairs(logoLayers) do
+                local lbl = entry.label
+                local def = entry.def
+                local st  = entry.state
+                if not lbl or not lbl.Parent then continue end
+
+                local mv  = def.Movement  or "None"
+                local spd = def.Speed     or 60
+                local amt = def.Amount    or 0
+                local dir = def.Direction or 1
+
+                st.time = st.time + dt
+
+                if st.sprite then
+                    local sprite = st.sprite
+                    sprite.Acc = sprite.Acc + dt
+                    local step = 1 / sprite.Config.FPS
+                    if sprite.Acc > 0.25 then
+                        sprite.Acc = 0.25
+                    end
+                    local moved = false
+                    while sprite.Acc >= step do
+                        sprite.Acc = sprite.Acc - step
+                        sprite.Frame = (sprite.Frame + 1) % sprite.Config.TotalFrames
+                        moved = true
+                    end
+                    if moved then
+                        updateSpriteSheetFrame(sprite, sprite.Frame)
+                    end
+                end
+
+                if mv == "Spin" then
+                    local now    = os.clock()
+                    local inTurbo = st.turboEndTime > 0 and now < st.turboEndTime
+
+                    if inTurbo then
+                        st.speed  = st.turboSpeed
                         st.tSpeed = st.turboSpeed
                     else
                         if (def.Style or "Constant") == "Organic" then
@@ -1021,75 +1120,4 @@ speed  = st.turboSpeed
         task.spawn(function()
             while SubText and SubText.Parent do
                 task.wait(10)
-                if not SubText or not SubText.Parent then break end
-                subtextIdx = (subtextIdx % #SUBTEXT_MESSAGES) + 1
-                local nextText = SUBTEXT_MESSAGES[subtextIdx]
-                if PerfOpt.Flags.NoAnimations or PerfOpt.Flags.NoDecorAnim then
-                    SubText.Text = nextText
-                else
-                    for i = utf8.len(SubText.Text) or #SubText.Text, 0, -2 do
-                        if not SubText.Parent then break end
-                        SubText.MaxVisibleGraphemes = i
-                        task.wait(0.014)
-                    end
-                    SubText.MaxVisibleGraphemes = 0
-                    SubText.Text = nextText
-                    task.wait(0.12)
-                    subPop.Scale = 0.92
-                    TweenService:Create(subPop, TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
-                    for i = 1, utf8.len(nextText) or #nextText do
-                        if not SubText.Parent then break end
-                        SubText.MaxVisibleGraphemes = i
-                        task.wait(0.032)
-                    end
-                end
-                if SubText.Parent then SubText.MaxVisibleGraphemes = -1 end
-            end
-        end)
-    end
-
-    -- Contador online: diseño laureado de la opción 4.
-    local TopBarCounter = mk("Frame", {Parent=TopBar, AnchorPoint=Vector2.new(1,0),
-        Position=UDim2.new(1,-12,0,33), Size=UDim2.fromOffset(104,22),
-        BackgroundColor3=Color3.fromRGB(23,15,28), BackgroundTransparency=0.18,
-        BorderSizePixel=0, Visible=false, ZIndex=9})
-    corner(TopBarCounter, 999)
-    local counterOutline = mk("UIStroke", {Name="CounterOutline", Parent=TopBarCounter, Color=Color3.new(1,1,1), Thickness=1, Transparency=0.10})
-    mk("UIGradient", {Name="CounterGradient", Parent=counterOutline, Color=ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(238,105,187)),
-        ColorSequenceKeypoint.new(0.55, Color3.fromRGB(221,155,218)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(94,214,243))})})
-    local live = mk("Frame", {Name="LiveDot", Parent=TopBarCounter, AnchorPoint=Vector2.new(0.5,0.5),
-        Position=UDim2.new(0,12,0.5,0), Size=UDim2.fromOffset(6,6),
-        BackgroundColor3=Color3.fromRGB(33,229,102), BorderSizePixel=0, ZIndex=11})
-    corner(live, 999)
-    local counterIcon = mk("ImageLabel", {Name="CounterIcon", Parent=TopBarCounter,
-        AnchorPoint=Vector2.new(0.5,0.5), Position=UDim2.new(0,39,0.5,0),
-        Size=UDim2.fromOffset(23,23), BackgroundTransparency=1, Image="rbxassetid://74246983577629",
-        ImageColor3=Color3.new(1,1,1), ScaleType=Enum.ScaleType.Fit, ZIndex=10})
-    mk("Frame", {Name="CounterDivider", Parent=TopBarCounter, AnchorPoint=Vector2.new(0,0.5),
-        Position=UDim2.new(0,57,0.5,0), Size=UDim2.fromOffset(1,12),
-        BackgroundColor3=Color3.fromRGB(210,128,185), BackgroundTransparency=0.18, BorderSizePixel=0, ZIndex=10})
-    local TopBarOnlineLabel = mk("TextLabel", {Parent=TopBarCounter,
-        Size=UDim2.new(1,-64,1,0), Position=UDim2.fromOffset(64,0), BackgroundTransparency=1,
-        Text="0", Font=Enum.Font.GothamBold, TextSize=14, TextColor3=Color3.fromRGB(255,250,255),
-        TextXAlignment=Enum.TextXAlignment.Left, TextTruncate=Enum.TextTruncate.AtEnd, ZIndex=10})
-
-    local isMaximized = false
-    local normalWindowSize = Main.Size
-    local normalWindowPosition = Main.Position
-    local normalWindowAnchorPoint = Main.AnchorPoint
-    local hiddenSiblingStates = {}
-    local closingUI = false
-
-    local function setRobloxCoreVisible(visible)
-        local coreTypes = {
-            Enum.CoreGuiType.Backpack,
-            Enum.CoreGuiType.Chat,
-            Enum.CoreGuiType.Health,
-            Enum.CoreGuiType.PlayerList,
-            Enum.CoreGuiType.EmotesMenu,
-        }
-        for _, coreType in ipairs(coreTypes) do
-            pcall(function()
-                StarterGui:SetCoreGuiEnable
+                if not SubText or not SubText.Parent then bre

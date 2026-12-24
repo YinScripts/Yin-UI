@@ -1,4 +1,8 @@
-        end
+ (" .. n .. ")", "Exception: pick toggle (" .. n .. ")")
+                else
+                    K.L(K.scopeBtn, "🔒 Excepciones por toggle · Premium", "🔒 Per-toggle exceptions · Premium")
+                end
+            end
         end
         function K.SetScope(id)
             K.ED.scope = id
@@ -856,16 +860,15 @@ local function BuildAjustesExtras(Window, AutoTabAjustes, getSlidersHidden, setS
             end
         end
         local aplicando = false
-        local function aplicar(nombre, silencioso)
-            local p = PF.Data.list[nombre]
-            if aplicando or type(p) ~= "table" or type(p.v) ~= "table" then return end
+        local function aplicarValores(vals, alTerminar)
+            if aplicando or type(vals) ~= "table" then return end
             aplicando = true
             task.spawn(function()
                 local mute = PerfOpt.Flags.NoUISounds
                 PerfOpt.Flags.NoUISounds = true
                 local cambiados = 0
                 for i, c in ipairs(controles()) do
-                    local v = p.v[c.key]
+                    local v = vals[c.key]
                     if v ~= nil then
                         local ok, actual = pcall(c.e.GetValue)
                         local igual = ok and (actual == v or (type(v) == "number" and type(actual) == "number" and math.abs(actual - v) < 1e-3))
@@ -878,10 +881,74 @@ local function BuildAjustesExtras(Window, AutoTabAjustes, getSlidersHidden, setS
                 end
                 PerfOpt.Flags.NoUISounds = mute
                 aplicando = false
+                if alTerminar then alTerminar(cambiados) end
+            end)
+        end
+        local function aplicar(nombre, silencioso)
+            local p = PF.Data.list[nombre]
+            aplicarValores(type(p) == "table" and p.v, function(cambiados)
                 if not silencioso or cambiados > 0 then
                     setStatus("Perfil \"" .. nombre .. "\" cargado (" .. cambiados .. " cambios)", "Profile \"" .. nombre .. "\" loaded (" .. cambiados .. " changes)")
                 end
             end)
+        end
+        -- Copia en la nube (23/12): todas las opciones del script más los flotantes que están afuera, con su lugar y su candado.
+        -- Window.NubeOmitir = { ["nombre en español"] = true }: opciones que son una acción del momento y no se copian.
+        local NUBE_FILE = "yyc/nube_op.json"
+        function Window._NubeCapturar()
+            local vals, n, omitir = {}, 0, type(Window.NubeOmitir) == "table" and Window.NubeOmitir or {}
+            for _, c in ipairs(controles()) do
+                local ok, v = pcall(c.e.GetValue)
+                local t = type(v)
+                if ok and not omitir[c.e.NameSpanish] and (t == "boolean" or t == "string" or (t == "number" and v == v and math.abs(v) < 1e15)) then
+                    vals[c.key] = v
+                    n = n + 1
+                end
+            end
+            local fl, gui = {}, Window.ScreenGui
+            local vp = gui.AbsoluteSize
+            for id, f in pairs(Window._Flotantes or {}) do
+                pcall(function()
+                    local afuera, candado, win = f.Get()
+                    if afuera and win and win.Parent and vp.X > 0 and vp.Y > 0 then
+                        local p, s = win.AbsolutePosition - gui.AbsolutePosition, win.AbsoluteSize
+                        fl[id] = { x = math.clamp((p.X + s.X / 2) / vp.X, 0, 1), y = math.clamp((p.Y + s.Y / 2) / vp.Y, 0, 1), l = candado == true }
+                    end
+                end)
+            end
+            return { v = vals, f = fl }, n
+        end
+        local function sacarFlotantes(fl)
+            local mute = PerfOpt.Flags.NoUISounds
+            PerfOpt.Flags.NoUISounds = true
+            for id, p in pairs(fl) do
+                pcall(function()
+                    local f = (Window._Flotantes or {})[id]
+                    if not f or type(p) ~= "table" or type(p.x) ~= "number" or type(p.y) ~= "number" then return end
+                    if not f.Get() then f.Toggle() end
+                    local _, candado, win = f.Get()
+                    if not win then return end
+                    local k = FloatingPillV5.ScaleBase() / 2
+                    win.Position = UDim2.new(math.clamp(p.x, 0, 1), -win.Size.X.Offset * k, math.clamp(p.y, 0, 1), -win.Size.Y.Offset * k)
+                    for _, ft in ipairs(Window.FloatingToggles or {}) do
+                        if ft.Window == win and ft.ClampPosition then ft.ClampPosition() end
+                    end
+                    if (p.l == true) ~= (candado == true) then f.Lock() end
+                end)
+                task.wait()
+            end
+            PerfOpt.Flags.NoUISounds = mute
+        end
+        -- lo recuperado se aplica una sola vez: el archivo se borra antes, así una opción que falle no se repite en cada inicio
+        local function nubePendiente()
+            local d
+            pcall(function()
+                if fs and isfile(NUBE_FILE) then
+                    d = HttpService:JSONDecode(readfile(NUBE_FILE))
+                    if type(delfile) == "function" then delfile(NUBE_FILE) else writefile(NUBE_FILE, "{}") end
+                end
+            end)
+            return type(d) == "table" and type(d.v) == "table" and d or nil
         end
         local function nombreValido(t)
             t = tostring(t or ""):gsub("^%s+", ""):gsub("%s+$", "")
@@ -898,51 +965,4 @@ local function BuildAjustesExtras(Window, AutoTabAjustes, getSlidersHidden, setS
         PF.Box = mk("TextBox", {
             Parent = boxHolder, Size = UDim2.new(1, -24, 1, 0), Position = UDim2.fromOffset(12, 0), BackgroundTransparency = 1,
             Text = "", PlaceholderText = GetText("Nombre del perfil (o pegá uno exportado)", "Profile name (or paste an exported one)"),
-            TextColor3 = Theme.Text, PlaceholderColor3 = Theme.TextDim, Font = Enum.Font.GothamMedium, TextSize = 13,
-            TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false, ZIndex = 10,
-        })
-        PF.Box:SetAttribute("ThemeTextRole", "Text")
-        PF.Rows = mk("Frame", { Parent = page, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, ZIndex = 9 })
-        mk("UIListLayout", { Parent = PF.Rows, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder })
-        local function pintar()
-            for _, ch in ipairs(PF.Rows:GetChildren()) do if ch:IsA("GuiObject") then ch:Destroy() end end
-            local nombres = {}
-            for n in pairs(PF.Data.list) do nombres[#nombres + 1] = n end
-            table.sort(nombres, function(a, b) return (PF.Data.list[a].t or 0) > (PF.Data.list[b].t or 0) end)
-            if #nombres == 0 then
-                local l = mk("TextLabel", { Parent = PF.Rows, Size = UDim2.new(1, 0, 0, 22), BackgroundTransparency = 1, ZIndex = 10,
-                    Text = GetText("Todavía no hay perfiles: escribí un nombre y tocá Guardar.", "No profiles yet: type a name and tap Save."),
-                    TextColor3 = Theme.TextDim, Font = Enum.Font.GothamMedium, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left })
-                l:SetAttribute("ThemeTextRole", "TextDim")
-            end
-            for i, n in ipairs(nombres) do
-                local p = PF.Data.list[n]
-                local sel = PF.Sel == n
-                local b = mk("TextButton", { Parent = PF.Rows, LayoutOrder = i, Size = UDim2.new(1, 0, 0, 40), Text = "", AutoButtonColor = false,
-                    BackgroundColor3 = sel and Theme.Accent or Theme.Secondary, BackgroundTransparency = sel and 0.75 or 0, ZIndex = 10 })
-                b:SetAttribute("ThemeRole", sel and "Accent" or "Secondary")
-                corner(b, 10)
-                stroke(b, sel and Theme.Accent or Theme.Stroke, sel and 1.4 or 1, sel and 0.2 or 0.6)
-                local t1 = mk("TextLabel", { Parent = b, Position = UDim2.fromOffset(12, 4), Size = UDim2.new(1, -24, 0, 18), BackgroundTransparency = 1, ZIndex = 11,
-                    Text = (PF.Data.auto == n and "⭐ " or "") .. n, TextColor3 = Theme.Text, Font = Enum.Font.GothamBold, TextSize = 13,
-                    TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd })
-                t1:SetAttribute("ThemeTextRole", "Text")
-                local fecha = p.t and os.date("%d/%m %H:%M", p.t) or ""
-                local t2 = mk("TextLabel", { Parent = b, Position = UDim2.fromOffset(12, 21), Size = UDim2.new(1, -24, 0, 14), BackgroundTransparency = 1, ZIndex = 11,
-                    Text = fecha .. " · " .. tostring(p.n or 0) .. GetText(" opciones", " options") .. (PF.Data.auto == n and GetText(" · se carga al iniciar", " · loads on start") or ""),
-                    TextColor3 = Theme.TextDim, Font = Enum.Font.GothamMedium, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Left })
-                t2:SetAttribute("ThemeTextRole", "TextDim")
-                b.MouseButton1Click:Connect(function()
-                    playSound(Sounds.Click, 0.4)
-                    PF.Sel = n
-                    PF.Box.Text = n
-                    pintar()
-                end)
-            end
-        end
-        PF.Status = AutoTabAjustes:CreateLabel("Elegí un perfil de la lista o creá uno nuevo.", "Pick a profile from the list or create a new one.", 11)
-        local function elegido()
-            local n = nombreValido(PF.Box.Text)
-            if n ~= "" and PF.Data.list[n] then return n end
-            return PF.Sel
-  
+            TextColor3 = Theme.Text, PlaceholderColor3 = Theme.TextDim, Font = Enum.Font.Gotham

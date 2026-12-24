@@ -1,4 +1,85 @@
-MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
+Max > sMin) and ((sValue - sMin) / (sMax - sMin)) or 0
+                    task.defer(function() updateSliderVisual(initialPct) end)
+
+                    local sDragging = false
+
+                    local function applyDragAt(inputPos)
+                        local relativeX = inputPos.X - STrack.AbsolutePosition.X
+                        local trackWidth = STrack.AbsoluteSize.X
+                        if trackWidth <= 0 then return end
+                        local percentage = math.clamp(relativeX / trackWidth, 0, 1)
+                        updateSliderVisual(percentage)
+                        local newVal = sMin + (sMax - sMin) * percentage
+                        SValueLabel.Text = tostring(math.floor(newVal * 100) / 100)
+                        if _linkedSliderRef.Set then
+                            _linkedSliderRef.Set(newVal)
+                        end
+                    end
+
+                    local function beginDrag(input)
+                        if input.UserInputType == Enum.UserInputType.MouseButton1
+                        or input.UserInputType == Enum.UserInputType.Touch then
+                            sDragging = true
+                            applyDragAt(input.Position)
+                        end
+                    end
+                    STrack.InputBegan:Connect(beginDrag)
+                    SThumb.InputBegan:Connect(beginDrag)
+
+                    track(UserInputService.InputChanged:Connect(function(input)
+                        if sDragging and (input.UserInputType == Enum.UserInputType.MouseMovement
+                        or input.UserInputType == Enum.UserInputType.Touch) then
+                            applyDragAt(input.Position)
+                        end
+                    end))
+
+                    track(UserInputService.InputEnded:Connect(function(input)
+                        if sDragging and (input.UserInputType == Enum.UserInputType.MouseButton1
+                        or input.UserInputType == Enum.UserInputType.Touch) then
+                            sDragging = false
+                            playSound(Sounds.Click, 0.5)
+                        end
+                    end))
+                end
+
+                local function updateFloatVisual(instant)
+                    if Window._JellyState then pcall(Window._JellyState, FloatingWindow, state, instant == true) end
+                    if pillV5 then
+                        pillV5.Apply(state, instant == true)
+                        FloatingPillV5.Studio.Paint(FloatingWindow, state, instant == true)
+                        return
+                    end
+                    if state then
+                        TweenService:Create(FloatingWindow, TweenInfo.new(0.15),
+                            {BackgroundColor3 = Theme.ToggleOn}):Play()
+                    else
+                        TweenService:Create(FloatingWindow, TweenInfo.new(0.15),
+                            {BackgroundColor3 = Theme.Secondary}):Play()
+                    end
+                    FloatingPillV5.Studio.Paint(FloatingWindow, state, instant == true)
+                end
+                updateFloatVisual(true)
+
+                local dragging = false
+                local dragStart, startPos
+                local dragMoved = false
+
+                local FloatClick = mk("TextButton", {
+                    Parent = FloatingWindow,
+                    Size = UDim2.new(1, 0, 1, 0),
+                    BackgroundTransparency = 1,
+                    Text = "",
+                    AutoButtonColor = false,
+                    Active = true,
+                    Selectable = false,
+                    ZIndex = 6
+                })
+
+                -- mantener 1 s: abre la rueda de la sección (el clic de ese toque no cambia el toggle)
+                local holdToken, radialFired = 0, false
+                local holdScale = mk("UIScale", { Scale = FloatingPillV5.ScaleBase() }, FloatingWindow)
+                FloatClick.InputBegan:Connect(function(input)
+                    if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
                     holdToken = holdToken + 1
                     local token, t0, from = holdToken, os.clock(), input.Position
                     radialFired = false
@@ -149,6 +230,9 @@ MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
             end
             DetachBtn.MouseButton1Click:Connect(toggleFloating)
             PinBtn.MouseButton1Click:Connect(toggleLock)
+            Window._Flotantes[favId] = {
+                Get = function() return isFloating, isLocked, FloatingWindow end, Toggle = toggleFloating, Lock = toggleLock,
+            }
 
             syncFavoriteRow()
 
@@ -607,6 +691,9 @@ MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
             end
             DetachBtn.MouseButton1Click:Connect(toggleFloating)
             PinBtn.MouseButton1Click:Connect(toggleLock)
+            Window._Flotantes["combo::" .. nameSpanish .. "::" .. textSpanish] = {
+                Get = function() return isFloating, isLocked, FloatingWindow end, Toggle = toggleFloating, Lock = toggleLock,
+            }
 
             Window.ComboSlot = {
                 Holder = Holder,
@@ -861,116 +948,4 @@ MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
             end
 
             Click.MouseEnter:Connect(function()
-                TweenService:Create(Holder,
-                    TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-                    {BackgroundTransparency = Holder:GetAttribute("OptionCardV5") and 0.04 or RowKit.HOVER}):Play()
-            end)
-            Click.MouseLeave:Connect(function()
-                TweenService:Create(Holder,
-                    TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-                    {BackgroundTransparency = Holder:GetAttribute("OptionCardV5") and 0.08 or RowKit.IDLE}):Play()
-            end)
-
-            Click.MouseButton1Click:Connect(function()
-                state = not state
-                playSound(Sounds.Click, 0.5)
-                RowKit.Press(Holder)
-                applyVisual(state, true)
-                pcall(cb, state)
-            end)
-
-            -- registro para la rueda de los toggles flotantes: nombre, estado y "tocar" (igual que el clic)
-            Window._ToggleFns = Window._ToggleFns or setmetatable({}, { __mode = "k" })
-            Window._ToggleFns[Holder] = {
-                Name = function() return GetText(textSpanish, textEnglish) end,
-                Get = function() return state end,
-                Flip = function()
-                    state = not state
-                    playSound(Sounds.Click, 0.5)
-                    applyVisual(state, true)
-                    pcall(cb, state)
-                end,
-            }
-
-            resetScrollTop(TabPage)
-
-            if not isMirror then
-                Window._RegisterGlobalOption(self, {
-                    Id = nameSpanish .. "::" .. textSpanish,
-                    NameSpanish = textSpanish,
-                    NameEnglish = textEnglish,
-                    Holder = Holder,
-                    Kind = "Toggle",
-                    -- perfiles de configuración: leer y aplicar (aplica = igual que tocarlo)
-                    GetValue = function() return state end,
-                    SetValue = function(v)
-                        v = v == true
-                        if v ~= state then
-                            state = v
-                            applyVisual(state, false)
-                            pcall(cb, state)
-                        end
-                    end,
-                })
-            end
-
-            return {
-                SetValue = function(value)
-                    state = value
-                    playSound(Sounds.Click, 0.3)
-                    applyVisual(state, true)
-                end,
-                GetValue = function()
-                    return state
-                end,
-                Holder = Holder,
-                Switch = Switch,
-                Click = Click
-            }
-        end
-
-        function Tab:CreateDropdown(textSpanish, textEnglish, options, default, callback)
-            options = options or {}
-            local displayText = GetText(textSpanish, textEnglish)
-            local selected = default
-
-            local function selectedDisplay()
-                return selected or GetText("Elegí una opción", "Pick an option")
-            end
-
-            local Holder = mk("Frame", {
-                Parent = TabPage,
-                Size = UDim2.new(1, 0, 0, 64),
-                BackgroundColor3 = Theme.Secondary,
-                BackgroundTransparency = 0.78,
-                ZIndex = 9
-            })
-            Holder:SetAttribute("ThemeRole", "Secondary")
-            corner(Holder, 10)
-            stroke(Holder, Theme.Stroke, 1, 0.55)
-
-            local AccentBar = mk("Frame", {
-                Parent = Holder,
-                Size = UDim2.new(0, 3, 0, 36),
-                Position = UDim2.new(0, 10, 0.5, -18),
-                BackgroundColor3 = Theme.AccentOff,
-                ZIndex = 10
-            })
-            AccentBar:SetAttribute("ThemeRole", "AccentOff")
-            corner(AccentBar, 999)
-
-            local LabelTxt = mk("TextLabel", {
-                Parent = Holder,
-                Size = UDim2.new(1, -140, 0, 22),
-                Position = UDim2.new(0, 22, 0, 13),
-                BackgroundTransparency = 1,
-                Text = displayText,
-                TextColor3 = Theme.Text,
-                Font = Enum.Font.GothamBlack,
-                TextSize = 15,
-                TextXAlignment = Enum.TextXAlignment.Left,
-                TextTruncate = Enum.TextTruncate.AtEnd,
-                ZIndex = 10
-            })
-            LabelTxt:SetAttribute("ThemeTextRole", "Text")
-          
+                TweenService:Crea
