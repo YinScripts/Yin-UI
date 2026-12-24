@@ -15,5 +15,5 @@ return {Name="Pumpkin Patrol",Variants={{Len=1133,Tracks={R="0,0,-30,-176,-111,-
 {"ParticleEmitter","FrontSmoke",11,{Texture="rbxassetid://1084987899",Rate=1,Lifetime=NumberRange.new(15,15),Speed=NumberRange.new(0.1,0.1),Size=NS{{0,0,0},{1,0.816327,0}},Transparency=NS{{0,1,0},{0.504078,0.96875,0},{1,1,0}},Color=CS{{0,255,214,143},{1,255,214,143}},LightEmission=0.5,ZOffset=1,Drag=2.25,SpreadAngle=Vector2.new(360,360),LockedToPart=true},{}},
 {"ParticleEmitter","Back",11,{Texture="rbxassetid://1084987899",Rate=1,Lifetime=NumberRange.new(15,15),Speed=NumberRange.new(0.1,0.1),Size=NS{{0,0,0},{1,1.07143,0}},Transparency=NS{{0,1,0},{0.510604,0.95625,0.04375},{1,1,0}},Color=CS{{0,255,185,114},{1,255,185,114}},LightEmission=0.5,ZOffset=-1,Drag=2.25,SpreadAngle=Vector2.new(360,360),LockedToPart=true},{}},
 {"ParticleEmitter","Shine",11,{Texture="rbxassetid://13877773941",Rate=1,Lifetime=NumberRange.new(3,3),Speed=NumberRange.new(0,0),Size=NS{{0,0.306123,0},{1,1.22449,0}},Transparency=NS{{0,1,0},{0.858075,0.9,0.03125},{1,1,0}},Color=CS{{0,255,218,172},{1,255,218,172}},LightEmission=1,RotSpeed=NumberRange.new(-10,10),LockedToPart=true},{}},
-{"SurfaceAppearance","SurfaceAppearance",1,{ColorMap="rbxassetid://123167241641082",MetalnessMap="rbxassetid://13117348029"},{}},
+{"Folder","SurfaceAppearance",1,{},{}},
 }}}}}}

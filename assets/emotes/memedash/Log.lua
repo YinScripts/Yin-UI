@@ -1,7 +1,7 @@
 -- Timber (MemeDash). Generado por generador/memedash de Modelos3DGuia. Pistas: ms,quieto,x,y,z,qx,qy,qz,qw (milesimas) de las uniones R6 de Evade
 local V,C,RGB,NS,CS=...
 return {Name="Timber",Variants={{Len=0,Tracks={R="0,0,0,192,0,-707,0,0,707",H="0,0,0,0,0,62,704,62,704",LA="0,0,0,387,-640,962,-84,23,258",RA="0,0,0,387,-640,962,84,-23,258",LL="0,0,-808,616,-1184,-173,-15,-86,981",RL="0,0,808,616,-1184,-173,15,86,981"},Props={{Part="HumanoidRootPart",C0=C(-8.028e-07,-1.9997,-0.0349129,-4.60148e-05,4.014e-07,1,0.0174565,0.999848,4.01916e-07,-0.999848,0.0174565,-4.60148e-05),Root=1,Nodes={
-{"MeshPart","Object",0,{TextureID="rbxassetid://5123577014",Size=V(14.1299,3.76742,4.89951),CFrame=C(0,0,0)},{Mesh="5547038757"}},
+{"MeshPart","Object",0,{TextureID="rbxassetid://5127683646",Size=V(14.1299,3.76742,4.89951),CFrame=C(0,0,0)},{Mesh="5547038757"}},
 {"Attachment","Attach",1,{CFrame=C(0,2,0,-4.60148e-05,0.0174565,-0.999848,4.014e-07,0.999848,0.0174565,1,4.01916e-07,-4.60148e-05)},{}},
 {"Attachment","1(1)",1,{CFrame=C(-11.5216,-1.50981,0,1,0,-0,0,0,1,0,-1,0)},{}},
 {"Attachment","1",1,{CFrame=C(7.37793,-1.50981,0,1,0,-0,0,0,1,0,-1,0)},{}},
@@ -18,7 +18,7 @@ return {Name="Timber",Variants={{Len=0,Tracks={R="0,0,0,192,0,-707,0,0,707",H="0
 {"Beam","",4,{Texture="rbxassetid://16892453445",Width0=7,Width1=25,Color=CS{{0,128,217,255},{1,128,217,255}},Transparency=NS{{0,1,0},{0.142151,0.18125,0},{1,1,0}},Brightness=3},{Attachment0=4,Attachment1=3}},
 {"Beam","",4,{Texture="rbxassetid://12251461261",Width0=7,Width1=15,Color=CS{{0,128,217,255},{1,128,217,255}},Transparency=NS{{0,1,0},{0.142151,0.18125,0},{1,1,0}},Brightness=3},{Attachment0=4,Attachment1=3}},
 {"Beam","",4,{Texture="rbxassetid://9988507605",Width0=7,Width1=15,Color=CS{{0,128,217,255},{1,128,217,255}},Transparency=NS{{0,1,0},{0.142151,0.18125,0},{1,1,0}},Brightness=3},{Attachment0=4,Attachment1=3}},
-{"SurfaceAppearance","SurfaceAppearance",1,{ColorMap="rbxassetid://5127683646",NormalMap="rbxassetid://5123581084",RoughnessMap="rbxassetid://5123578842"},{}},
+{"Folder","SurfaceAppearance",1,{},{}},
 {"Part","particle",1,{Size=V(2,1,2),Transparency=1,CastShadow=false,CFrame=C(7.02216,-1.60477,-2.02814)},{}},
 {"Weld","Object",19,{C1=C(7.02216,-1.60477,-2.02814)},{Part0=19,Part1=1}},
 {"Weld","Part",19,{C1=C(0.777405,0.137359,-2.02814)},{Part0=19,Part1=35}},
