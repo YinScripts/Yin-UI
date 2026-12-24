@@ -168,6 +168,7 @@ local function BuildAjustesExtras(Window, AutoTabAjustes, getSlidersHidden, setS
             v = math.clamp(math.floor(v / STEP + 0.5) * STEP, MIN, MAX)
             v = math.floor(v * 100 + 0.5) / 100
             if v == actual then return end
+            local dif = (v - actual) / 2
             actual = v
             SavedConfig.FloatingToggleScale = v
             pintar()
@@ -178,8 +179,12 @@ local function BuildAjustesExtras(Window, AutoTabAjustes, getSlidersHidden, setS
                     end
                 end
             end
-            -- al agrandarlos, que no se salgan de la pantalla
+            -- crecen desde el centro (así coincide con el lugar guardado por el candado) y no se salen de la pantalla
             for _, ft in ipairs(Window.FloatingToggles or {}) do
+                local win = ft.Window
+                if win and win.Parent and win:GetAttribute("YYFloatScale") then
+                    win.Position = win.Position - UDim2.fromOffset(win.Size.X.Offset * dif, win.Size.Y.Offset * dif)
+                end
                 if ft.ClampPosition then pcall(ft.ClampPosition) end
             end
         end
@@ -521,6 +526,7 @@ local function BuildAjustesExtras(Window, AutoTabAjustes, getSlidersHidden, setS
                         if ft.Window == win and ft.ClampPosition then ft.ClampPosition() end
                     end
                     if (p.l == true) ~= (candado == true) then f.Lock() end
+                    if p.l == true then FloatPos.Save(id, win, Window.ScreenGui) end
                 end)
                 task.wait()
             end
