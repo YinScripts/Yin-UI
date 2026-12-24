@@ -1,4 +1,114 @@
-lampPosition)
+     if capture then
+            if input.UserInputType == Enum.UserInputType.Keyboard then
+                if input.KeyCode == Enum.KeyCode.Escape then
+                    capture.Capturing = false
+                    Window._keybindCapture = nil
+                    updateKeybindButton(capture)
+                elseif input.KeyCode ~= Enum.KeyCode.Unknown then
+                    capture.SetKey(input.KeyCode.Name)
+                end
+            end
+            return
+        end
+
+        if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
+        if input.KeyCode == Enum.KeyCode.Unknown then return end
+
+        local focusedTextBox = nil
+        pcall(function()
+            focusedTextBox = UserInputService:GetFocusedTextBox()
+        end)
+        if focusedTextBox then return end
+
+        local keyName = input.KeyCode.Name
+        for _, entry in pairs(Window.Keybinds) do
+            if entry.KeyName == keyName and type(entry.Activate) == "function" then
+                task.spawn(function()
+                    pcall(entry.Activate)
+                end)
+                break
+            end
+        end
+    end))
+
+    pcall(function()
+        Window.BackgroundVideo = mk("VideoFrame", {
+            Name = "BackgroundVideo",
+            Parent = ContentArea,
+            AnchorPoint = Vector2.new(0, 0.5),
+            Position = UDim2.new(0, 0, 0.5, 0),
+            Size = UDim2.new(1, 15, 1, 30),
+            BackgroundTransparency = 1,
+            Video = "",
+            Looped = true,
+            Playing = false,
+            Volume = 0,
+            Visible = false,
+            Active = false,
+            ZIndex = 5,
+        })
+        corner(Window.BackgroundVideo, 8)
+    end)
+    Window.VideoBackgroundSupported = Window.BackgroundVideo ~= nil
+
+    Window.ApplyFloatingStyle = function()
+        local isCircleStyle = (SavedConfig.FloatingToggleStyle or "Pill") == "Circle"
+        local floatW = isCircleStyle and 64 or 200
+        local floatH = isCircleStyle and 64 or 36
+
+        for _, floatData in ipairs(Window.FloatingToggles or {}) do
+            local win = floatData and floatData.Window
+            if win and win.Parent and win:GetAttribute("SupportsFloatStyle") and not win:GetAttribute("YYPillV5") then
+                local winHasLinkedSlider = win:GetAttribute("HasLinkedSlider")
+                local thisFloatW = winHasLinkedSlider and 200 or floatW
+                local thisFloatH = winHasLinkedSlider and (36 + 40) or floatH
+                local thisIsCircle = isCircleStyle and not winHasLinkedSlider
+
+                local curCenterX = win.Position.X.Offset + win.Size.X.Offset / 2
+                local curCenterY = win.Position.Y.Offset + win.Size.Y.Offset / 2
+
+                win.Size = UDim2.fromOffset(thisFloatW, thisFloatH)
+                win.Position = UDim2.new(
+                    win.Position.X.Scale, curCenterX - thisFloatW / 2,
+                    win.Position.Y.Scale, curCenterY - thisFloatH 
+/ 2
+                )
+                win.BackgroundTransparency = thisIsCircle and 0.55 or 0.30
+
+                local existingGradient = win:FindFirstChildOfClass("UIGradient")
+                if thisIsCircle then
+                    if existingGradient then existingGradient:Destroy() end
+                elseif not existingGradient then
+                    mk("UIGradient", {
+                        Color = ColorSequence.new({
+                            ColorSequenceKeypoint.new(0,   Color3.fromRGB(180, 185, 200)),
+                            ColorSequenceKeypoint.new(0.5, Color3.fromRGB(240, 243, 250)),
+                            ColorSequenceKeypoint.new(1,   Color3.fromRGB(180, 185, 200)),
+                        }),
+                        Transparency = NumberSequence.new({
+                            NumberSequenceKeypoint.new(0,   0.45),
+                            NumberSequenceKeypoint.new(0.5, 0.15),
+                            NumberSequenceKeypoint.new(1,   0.45),
+                        }),
+                        Rotation = 90,
+                    }, win)
+                end
+
+                local existingStroke = win:FindFirstChildOfClass("UIStroke")
+                if existingStroke then
+                    existingStroke.Thickness = thisIsCircle and 3 or 2.5
+                end
+
+                local label = win:FindFirstChildOfClass("TextLabel")
+                if label and not winHasLinkedSlider then
+                    label.Size = thisIsCircle and UDim2.new(1, -24, 1, -24) or UDim2.new(1, -24, 1, 0)
+                    label.Position = thisIsCircle and UDim2.new(0, 12, 0, 12) or UDim2.new(0, 12, 0, 0)
+                    label.TextSize = thisIsCircle and 11 or 21
+                    label.TextWrapped = thisIsCircle
+                    label.TextTruncate = thisIsCircle and Enum.TextTruncate.None or Enum.TextTruncate.AtEnd
+                end
+                if floatData.ClampPosition then
+                    pcall(floatData.ClampPosition)
                 end
             end
         end
@@ -854,103 +964,4 @@ lampPosition)
                 BackgroundTransparency = 1,
                 BorderSizePixel = 0,
                 ScrollBarThickness = 0,
-                ScrollingDirection = Enum.ScrollingDirection.X,
-                AutomaticCanvasSize = Enum.AutomaticSize.X,
-                CanvasSize = UDim2.new(0, 0, 0, 0),
-                ZIndex = 9,
-            }, Bar)
-            mk("UIListLayout", {
-                FillDirection = Enum.FillDirection.Horizontal,
-                Padding = UDim.new(0, 4),
-                SortOrder = Enum.SortOrder.LayoutOrder,
-                VerticalAlignment = Enum.VerticalAlignment.Center,
-            }, Scroll)
-
-            local buttons, selected, applying = {}, nil, false
-            local count = #segments
-            local function apply()
-                if not selected or applying then return end
-                applying = true
-                local pool = {}
-                for _, ch in ipairs(TabPage:GetChildren()) do pool[#pool + 1] = ch end
-                for _, ch in ipairs(parked:GetChildren()) do pool[#pool + 1] = ch end
-                for _, ch in ipairs(pool) do
-                    if ch ~= Bar and ch:IsA("GuiObject") then
-                        local ok, id = pcall(assign, ch)
-                        local show = (not ok) or id == nil or id == selected
-                        local target = show and TabPage or parked
-                        if ch.Parent ~= target then ch.Parent = target end
-                    end
-                end
-                applying = false
-            end
-            local function paint()
-                for id, b in pairs(buttons) do
-                    local on = id == selected
-                    TweenService:Create(b, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-                        { BackgroundTransparency = on and 0.05 or 1, TextTransparency = on and 0 or 0.4 }):Play()
-                end
-            end
-            local function choose(id)
-                selected = id
-                paint()
-                apply()
-                TabPage.CanvasPosition = Vector2.new(0, 0)
-            end
-            -- SetSegments (Favoritos): la lista de secciones se puede rehacer sin crear otra barra
-            local function buildButtons(list)
-            for _, old in pairs(buttons) do pcall(function() old:Destroy() end) end
-            buttons = {}
-            segments = list or {}
-            count = #segments
-            for i, seg in ipairs(segments) do
-                local fits = count > 0 and count <= 4
-                local b = mk("TextButton", {
-                    Name = "Seg_" .. tostring(seg.Id),
-                    LayoutOrder = i,
-                    AutoButtonColor = false,
-                    Size = fits and UDim2.new(1 / count, -4 + 4 / count, 1, 0) or UDim2.new(0, 104, 1, 0),
-                    BackgroundColor3 = Theme.Background,
-                    BackgroundTransparency = 1,
-                    BorderSizePixel = 0,
-                    Text = GetText(seg.Es or tostring(seg.Id), seg.En or seg.Es or tostring(seg.Id)),
-                    TextColor3 = Theme.Text,
-                    TextTransparency = 0.4,
-                    TextScaled = true,
-                    Font = Enum.Font.GothamBold,
-                    ZIndex = 10,
-                }, Scroll)
-                b:SetAttribute("ThemeRole", "Background")
-                b:SetAttribute("ThemeTextRole", "Text")
-                if seg.Es then b:SetAttribute("TextSpanish", seg.Es) end
-                if seg.En then b:SetAttribute("TextEnglish", seg.En) end
-                mk("UITextSizeConstraint", { MaxTextSize = 14, MinTextSize = 9 }, b)
-                local segPad = mk("UIPadding", {
-                    PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8),
-                    PaddingTop = UDim.new(0, 7), PaddingBottom = UDim.new(0, 7),
-                }, b)
-                -- ícono navideño de la sección (solo tema Navidad; ver Window._SegNavIconNames)
-                local navName = Window._SegNavIconNames and Window._SegNavIconNames[seg.Id]
-                if navName then
-                    local navImg = mk("ImageLabel", {
-                        Name = "YYSegIcon",
-                        AnchorPoint = Vector2.new(1, 0.5),
-                        Position = UDim2.new(0, -2, 0.5, 0),
-                        Size = UDim2.fromOffset(24, 24),
-                        BackgroundTransparency = 1,
-                        ScaleType = Enum.ScaleType.Fit,
-                        Visible = false,
-                        ZIndex = 11,
-                    }, b)
-                    local item = { img = navImg, pad = segPad, name = navName }
-                    table.insert(Window._SegNavIcons, item)
-                    pcall(Window._RefreshSegIcon, item)
-                end
-                corner(b, 18)
-                stroke(b, Theme.Stroke, 1, 0.75)
-                buttons[seg.Id] = b
-                b.MouseButton1Click:Connect(function() choose(seg.Id) end)
-            end
-            end
-            buildButtons(segments)
-            -- lo que se agregue d
+                Sc

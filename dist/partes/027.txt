@@ -1,4 +1,82 @@
-                          if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+Service.RenderStepped:Connect(function(dt)
+                            if not Viewport.Parent then
+                                HomeAnim.Loop:Disconnect()
+                                return
+                            end
+                            if not TabPage.Visible or PerfOpt.Flags.NoHomeAvatar then return end
+                            animAcc += dt
+                            if animAcc < 1 / 30 then return end
+                            local step = math.min(animAcc, 0.1)
+                            animAcc = 0
+                            if HomeAnim.PlayerCtl then pcall(HomeAnim.PlayerCtl.Step, step) end
+                            if HomeAnim.OwnerCtl then pcall(HomeAnim.OwnerCtl.Step, step) end
+                            if HomeAnim.OwnerAfterStep then pcall(HomeAnim.OwnerAfterStep) end
+                        end)
+                        track(HomeAnim.Loop)
+                    end
+                    HomeAnim.StartLoop = startAnimLoop
+
+                    -- ---------- agarrar al owner con el dedo ----------
+                    -- Proyección propia (la cámara de la vista no está en workspace): FOV vertical + proporción de la vista.
+                    local function camInfo()
+                        local abs = Viewport.AbsoluteSize
+                        local aspect = (abs.X > 0 and abs.Y > 0) and (abs.X / abs.Y) or 0.7
+                        local tanV = math.tan(math.rad((tonumber(Camera.FieldOfView) or 70) / 2))
+                        return abs, aspect, tanV
+                    end
+                    function HomeAnim.SetupOwnerGrab(ctl, env)
+                        -- zona invisible que sigue al owner (encima del área para girar al jugador)
+                        local Grab = mk("TextButton", {
+                            Parent = ViewportWrap,
+                            Name = "OwnerGrab",
+                            Size = UDim2.fromOffset(0, 0),
+                            BackgroundTransparency = 1,
+                            Text = "",
+                            AutoButtonColor = false,
+                            ZIndex = 13,
+                        })
+                        local function project(p)
+                            local abs, aspect, tanV = camInfo()
+                            local cp = Camera.CFrame:PointToObjectSpace(p)
+                            local d = -cp.Z
+                            if d <= 0.01 then return nil end
+                            return Vector2.new((cp.X / (d * tanV * aspect) + 1) / 2 * abs.X, (1 - cp.Y / (d * tanV)) / 2 * abs.Y), d, abs, tanV
+                        end
+                        -- punto de la pantalla -> punto en el plano donde está el owner (z de su lugar)
+                        local function unproject(screen)
+                            local abs, aspect, tanV = camInfo()
+                            if abs.X <= 0 or abs.Y <= 0 then return nil end
+                            local rel = screen - Viewport.AbsolutePosition
+                            local nx, ny = rel.X / abs.X * 2 - 1, 1 - rel.Y / abs.Y * 2
+                            local dir = Camera.CFrame:VectorToWorldSpace(Vector3.new(nx * tanV * aspect, ny * tanV, -1))
+                            local camPos = Camera.CFrame.Position
+                            if math.abs(dir.Z) < 1e-4 then return nil end
+                            local tt = (env.home.Position.Z - camPos.Z) / dir.Z
+                            if tt <= 0 then return nil end
+                            return camPos + dir * tt
+                        end
+                        local function updateGrab()
+                            local piv = env.model:GetPivot()
+                            local sitting = ctl.state == "sit"
+                            local center = piv.Position + Vector3.new(0, sitting and -env.H * 0.2 or 0, 0)
+                            local sp, d, abs, tanV = project(center)
+                            if not sp then return end
+                            local hPx = env.H / (2 * d * tanV) * abs.Y
+                            local w, h = hPx * 0.75, hPx * (sitting and 0.7 or 1)
+                            Grab.Size = UDim2.fromOffset(w, h)
+                            Grab.Position = UDim2.fromOffset(sp.X - w / 2, sp.Y - h / 2)
+                        end
+                        HomeAnim.OwnerAfterStep = updateGrab
+                        updateGrab()
+                        function HomeAnim.OwnerHit(pos)
+                            local a, sz = Grab.AbsolutePosition, Grab.AbsoluteSize
+                            return pos.X >= a.X and pos.X <= a.X + sz.X and pos.Y >= a.Y and pos.Y <= a.Y + sz.Y
+                        end
+                        local holdInput, prevScroll = nil, true
+                        local function screenOf(input) return Vector2.new(input.Position.X, input.Position.Y) end
+                        Grab.InputBegan:Connect(function(input)
+                            if holdInput then return end
+                            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
                                 holdInput = input
                                 prevScroll = TabPage.ScrollingEnabled
                                 TabPage.ScrollingEnabled = false -- que la página no se mueva mientras lo arrastran
@@ -789,103 +867,4 @@
                                 activateVideo()
                             else
                                 markFailure(videoId)
-                                if self._videoConnection then
-                                    pcall(function() self._videoConnection:Disconnect() end)
-                                    self._videoConnection = nil
-                                end
-                                tryNextVideo()
-                            end
-                        end)
-                    end
-
-                    tryNextVideo()
-                else
-                    applyImages()
-                    print("Imagen de fondo actualizada")
-                end
-            end)
-        end
-
-        SavedConfig.CurrentTheme = themeName
-        SaveConfig()
-
-        local themeData = ThemeStore and ThemeStore.Themes and ThemeStore.Themes[themeName]
-        if themeData and themeData.Sound then
-            CurrentClickSound = themeData.Sound
-        elseif ThemeClickSounds[themeName] then
-            CurrentClickSound = ThemeClickSounds[themeName]
-            print("Tema " .. themeName .. " - Sonido de click personalizado activado")
-        else
-            CurrentClickSound = Sounds.Click
-        end
-
-        local autoEffect = (themeData and themeData.Effect) or ThemeAutoEffects[themeName]
-        if autoEffect and autoEffect ~= "Off" then
-            self:SetTextEffect(autoEffect)
-        else
-            self:SetTextEffect("Off")
-        end
-
-        if TopBarArt then
-            pcall(function()
-                local img = (themeData and themeData.TitleBarImage) or ThemeTitleBarImages[themeName] or ""
-                TopBarArt.Image = img
-            end)
-        end
-
-        if TabListArt then
-            pcall(function()
-                local img = (themeData and themeData.TabListImage) or ThemeTabListImages[themeName] or ""
-                TabListArt.Image = img
-                TabList.BackgroundTransparency = Theme.TransparentTabs and 1 or (img ~= "" and 0.5 or 0)
-            end)
-        end
-
-        CurrentTheme = themeName
-
-        buildAnimatedBorder(Main, Theme.Border, UDim.new(0, 10))
-
-        for _, floatData in ipairs(Window.FloatingToggles or {}) do
-            if floatData.Window and floatData.Window.Parent and not floatData.Window:GetAttribute("YYPillV5") then
-                buildAnimatedBorder(floatData.Window, Theme.Border, UDim.new(1, 0), true)
-            end
-        end
-
-        for _, obj in ipairs(TextObjs.mainList()) do -- v16: sin recorrer el chat global
-            if obj:GetAttribute("IsSliderHolder") then
-                buildAnimatedBorder(obj, Theme.Border, UDim.new(0, 12), true)
-            end
-        end
-
-        if self._refreshEffectRows then
-            self._refreshEffectRows()
-        end
-        if self._refreshShaderCustomTheme then
-            self._refreshShaderCustomTheme()
-        end
-    end
-
-    -- Efectos de texto nuevos: cada uno es una función (tiempo -> color). Los usan SetTextEffect y las
-    -- muestras de la pestaña Efectos. Window._TEciclo pasa suave por una lista de colores (sin locales nuevos).
-    Window._TEciclo = function(colores, vel)
-        return function(t)
-            local n = #colores
-            local x = (t * vel) % n
-            local i = math.floor(x)
-            local f = x - i
-            f = f * f * (3 - 2 * f)
-            return colores[i + 1]:Lerp(colores[(i + 1) % n + 1], f)
-        end
-    end
-    Window._TextEffectExtra = {
-        Aurora = Window._TEciclo({Color3.fromRGB(60, 255, 170), Color3.fromRGB(40, 200, 255), Color3.fromRGB(170, 90, 255), Color3.fromRGB(80, 255, 220)}, 0.35),
-        Ocean = Window._TEciclo({Color3.fromRGB(20, 110, 220), Color3.fromRGB(60, 200, 255), Color3.fromRGB(200, 245, 255), Color3.fromRGB(40, 160, 240)}, 0.3),
-        CottonCandy = Window._TEciclo({Color3.fromRGB(255, 170, 220), Color3.fromRGB(255, 255, 255), Color3.fromRGB(150, 215, 255)}, 0.4),
-        Lava = Window._TEciclo({Color3.fromRGB(120, 10, 0), Color3.fromRGB(255, 60, 0), Color3.fromRGB(255, 170, 30), Color3.fromRGB(200, 30, 0)}, 0.55),
-        Galaxy = Window._TEciclo({Color3.fromRGB(110, 60, 255), Color3.fromRGB(40, 120, 255), Color3.fromRGB(255, 90, 200), Color3.fromRGB(200, 170, 255)}, 0.3),
-        Mint = Window._TEciclo({Color3.fromRGB(150, 255, 200), Color3.fromRGB(255, 255, 255), Color3.fromRGB(90, 230, 170)}, 0.35),
-        Vaporwave = Window._TEciclo({Color3.fromRGB(255, 110, 210), Color3.fromRGB(120, 240, 255), Color3.fromRGB(190, 130, 255)}, 0.45),
-        Sakura = Window._TEciclo({Color3.fromRGB(255, 190, 210), Color3.fromRGB(255, 120, 165), Color3.fromRGB(255, 240, 245)}, 0.3),
-        Toxic = Window._TEciclo({Color3.fromRGB(140, 255, 20), Color3.fromRGB(230, 255, 60), Color3.fromRGB(40, 220, 60)}, 0.8),
-        Christmas = Window._TEciclo({Color3.fromRGB(230, 40, 50), Color3.fromRGB(255, 255, 255), Color3.fromRGB(40, 190, 80), Color3.fromRGB(255, 255, 255)}, 0.6),
-        Chrome = Window._TEciclo({Color3.fromRGB(150, 155, 165), Color3.fromRGB(255, 255, 255), Color3.fromRGB(200, 205, 215), Color3.fromRGB(110, 115, 125)}, 0.7),
+                           

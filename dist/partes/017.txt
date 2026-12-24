@@ -1,4 +1,115 @@
-ime=0, turboEndTime=0, turboSpeed=0 },
+speed  = st.turboSpeed
+                        st.tSpeed = st.turboSpeed
+                    else
+                        if (def.Style or "Constant") == "Organic" then
+                            st.tSpeed = spd + math.sin(st.time * 0.8) * (spd * 0.33)
+                            st.speed  = lerpN(st.speed, st.tSpeed, 0.08)
+                        else
+                            st.speed = spd
+                        end
+                    end
+                    st.angle = st.angle + st.speed * dir * dt
+                    lbl.Rotation = st.angle
+
+                elseif mv == "Pulse" then
+                    local sc    = def.Scale or 1.6
+                    local off   = -((sc - 1) / 2)
+                    local scale = 1 + math.sin(st.time * (2 * math.pi / spd)) * ((amt ~= 0 and amt or 12) / 100)
+                    lbl.Size     = UDim2.new(sc * scale, 0, sc * scale, 0)
+                    lbl.Position = UDim2.new(off * scale, 0, off * scale, 0)
+
+                elseif mv == "Orbit" then
+                    local sc     = def.Scale or 1.6
+                    local off    = -((sc - 1) / 2)
+                    local radius = amt ~= 0 and amt or 6
+                    local angle  = st.time * math.rad(spd) * dir
+                    lbl.Position = UDim2.new(off, math.cos(angle) * radius, off, math.sin(angle) * radius)
+
+                elseif mv == "Float" then
+                    local sc  = def.Scale or 1.6
+                    local off = -((sc - 1) / 2)
+                    local oy  = math.sin(st.time * (2 * math.pi / spd)) * (amt ~= 0 and amt or 4)
+                    lbl.Position = UDim2.new(off, 0, off, oy)
+
+                elseif mv == "Shake" then
+                    local sc        = def.Scale or 1.6
+                    local off       = -((sc - 1) / 2)
+                    local intensity = amt ~= 0 and amt or 2
+                    local ox = math.sin(st.time * spd * math.pi * 2 + 0.3) * intensity
+                    local oy = math.cos(st.time * spd * math.pi * 2) * intensity
+                    lbl.Position = UDim2.new(off, ox, off, oy)
+
+                elseif mv == "Fade" then
+                    local maxAlpha = math.clamp(amt ~= 0 and amt or 0.6, 0, 1)
+                    lbl.ImageTransparency = ((math.sin(st.time * (2 * math.pi / spd)) + 1) / 2) * maxAlpha
+                end
+            end
+        end)
+
+        local idleS = iconData.IdleSound
+        if idleS and type(idleS.Id) == "string" and idleS.Id ~= "" then
+            local interval = idleS.Interval or 15
+            local elapsed  = 0
+            logoIdleConn = game:GetService("RunService").Heartbeat:Connect(function(dt)
+                elapsed = elapsed + dt
+                if elapsed >= interval then
+                    elapsed = 0
+                    if not Main or not Main.Visible then
+                        playSound(idleS.Id, idleS.Volume or 0.15)
+                    end
+                end
+            end)
+        end
+
+        if iconData.Eyes then
+            local eyeData  = iconData.Eyes
+            local eyeSize  = eyeData.Size  or 0.09
+            local eyeColor = Color3.fromRGB(255, 255, 255)
+            local eyeZIndex = 38
+
+            local function makeEye(xRel, yRel)
+                local eye = mk("Frame", {
+                    Parent = ToggleButton,
+                    Size = UDim2.new(eyeSize, 0, eyeSize, 0),
+                    Position = UDim2.new(xRel - eyeSize/2, 0, yRel - eyeSize/2, 0),
+                    BackgroundColor3 = eyeColor,
+                    BackgroundTransparency = 1,
+                    BorderSizePixel = 0,
+                    ZIndex = eyeZIndex,
+                })
+                local uc = Instance.new("UICorner")
+                uc.CornerRadius = UDim.new(1, 0)
+                uc.Parent = eye
+
+                local glow = Instance.new("UIStroke")
+                glow.Color = Color3.fromRGB(220, 220, 255)
+                glow.Thickness = 1.5
+                glow.Transparency = 1
+                glow.Parent = eye
+
+                local inner = mk("Frame", {
+                    Parent = eye,
+                    Size = UDim2.new(0.35, 0, 0.35, 0),
+                    Position = UDim2.new(0.12, 0, 0.10, 0),
+                    BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                    BackgroundTransparency = 1,
+                    BorderSizePixel = 0,
+                    ZIndex = eyeZIndex + 1,
+                })
+                local uc2 = Instance.new("UICorner")
+                uc2.CornerRadius = UDim.new(1, 0)
+                uc2.Parent = inner
+
+                return eye, glow, inner
+            end
+
+            local eyeL, glowL, innerL = makeEye(eyeData.X1 or 0.36, eyeData.Y1 or 0.47)
+            local eyeR, glowR, innerR = makeEye(eyeData.X2 or 0.64, eyeData.Y2 or 0.47)
+
+            table.insert(logoLayers, {
+                label = eyeL,
+                def   = { Movement = "None" },
+                state = { angle=0, speed=0, tSpeed=0, time=0, turboEndTime=0, turboSpeed=0 },
             })
             table.insert(logoLayers, {
                 label = eyeR,
@@ -981,141 +1092,4 @@ ime=0, turboEndTime=0, turboSpeed=0 },
         }
         for _, coreType in ipairs(coreTypes) do
             pcall(function()
-                StarterGui:SetCoreGuiEnabled(coreType, visible)
-            end)
-        end
-        pcall(function()
-            StarterGui:SetCore("TopbarEnabled", visible)
-        end)
-    end
-
-    local function setOtherScreenObjectsVisible(visible)
-        if not visible then
-            hiddenSiblingStates = {}
-            for _, child in ipairs(ScreenGui:GetChildren()) do
-                if child:IsA("GuiObject") and child ~= Main and child ~= ShadowFrame then
-                    hiddenSiblingStates[child] = child.Visible
-                    child.Visible = false
-                end
-            end
-        else
-            for child, wasVisible in pairs(hiddenSiblingStates) do
-                if child and child.Parent then
-                    child.Visible = wasVisible
-                end
-            end
-            hiddenSiblingStates = {}
-        end
-    end
-
-    local function applyMaximizedState(maximized)
-        if closingUI or isMaximized == maximized then return end
-        isMaximized = maximized
-
-        if maximized then
-            normalWindowSize = Main.Size
-            normalWindowPosition = Main.Position
-            normalWindowAnchorPoint = Main.AnchorPoint
-
-            ShadowFrame.Visible = false
-            setOtherScreenObjectsVisible(false)
-            setRobloxCoreVisible(false)
-
-            Main.AnchorPoint = Vector2.new(0, 0)
-            Main.Position = UDim2.fromOffset(-3, -3)
-            Main.Size = UDim2.new(1, 6, 1, 6)
-            MainScale.Scale = 1
-
-            local mainCorner = Main:FindFirstChildOfClass("UICorner")
-            if mainCorner then mainCorner.CornerRadius = UDim.new(0, 0) end
-            local topCorner = TopBar:FindFirstChildOfClass("UICorner")
-            if topCorner then topCorner.CornerRadius = UDim.new(0, 0) end
-        else
-            setRobloxCoreVisible(true)
-            setOtherScreenObjectsVisible(true)
-
-            Main.AnchorPoint = normalWindowAnchorPoint
-            Main.Position = normalWindowPosition
-            Main.Size = normalWindowSize
-
-            local mainCorner = Main:FindFirstChildOfClass("UICorner")
-            if mainCorner then mainCorner.CornerRadius = UDim.new(0, 10) end
-            local topCorner = TopBar:FindFirstChildOfClass("UICorner")
-            if topCorner then topCorner.CornerRadius = UDim.new(0, 10) end
-            ShadowFrame.Visible = uiVisible
-        end
-    end
-
-    local uiHidden = false
-    local function hideUI()
-        if uiHidden then
-            uiHidden = false
-            uiVisible = true
-            Main.Visible = true
-            ShadowFrame.Visible = true
-            setRobloxCoreVisible(false)
-            return
-        end
-        uiHidden = true
-        uiVisible = false
-        Main.Visible = false
-        ShadowFrame.Visible = false
-        setRobloxCoreVisible(true)
-    end
-
-    local function shutdownUI()
-        if closingUI then return end
-        closingUI = true
-
-        setRobloxCoreVisible(true)
-        if globalConnections.ShaderRestore then pcall(globalConnections.ShaderRestore) end
-        if BoomboxSound then
-            pcall(function() BoomboxSound:Stop() BoomboxSound:Destroy() end)
-            BoomboxSound = nil
-        end
-        for _, conn in ipairs(globalConnections) do
-            pcall(function() conn:Disconnect() end)
-        end
-        pcall(function() dragonConnection:Disconnect() end)
-        pcall(function() ScreenGui:Destroy() end)
-        if Window and type(Window.OnClose) == "function" then
-            pcall(Window.OnClose)
-        end
-    end
-
-    local WindowControls = mk("Frame", {
-        Name = "WindowControls",
-        AnchorPoint = Vector2.new(1, 0.5),
-        Position = UDim2.new(1, -8, 0, 17),
-        Size = UDim2.fromOffset(0, 30),
-        AutomaticSize = Enum.AutomaticSize.X,
-        BackgroundColor3 = Theme.Secondary,
-        BackgroundTransparency = 0.45,
-        ZIndex = 50,
-    }, TopBar)
-    WindowControls:SetAttribute("ThemeRole", "Secondary")
-    corner(WindowControls, 999)
-    stroke(WindowControls, Theme.Stroke, 1, 0.7)
-    mk("UIPadding", {PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6)}, WindowControls)
-
-    local ControlsLayout = mk("UIListLayout", {
-        FillDirection = Enum.FillDirection.Horizontal,
-        HorizontalAlignment = Enum.HorizontalAlignment.Right,
-        VerticalAlignment = Enum.VerticalAlignment.Center,
-        Padding = UDim.new(0, 4),
-        SortOrder = Enum.SortOrder.LayoutOrder,
-    }, WindowControls)
-
-    local function createWindowControl(name, imageId, order, tooltip)
-        local button = mk("ImageButton", {
-            Name = name,
-            Size = UDim2.fromOffset(28, 28),
-            BackgroundTransparency = 1,
-            Image = "rbxassetid://" .. tostring(imageId),
-            ImageColor3 = Theme.WindowIcon,
-            ScaleType = Enum.ScaleType.Fit,
-            AutoButtonColor = false,
-            LayoutOrder = order,
-            ZIndex = 51,
-        }, WindowControls)
-        button:SetAttrib
+                StarterGui:SetCoreGuiEnable

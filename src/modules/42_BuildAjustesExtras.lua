@@ -104,25 +104,125 @@ local function BuildAjustesExtras(Window, AutoTabAjustes, getSlidersHidden, setS
     FloatingPillV5.Studio.BuildEntry(page, Window)
 
     RowKit.SettingsHeader(page, 91328661401828, "Tamaño de los toggles flotantes", "Floating toggle size",
-        "Más chicos o más grandes; se aplica al instante a los que ya tenés afuera",
-        "Smaller or bigger; applies instantly to the ones already out")
-    RowKit.Segmented(page, {
-        { key = "0.8", es = "Chico",  en = "Small"  },
-        { key = "1",   es = "Normal", en = "Normal" },
-        { key = "1.2", es = "Grande", en = "Large"  },
-        { key = "1.4", es = "Enorme", en = "Huge"   },
-    }, tostring(SavedConfig.FloatingToggleScale or 1), function(value)
-        SavedConfig.FloatingToggleScale = tonumber(value) or 1
-        SaveConfig()
-        local base = FloatingPillV5.ScaleBase()
-        for _, child in ipairs(Window.ScreenGui:GetChildren()) do
-            if child:GetAttribute("YYFloatScale") then
-                for _, s in ipairs(child:GetChildren()) do
-                    if s:IsA("UIScale") then s.Scale = base end
+        "Deslizá para achicarlos o agrandarlos; se ve al instante en los que ya tenés afuera. Tocá el porcentaje para volver a 100%",
+        "Slide to make them smaller or bigger; the ones already out change instantly. Tap the percentage to go back to 100%")
+    -- Barra de tamaño: 50% a 200% de a 5. Se ve en vivo al arrastrar y se guarda al soltar.
+    do
+        local MIN, MAX, STEP = 0.5, 2, 0.05
+        local actual = FloatingPillV5.ScaleBase()
+        local card = mk("Frame", {
+            Parent = page, Size = UDim2.new(1, 0, 0, 52), BackgroundColor3 = Theme.Secondary,
+            BackgroundTransparency = 0.4, BorderSizePixel = 0, ZIndex = 9,
+        })
+        card.Name = "YYFloatSize"
+        card:SetAttribute("ThemeRole", "Secondary")
+        corner(card, 14)
+        stroke(card, Theme.Stroke, 1, 0.6)
+
+        local function botonTam(texto, pos, ancho)
+            local b = mk("TextButton", {
+                Parent = card, Size = UDim2.fromOffset(ancho, 34), Position = pos, AnchorPoint = Vector2.new(0, 0.5),
+                BackgroundColor3 = Theme.Accent, BackgroundTransparency = 0.8, BorderSizePixel = 0, Text = texto,
+                TextColor3 = Theme.Text, Font = Enum.Font.GothamBlack, TextSize = 16, AutoButtonColor = false, ZIndex = 11,
+            })
+            b:SetAttribute("ThemeRole", "Accent")
+            b:SetAttribute("ThemeTextRole", "Text")
+            b:SetAttribute("IgnoreTextEffect", true)
+            corner(b, 11)
+            return b
+        end
+        local menos = botonTam("-", UDim2.new(0, 9, 0.5, 0), 34)
+        local mas = botonTam("+", UDim2.new(1, -101, 0.5, 0), 34)
+        -- el porcentaje también es botón: tocarlo vuelve a 100%
+        local valor = botonTam("100%", UDim2.new(1, -61, 0.5, 0), 52)
+        valor.TextSize = 13
+
+        local zona = mk("TextButton", {
+            Parent = card, Size = UDim2.new(1, -172, 1, 0), Position = UDim2.fromOffset(57, 0),
+            BackgroundTransparency = 1, Text = "", AutoButtonColor = false, ZIndex = 11,
+        })
+        local riel = mk("Frame", {
+            Parent = zona, Size = UDim2.new(1, 0, 0, 6), Position = UDim2.new(0, 0, 0.5, -3),
+            BackgroundColor3 = Theme.AccentOff, BorderSizePixel = 0, ZIndex = 10,
+        })
+        riel:SetAttribute("ThemeRole", "AccentOff")
+        corner(riel, 999)
+        local relleno = mk("Frame", {
+            Parent = riel, Size = UDim2.new(0, 0, 1, 0), BackgroundColor3 = Theme.Accent, BorderSizePixel = 0, ZIndex = 11,
+        })
+        relleno:SetAttribute("ThemeRole", "Accent")
+        corner(relleno, 999)
+        local perilla = mk("Frame", {
+            Parent = riel, Size = UDim2.fromOffset(18, 18), AnchorPoint = Vector2.new(0.5, 0.5),
+            BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 12,
+        })
+        corner(perilla, 999)
+
+        local function pintar()
+            local p = (actual - MIN) / (MAX - MIN)
+            relleno.Size = UDim2.new(p, 0, 1, 0)
+            perilla.Position = UDim2.new(p, 0, 0.5, 0)
+            valor.Text = tostring(math.floor(actual * 100 + 0.5)) .. "%"
+        end
+        local function poner(v)
+            v = math.clamp(math.floor(v / STEP + 0.5) * STEP, MIN, MAX)
+            v = math.floor(v * 100 + 0.5) / 100
+            if v == actual then return end
+            actual = v
+            SavedConfig.FloatingToggleScale = v
+            pintar()
+            for _, child in ipairs(Window.ScreenGui:GetChildren()) do
+                if child:GetAttribute("YYFloatScale") then
+                    for _, s in ipairs(child:GetChildren()) do
+                        if s:IsA("UIScale") then s.Scale = v end
+                    end
                 end
             end
+            -- al agrandarlos, que no se salgan de la pantalla
+            for _, ft in ipairs(Window.FloatingToggles or {}) do
+                if ft.ClampPosition then pcall(ft.ClampPosition) end
+            end
         end
-    end)
+        local function alTocar(b, fn)
+            b.MouseButton1Click:Connect(function()
+                playSound(Sounds.Click, 0.45)
+                poner(fn())
+                SaveConfig()
+            end)
+        end
+        alTocar(menos, function() return actual - STEP end)
+        alTocar(mas, function() return actual + STEP end)
+        alTocar(valor, function() return 1 end)
+
+        zona.InputBegan:Connect(function(input)
+            local touch = input.UserInputType == Enum.UserInputType.Touch
+            if not touch and input.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
+            local scroll = page:IsA("ScrollingFrame") and page or page:FindFirstAncestorWhichIsA("ScrollingFrame")
+            local scrollAntes = scroll and scroll.ScrollingEnabled
+            if scroll then scroll.ScrollingEnabled = false end
+            local function mover(x)
+                poner(MIN + (MAX - MIN) * math.clamp((x - riel.AbsolutePosition.X) / math.max(1, riel.AbsoluteSize.X), 0, 1))
+            end
+            mover(input.Position.X)
+            local c1, c2, c3
+            local function soltar()
+                if not c1 then return end
+                c1:Disconnect() c2:Disconnect() c3:Disconnect()
+                c1 = nil
+                if scroll then scroll.ScrollingEnabled = scrollAntes end
+                playSound(Sounds.Click, 0.45)
+                SaveConfig()
+            end
+            c1 = UserInputService.InputChanged:Connect(function(i)
+                if i == input or (not touch and i.UserInputType == Enum.UserInputType.MouseMovement) then mover(i.Position.X) end
+            end)
+            c2 = UserInputService.InputEnded:Connect(function(i)
+                if i == input or (not touch and i.UserInputType == Enum.UserInputType.MouseButton1) then soltar() end
+            end)
+            c3 = card.Destroying:Connect(soltar)
+        end)
+        pintar()
+    end
 
     -- Flotantes encima de la interfaz (pedido de Nick; por defecto SÍ): los toggles flotantes (y los que llevan slider)
     -- se dibujan arriba de la ventana; antes quedaban abajo y del slider solo se veía el texto. El ScreenGui usa

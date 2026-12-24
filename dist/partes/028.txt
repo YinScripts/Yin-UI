@@ -1,3 +1,103 @@
+     if self._videoConnection then
+                                    pcall(function() self._videoConnection:Disconnect() end)
+                                    self._videoConnection = nil
+                                end
+                                tryNextVideo()
+                            end
+                        end)
+                    end
+
+                    tryNextVideo()
+                else
+                    applyImages()
+                    print("Imagen de fondo actualizada")
+                end
+            end)
+        end
+
+        SavedConfig.CurrentTheme = themeName
+        SaveConfig()
+
+        local themeData = ThemeStore and ThemeStore.Themes and ThemeStore.Themes[themeName]
+        if themeData and themeData.Sound then
+            CurrentClickSound = themeData.Sound
+        elseif ThemeClickSounds[themeName] then
+            CurrentClickSound = ThemeClickSounds[themeName]
+            print("Tema " .. themeName .. " - Sonido de click personalizado activado")
+        else
+            CurrentClickSound = Sounds.Click
+        end
+
+        local autoEffect = (themeData and themeData.Effect) or ThemeAutoEffects[themeName]
+        if autoEffect and autoEffect ~= "Off" then
+            self:SetTextEffect(autoEffect)
+        else
+            self:SetTextEffect("Off")
+        end
+
+        if TopBarArt then
+            pcall(function()
+                local img = (themeData and themeData.TitleBarImage) or ThemeTitleBarImages[themeName] or ""
+                TopBarArt.Image = img
+            end)
+        end
+
+        if TabListArt then
+            pcall(function()
+                local img = (themeData and themeData.TabListImage) or ThemeTabListImages[themeName] or ""
+                TabListArt.Image = img
+                TabList.BackgroundTransparency = Theme.TransparentTabs and 1 or (img ~= "" and 0.5 or 0)
+            end)
+        end
+
+        CurrentTheme = themeName
+
+        buildAnimatedBorder(Main, Theme.Border, UDim.new(0, 10))
+
+        for _, floatData in ipairs(Window.FloatingToggles or {}) do
+            if floatData.Window and floatData.Window.Parent and not floatData.Window:GetAttribute("YYPillV5") then
+                buildAnimatedBorder(floatData.Window, Theme.Border, UDim.new(1, 0), true)
+            end
+        end
+
+        for _, obj in ipairs(TextObjs.mainList()) do -- v16: sin recorrer el chat global
+            if obj:GetAttribute("IsSliderHolder") then
+                buildAnimatedBorder(obj, Theme.Border, UDim.new(0, 12), true)
+            end
+        end
+
+        if self._refreshEffectRows then
+            self._refreshEffectRows()
+        end
+        if self._refreshShaderCustomTheme then
+            self._refreshShaderCustomTheme()
+        end
+    end
+
+    -- Efectos de texto nuevos: cada uno es una función (tiempo -> color). Los usan SetTextEffect y las
+    -- muestras de la pestaña Efectos. Window._TEciclo pasa suave por una lista de colores (sin locales nuevos).
+    Window._TEciclo = function(colores, vel)
+        return function(t)
+            local n = #colores
+            local x = (t * vel) % n
+            local i = math.floor(x)
+            local f = x - i
+            f = f * f * (3 - 2 * f)
+            return colores[i + 1]:Lerp(colores[(i + 1) % n + 1], f)
+        end
+    end
+    Window._TextEffectExtra = {
+        Aurora = Window._TEciclo({Color3.fromRGB(60, 255, 170), Color3.fromRGB(40, 200, 255), Color3.fromRGB(170, 90, 255), Color3.fromRGB(80, 255, 220)}, 0.35),
+        Ocean = Window._TEciclo({Color3.fromRGB(20, 110, 220), Color3.fromRGB(60, 200, 255), Color3.fromRGB(200, 245, 255), Color3.fromRGB(40, 160, 240)}, 0.3),
+        CottonCandy = Window._TEciclo({Color3.fromRGB(255, 170, 220), Color3.fromRGB(255, 255, 255), Color3.fromRGB(150, 215, 255)}, 0.4),
+        Lava = Window._TEciclo({Color3.fromRGB(120, 10, 0), Color3.fromRGB(255, 60, 0), Color3.fromRGB(255, 170, 30), Color3.fromRGB(200, 30, 0)}, 0.55),
+        Galaxy = Window._TEciclo({Color3.fromRGB(110, 60, 255), Color3.fromRGB(40, 120, 255), Color3.fromRGB(255, 90, 200), Color3.fromRGB(200, 170, 255)}, 0.3),
+        Mint = Window._TEciclo({Color3.fromRGB(150, 255, 200), Color3.fromRGB(255, 255, 255), Color3.fromRGB(90, 230, 170)}, 0.35),
+        Vaporwave = Window._TEciclo({Color3.fromRGB(255, 110, 210), Color3.fromRGB(120, 240, 255), Color3.fromRGB(190, 130, 255)}, 0.45),
+        Sakura = Window._TEciclo({Color3.fromRGB(255, 190, 210), Color3.fromRGB(255, 120, 165), Color3.fromRGB(255, 240, 245)}, 0.3),
+        Toxic = Window._TEciclo({Color3.fromRGB(140, 255, 20), Color3.fromRGB(230, 255, 60), Color3.fromRGB(40, 220, 60)}, 0.8),
+        Christmas = Window._TEciclo({Color3.fromRGB(230, 40, 50), Color3.fromRGB(255, 255, 255), Color3.fromRGB(40, 190, 80), Color3.fromRGB(255, 255, 255)}, 0.6),
+        Chrome = Window._TEciclo({Color3.fromRGB(150, 155, 165), Color3.fromRGB(255, 255, 255), Color3.fromRGB(200, 205, 215), Color3.fromRGB(110, 115, 125)}, 0.7),
         Electric = function(t)
             local base = Color3.fromRGB(40, 130, 255):Lerp(Color3.fromRGB(120, 220, 255), (math.sin(t * 4) + 1) / 2)
             if math.sin(t * 23) * math.sin(t * 7.3) > 0.82 then return Color3.new(1, 1, 1) end
@@ -920,108 +1020,4 @@
                     Text = GetText("No hay sliders para exportar todavía.", "There are no sliders to export yet."),
                     TextColor3 = Theme.TextDim,
                     Font = Enum.Font.GothamMedium,
-                    TextSize = 12,
-                    TextWrapped = true,
-                    ZIndex = 503,
-                })
-                Empty:SetAttribute("ThemeTextRole", "TextDim")
-                setBilingual(Empty, "No hay sliders para exportar todavía.", "There are no sliders to export yet.")
-            end
-
-            local rowsUI = {}
-            local function refreshSummary()
-                local total, tabsOn = 0, 0
-                for _, name in ipairs(tabNames) do
-                    if checked[name] then
-                        total = total + (tabCount[name] or 0)
-                        tabsOn = tabsOn + 1
-                    end
-                end
-                BigNum.Text = tostring(total)
-                SumText.Text = GetText("ajustes para exportar", "settings to export")
-                SumSub.Text = GetText(tabsOn .. " de " .. #tabNames .. " pestañas", tabsOn .. " of " .. #tabNames .. " tabs")
-                ExportBtn.BackgroundTransparency = total > 0 and 0 or 0.5
-            end
-
-            local function paintRow(r, animate)
-                local on = checked[r.name]
-                local info = TweenInfo.new(animate and 0.18 or 0, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-                TweenService:Create(r.box, info, {BackgroundColor3 = on and Theme.Accent or Theme.Background, BackgroundTransparency = on and 0 or 0.2}):Play()
-                r.box:SetAttribute("ThemeRole", on and "Accent" or "Background")
-                r.mark.Visible = on
-                r.stroke.Color = on and Theme.Accent or Theme.Stroke
-                r.stroke.Transparency = on and 0.25 or 0.6
-                r.stroke:SetAttribute("ThemeRole", on and "Accent" or "Stroke")
-                r.row.BackgroundTransparency = on and 0.2 or 0.5
-            end
-
-            for i, tabName in ipairs(tabNames) do
-                local Row = mk("Frame", {
-                    Parent = ListScroll,
-                    Size = UDim2.new(1, 0, 0, 46),
-                    BackgroundColor3 = Theme.Secondary,
-                    BackgroundTransparency = 0.2,
-                    BorderSizePixel = 0,
-                    LayoutOrder = i,
-                    ZIndex = 503,
-                })
-                Row:SetAttribute("ThemeRole", "Secondary")
-                corner(Row, 12)
-                local rowStroke = stroke(Row, Theme.Accent, 1.2, 0.25)
-
-                local Box = mk("Frame", {
-                    Parent = Row,
-                    Size = UDim2.fromOffset(22, 22),
-                    Position = UDim2.new(0, 12, 0.5, -11),
-                    BackgroundColor3 = Theme.Accent,
-                    BorderSizePixel = 0,
-                    ZIndex = 504,
-                })
-                corner(Box, 7)
-                stroke(Box, Theme.Stroke, 1, 0.5)
-                local Mark = RowKit.IconAt(Box, STATS_CHECK, 14, UDim2.new(0.5, -7, 0.5, -7), 505, "AccentText")
-
-                local Mono = mk("TextLabel", {
-                    Parent = Row,
-                    Size = UDim2.fromOffset(28, 28),
-                    Position = UDim2.new(0, 44, 0.5, -14),
-                    BackgroundColor3 = Theme.Background,
-                    BackgroundTransparency = 0.25,
-                    Text = string.upper(string.sub(tabName, 1, 1)),
-                    TextColor3 = Theme.Accent,
-                    Font = Enum.Font.GothamBlack,
-                    TextSize = 13,
-                    ZIndex = 504,
-                })
-                Mono:SetAttribute("ThemeRole", "Background")
-                Mono:SetAttribute("ThemeTextRole", "Accent")
-                Mono:SetAttribute("IgnoreTextEffect", true)
-                corner(Mono, 9)
-
-                local RL = mk("TextLabel", {
-                    Parent = Row,
-                    Size = UDim2.new(1, -170, 1, 0),
-                    Position = UDim2.new(0, 82, 0, 0),
-                    BackgroundTransparency = 1,
-                    Text = tabName,
-                    TextColor3 = Theme.Text,
-                    Font = Enum.Font.GothamBold,
-                    TextSize = 13,
-                    TextXAlignment = Enum.TextXAlignment.Left,
-                    TextTruncate = Enum.TextTruncate.AtEnd,
-                    ZIndex = 504,
-                })
-                RL:SetAttribute("ThemeTextRole", "Text")
-
-                local n = tabCount[tabName] or 0
-                local CountChip = mk("TextLabel", {
-                    Parent = Row,
-                    Size = UDim2.new(0, 0, 0, 22),
-                    AutomaticSize = Enum.AutomaticSize.X,
-                    AnchorPoint = Vector2.new(1, 0.5),
-                    Position = UDim2.new(1, -10, 0.5, 0),
-                    BackgroundColor3 = Theme.Accent,
-                    BackgroundTransparency = 0.82,
-                    Text = GetText(n .. (n == 1 and " slider" or " sliders"), n .. (n == 1 and " slider" or " sliders")),
-                    TextColor3 = Theme.Accent,
-                    
+         

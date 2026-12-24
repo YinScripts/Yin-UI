@@ -243,8 +243,13 @@
                     pintar()
                     if nueva then
                         if not anotado then caja.Text = yo.key abrirCodigo(true) end
-                        say("Guardado. Tu código es " .. yo.key .. ". Copialo y guardalo: lo vas a necesitar en otro celular.",
-                            "Saved. Your code is " .. yo.key .. ". Copy it and keep it: you'll need it on another device.", OK)
+                        if type(setclipboard) == "function" and pcall(setclipboard, yo.key) then
+                            say("Guardado. Tu código ya está copiado: " .. yo.key .. ". Pegalo en un lugar seguro, lo vas a necesitar en otro celular.",
+                                "Saved. Your code is already copied: " .. yo.key .. ". Paste it somewhere safe, you'll need it on another device.", OK)
+                        else
+                            say("Guardado. Tu código es " .. yo.key .. ". Copialo y guardalo: lo vas a necesitar en otro celular.",
+                                "Saved. Your code is " .. yo.key .. ". Copy it and keep it: you'll need it on another device.", OK)
+                        end
                     else
                         say("Guardado: " .. cuando(yo.t) .. " · " .. cant .. " opciones", "Saved: " .. cuando(yo.t, true) .. " · " .. cant .. " options", OK)
                     end
@@ -372,7 +377,11 @@
                     poner(perdiBtn, "Perdí mi código", "I lost my code")
                     yo.key = d.key
                     guardarYo()
-                    aceptar(d.key, "Cuenta verificada, tenés un código nuevo.", "Account verified, you have a new code.")
+                    if type(setclipboard) == "function" and pcall(setclipboard, d.key) then
+                        aceptar(d.key, "Cuenta verificada. Tu código nuevo ya está copiado.", "Account verified. Your new code is already copied.")
+                    else
+                        aceptar(d.key, "Cuenta verificada, tenés un código nuevo.", "Account verified, you have a new code.")
+                    end
                 elseif code == 200 then
                     say("Todavía no veo la frase en tu perfil. Roblox puede tardar un minuto en mostrarla.", "I can't see the phrase in your profile yet. Roblox can take a minute to show it.", WARN)
                 elseif code == 410 then

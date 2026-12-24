@@ -1,4 +1,108 @@
-Font = Enum.Font.GothamBlack,
+           TextSize = 12,
+                    TextWrapped = true,
+                    ZIndex = 503,
+                })
+                Empty:SetAttribute("ThemeTextRole", "TextDim")
+                setBilingual(Empty, "No hay sliders para exportar todavía.", "There are no sliders to export yet.")
+            end
+
+            local rowsUI = {}
+            local function refreshSummary()
+                local total, tabsOn = 0, 0
+                for _, name in ipairs(tabNames) do
+                    if checked[name] then
+                        total = total + (tabCount[name] or 0)
+                        tabsOn = tabsOn + 1
+                    end
+                end
+                BigNum.Text = tostring(total)
+                SumText.Text = GetText("ajustes para exportar", "settings to export")
+                SumSub.Text = GetText(tabsOn .. " de " .. #tabNames .. " pestañas", tabsOn .. " of " .. #tabNames .. " tabs")
+                ExportBtn.BackgroundTransparency = total > 0 and 0 or 0.5
+            end
+
+            local function paintRow(r, animate)
+                local on = checked[r.name]
+                local info = TweenInfo.new(animate and 0.18 or 0, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+                TweenService:Create(r.box, info, {BackgroundColor3 = on and Theme.Accent or Theme.Background, BackgroundTransparency = on and 0 or 0.2}):Play()
+                r.box:SetAttribute("ThemeRole", on and "Accent" or "Background")
+                r.mark.Visible = on
+                r.stroke.Color = on and Theme.Accent or Theme.Stroke
+                r.stroke.Transparency = on and 0.25 or 0.6
+                r.stroke:SetAttribute("ThemeRole", on and "Accent" or "Stroke")
+                r.row.BackgroundTransparency = on and 0.2 or 0.5
+            end
+
+            for i, tabName in ipairs(tabNames) do
+                local Row = mk("Frame", {
+                    Parent = ListScroll,
+                    Size = UDim2.new(1, 0, 0, 46),
+                    BackgroundColor3 = Theme.Secondary,
+                    BackgroundTransparency = 0.2,
+                    BorderSizePixel = 0,
+                    LayoutOrder = i,
+                    ZIndex = 503,
+                })
+                Row:SetAttribute("ThemeRole", "Secondary")
+                corner(Row, 12)
+                local rowStroke = stroke(Row, Theme.Accent, 1.2, 0.25)
+
+                local Box = mk("Frame", {
+                    Parent = Row,
+                    Size = UDim2.fromOffset(22, 22),
+                    Position = UDim2.new(0, 12, 0.5, -11),
+                    BackgroundColor3 = Theme.Accent,
+                    BorderSizePixel = 0,
+                    ZIndex = 504,
+                })
+                corner(Box, 7)
+                stroke(Box, Theme.Stroke, 1, 0.5)
+                local Mark = RowKit.IconAt(Box, STATS_CHECK, 14, UDim2.new(0.5, -7, 0.5, -7), 505, "AccentText")
+
+                local Mono = mk("TextLabel", {
+                    Parent = Row,
+                    Size = UDim2.fromOffset(28, 28),
+                    Position = UDim2.new(0, 44, 0.5, -14),
+                    BackgroundColor3 = Theme.Background,
+                    BackgroundTransparency = 0.25,
+                    Text = string.upper(string.sub(tabName, 1, 1)),
+                    TextColor3 = Theme.Accent,
+                    Font = Enum.Font.GothamBlack,
+                    TextSize = 13,
+                    ZIndex = 504,
+                })
+                Mono:SetAttribute("ThemeRole", "Background")
+                Mono:SetAttribute("ThemeTextRole", "Accent")
+                Mono:SetAttribute("IgnoreTextEffect", true)
+                corner(Mono, 9)
+
+                local RL = mk("TextLabel", {
+                    Parent = Row,
+                    Size = UDim2.new(1, -170, 1, 0),
+                    Position = UDim2.new(0, 82, 0, 0),
+                    BackgroundTransparency = 1,
+                    Text = tabName,
+                    TextColor3 = Theme.Text,
+                    Font = Enum.Font.GothamBold,
+                    TextSize = 13,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    TextTruncate = Enum.TextTruncate.AtEnd,
+                    ZIndex = 504,
+                })
+                RL:SetAttribute("ThemeTextRole", "Text")
+
+                local n = tabCount[tabName] or 0
+                local CountChip = mk("TextLabel", {
+                    Parent = Row,
+                    Size = UDim2.new(0, 0, 0, 22),
+                    AutomaticSize = Enum.AutomaticSize.X,
+                    AnchorPoint = Vector2.new(1, 0.5),
+                    Position = UDim2.new(1, -10, 0.5, 0),
+                    BackgroundColor3 = Theme.Accent,
+                    BackgroundTransparency = 0.82,
+                    Text = GetText(n .. (n == 1 and " slider" or " sliders"), n .. (n == 1 and " slider" or " sliders")),
+                    TextColor3 = Theme.Accent,
+                    Font = Enum.Font.GothamBlack,
                     TextSize = 10,
                     ZIndex = 504,
                 })
@@ -539,8 +643,13 @@ Font = Enum.Font.GothamBlack,
                     pintar()
                     if nueva then
                         if not anotado then caja.Text = yo.key abrirCodigo(true) end
-                        say("Guardado. Tu código es " .. yo.key .. ". Copialo y guardalo: lo vas a necesitar en otro celular.",
-                            "Saved. Your code is " .. yo.key .. ". Copy it and keep it: you'll need it on another device.", OK)
+                        if type(setclipboard) == "function" and pcall(setclipboard, yo.key) then
+                            say("Guardado. Tu código ya está copiado: " .. yo.key .. ". Pegalo en un lugar seguro, lo vas a necesitar en otro celular.",
+                                "Saved. Your code is already copied: " .. yo.key .. ". Paste it somewhere safe, you'll need it on another device.", OK)
+                        else
+                            say("Guardado. Tu código es " .. yo.key .. ". Copialo y guardalo: lo vas a necesitar en otro celular.",
+                                "Saved. Your code is " .. yo.key .. ". Copy it and keep it: you'll need it on another device.", OK)
+                        end
                     else
                         say("Guardado: " .. cuando(yo.t) .. " · " .. cant .. " opciones", "Saved: " .. cuando(yo.t, true) .. " · " .. cant .. " options", OK)
                     end
@@ -668,7 +777,11 @@ Font = Enum.Font.GothamBlack,
                     poner(perdiBtn, "Perdí mi código", "I lost my code")
                     yo.key = d.key
                     guardarYo()
-                    aceptar(d.key, "Cuenta verificada, tenés un código nuevo.", "Account verified, you have a new code.")
+                    if type(setclipboard) == "function" and pcall(setclipboard, d.key) then
+                        aceptar(d.key, "Cuenta verificada. Tu código nuevo ya está copiado.", "Account verified. Your new code is already copied.")
+                    else
+                        aceptar(d.key, "Cuenta verificada, tenés un código nuevo.", "Account verified, you have a new code.")
+                    end
                 elseif code == 200 then
                     say("Todavía no veo la frase en tu perfil. Roblox puede tardar un minuto en mostrarla.", "I can't see the phrase in your profile yet. Roblox can take a minute to show it.", WARN)
                 elseif code == 410 then
@@ -795,157 +908,4 @@ end)()
         Position = UDim2.new(0, 10, 0.5, -8),
         BackgroundTransparency = 1,
         Image = "rbxassetid://83456197177232",
-        ImageColor3 = Theme.TextDim,
-        ZIndex = 10,
-    })
-
-    local ThemeSearchBox = mk("TextBox", {
-        Parent = ThemeSearchHolder,
-        Size = UDim2.new(1, -40, 1, 0),
-        Position = UDim2.new(0, 32, 0, 0),
-        BackgroundTransparency = 1,
-        Text = "",
-        ClearTextOnFocus = false,
-        PlaceholderText = GetText("Buscar tema...", "Search themes..."),
-        PlaceholderColor3 = Theme.TextDim,
-        TextColor3 = Theme.Text,
-        TextSize = 13,
-        Font = Enum.Font.GothamMedium,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        ZIndex = 10,
-    })
-    ThemeSearchBox:SetAttribute("ThemeTextRole", "Text")
-    ThemeSearchBox:SetAttribute("PlaceholderSpanish", "Buscar tema...")
-    ThemeSearchBox:SetAttribute("PlaceholderEnglish", "Search themes...")
-
-    local CreateThemeButton = mk("TextButton", {
-        Parent = ThemeToolbar,
-        Size = UDim2.new(0.32, -4, 1, 0),
-        Position = UDim2.new(0.68, 4, 0, 0),
-        BackgroundColor3 = Theme.Accent,
-        BorderSizePixel = 0,
-        Text = GetText("Crear Tema", "Create Theme"),
-        TextColor3 = Theme.AccentText,
-        TextSize = 13,
-        Font = Enum.Font.GothamBold,
-        ZIndex = 10,
-    })
-    CreateThemeButton:SetAttribute("ThemeRole", "Accent")
-    CreateThemeButton:SetAttribute("ThemeTextRole", "AccentText")
-    CreateThemeButton:SetAttribute("TextSpanish", "Crear Tema")
-    CreateThemeButton:SetAttribute("TextEnglish", "Create Theme")
-    corner(CreateThemeButton, 6)
-    stroke(CreateThemeButton, Theme.Stroke, 1, 0.6)
-    resetScrollTop(AutoTabTemas.Page)
-
-    local temas = ThemeOrder or {
-        "Dark", "DarkV2",
-        "Red", "RedV2",
-        "Pink", "PinkV2", "PinkV3",
-        "Blue", "BlueV2",
-        "White", "WhiteV2", "WhiteV3", "WhiteAndDark",
-        "Green", "NaranjaV1", "VioletaV1",
-        "CatV1",
-        "LightV1",
-        "ErisV1",
-        "ShylfieV1",
-        "SukunaV1", "SukunaV2",
-        "J1",
-        "V1", "V2", "V3", "V4", "V5", "V6", "V9", "V10", "V11", "V14",
-        "PibbleV1",
-    }
-
-    local hasJ1 = false
-    for _, themeId in ipairs(temas) do
-        if themeId == "J1" then
-            hasJ1 = true
-            break
-        end
-    end
-    if ThemePalettes.J1 and not hasJ1 then
-        table.insert(temas, "J1")
-    end
-
-    local ThemeGridHolder = mk("Frame", {
-        Parent = AutoTabTemas.Page,
-        Size = UDim2.new(1, 0, 0, 0),
-        AutomaticSize = Enum.AutomaticSize.Y,
-        BackgroundTransparency = 1,
-        BorderSizePixel = 0,
-        ZIndex = 9,
-    })
-
-    mk("UIGridLayout", {
-        Parent = ThemeGridHolder,
-        CellSize = UDim2.new(0.485, 0, 0, 172),
-        CellPadding = UDim2.new(0.03, 0, 0, 12),
-        SortOrder = Enum.SortOrder.LayoutOrder,
-        HorizontalAlignment = Enum.HorizontalAlignment.Left,
-    })
-
-    local ThemeButtons = {}
-
-    local function highlightThemeCards()
-        local active = Window.CurrentTheme
-        for _, entry in ipairs(ThemeButtons) do
-            local isActive = (entry.Name == active)
-            entry.CheckBadge.Visible = isActive
-            entry.CardStroke.Thickness = isActive and 2 or 1
-            entry.CardStroke.Transparency = isActive and 0 or 0.7
-            entry.CardStroke.Color = isActive and Theme.Accent or Theme.Stroke
-            entry.CardStroke:SetAttribute("ThemeRole", isActive and "Accent" or "Stroke")
-            entry.CheckBadge.BackgroundColor3 = Theme.Accent
-            entry.CheckBadge.TextColor3 = Theme.AccentText or Color3.new(0, 0, 0)
-        end
-    end
-
-    local function applyThemeSearch()
-        local query = ThemeSearchBox.Text:lower()
-        for _, entry in ipairs(ThemeButtons) do
-            entry.Card.Visible = (query == "" or entry.Name:lower():find(query, 1, true) ~= nil)
-        end
-        resetScrollTop(AutoTabTemas.Page)
-    end
-
-    local openThemeEditor
-    local confirmDeleteTheme
-
-    local function createThemeCard(tema, layoutOrder, isCustom)
-        local palette = ThemePalettes[tema] or Theme
-
-        local Card = mk("TextButton", {
-            Parent = ThemeGridHolder,
-            BackgroundColor3 = Theme.Secondary,
-            BackgroundTransparency = 0.2, -- antes opaca (se veía muy oscura): deja ver el fondo del tema
-            Text = "",
-            LayoutOrder = layoutOrder,
-            ZIndex = 9,
-        })
-        Card:SetAttribute("ThemeRole", "Secondary")
-        corner(Card, 14)
-        local CardStroke = stroke(Card, Theme.Stroke, 1, 0.7)
-        local CardScale = mk("UIScale", {Parent = Card, Scale = 1})
-        Card.MouseEnter:Connect(function()
-            TweenService:Create(CardScale, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Scale = 1.025}):Play()
-        end)
-        Card.MouseLeave:Connect(function()
-            TweenService:Create(CardScale, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Scale = 1}):Play()
-        end)
-
-        local themeData = ThemeStore and ThemeStore.Themes and ThemeStore.Themes[tema]
-        local previewImage = themeData and themeData.Background
-        if type(previewImage) ~= "string" or previewImage == "" then
-            previewImage = ThemeBackgroundImages[tema]
-        end
-        if (type(previewImage) ~= "string" or previewImage == "") and themeData and type(themeData.Images) == "table" then
-            previewImage = themeData.Images[1]
-        end
-        local hasImage = type(previewImage) == "string" and previewImage ~= ""
-
-        local Preview = mk("Frame", {
-            Parent = Card,
-            Size = UDim2.new(1, -12, 0, 106),
-            Position = UDim2.new(0, 6, 0, 6),
-            BackgroundColor3 = palette.Background,
-            BorderSizePixel = 0,
-            ClipsD
+        ImageColor3 = Theme.TextDim

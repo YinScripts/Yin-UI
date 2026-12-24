@@ -1,4 +1,92 @@
-os.clock() - t0 < 90 do
+      end
+        AutoTabAjustes:CreateButton("💾 Guardar / crear perfil", "💾 Save / create profile", function()
+            local n = nombreValido(PF.Box.Text)
+            if n == "" or n:sub(1, 1) == "{" then n = PF.Sel end
+            if not n or n == "" then setStatus("Escribí un nombre primero.", "Type a name first.") return end
+            local vals, cnt = capturar()
+            PF.Data.list[n] = { t = os.time(), n = cnt, v = vals }
+            PF.Sel = n
+            if escribir() then
+                setStatus("Guardado \"" .. n .. "\" (" .. cnt .. " opciones)", "Saved \"" .. n .. "\" (" .. cnt .. " options)")
+            else
+                setStatus("Tu ejecutor no puede guardar archivos: dura hasta que cierres el juego.", "Your executor can't save files: it lasts until you close the game.")
+            end
+            pintar()
+        end)
+        AutoTabAjustes:CreateButton("📂 Cargar perfil", "📂 Load profile", function()
+            local n = elegido()
+            if not n then setStatus("Elegí un perfil de la lista.", "Pick a profile from the list.") return end
+            setStatus("Cargando \"" .. n .. "\"...", "Loading \"" .. n .. "\"...")
+            aplicar(n)
+        end)
+        AutoTabAjustes:CreateButton("⭐ Cargar este al iniciar (activar / quitar)", "⭐ Load this on start (on / off)", function()
+            local n = elegido()
+            if not n then setStatus("Elegí un perfil de la lista.", "Pick a profile from the list.") return end
+            if PF.Data.auto == n then
+                PF.Data.auto = nil
+                setStatus("Ya no se carga ningún perfil al iniciar.", "No profile loads on start now.")
+            else
+                PF.Data.auto = n
+                setStatus("\"" .. n .. "\" se va a cargar solo al ejecutar el script.", "\"" .. n .. "\" will load by itself when you run the script.")
+            end
+            escribir()
+            pintar()
+        end)
+        AutoTabAjustes:CreateButton("📋 Exportar (copiar)", "📋 Export (copy)", function()
+            local n = elegido()
+            if not n then setStatus("Elegí un perfil de la lista.", "Pick a profile from the list.") return end
+            local ok = pcall(function()
+                setclipboard(HttpService:JSONEncode({ yyp = 1, name = n, v = PF.Data.list[n].v }))
+            end)
+            if ok then setStatus("Copiado. Pasalo a quien quieras: lo pega en la caja y toca Importar.", "Copied. Share it: they paste it in the box and tap Import.")
+            else setStatus("Tu ejecutor no permite copiar.", "Your executor can't copy.") end
+        end)
+        AutoTabAjustes:CreateButton("📥 Importar (pegado en la caja)", "📥 Import (pasted in the box)", function()
+            local ok, d = pcall(function() return HttpService:JSONDecode(PF.Box.Text) end)
+            if not ok or type(d) ~= "table" or d.yyp ~= 1 or type(d.v) ~= "table" then
+                setStatus("Pegá en la caja un perfil exportado y tocá Importar.", "Paste an exported profile in the box and tap Import.")
+                return
+            end
+            local base = nombreValido(d.name)
+            if base == "" then base = "Importado" end
+            local n, k = base, 1
+            while PF.Data.list[n] do k = k + 1 n = base:sub(1, 20) .. " " .. k end
+            local cnt = 0
+            for _ in pairs(d.v) do cnt = cnt + 1 end
+            PF.Data.list[n] = { t = os.time(), n = cnt, v = d.v }
+            PF.Sel = n
+            PF.Box.Text = n
+            escribir()
+            setStatus("Importado como \"" .. n .. "\". Tocá Cargar para usarlo.", "Imported as \"" .. n .. "\". Tap Load to use it.")
+            pintar()
+        end)
+        local borrarPend = nil
+        AutoTabAjustes:CreateButton("🗑 Borrar perfil (tocá 2 veces)", "🗑 Delete profile (tap twice)", function()
+            local n = elegido()
+            if not n then setStatus("Elegí un perfil de la lista.", "Pick a profile from the list.") return end
+            if borrarPend ~= n then
+                borrarPend = n
+                setStatus("Tocá Borrar otra vez para borrar \"" .. n .. "\".", "Tap Delete again to delete \"" .. n .. "\".")
+                task.delay(4, function() if borrarPend == n then borrarPend = nil end end)
+                return
+            end
+            borrarPend = nil
+            PF.Data.list[n] = nil
+            if PF.Data.auto == n then PF.Data.auto = nil end
+            PF.Sel = nil
+            PF.Box.Text = ""
+            escribir()
+            setStatus("Borrado \"" .. n .. "\".", "Deleted \"" .. n .. "\".")
+            pintar()
+        end)
+        seccion("perfiles")
+        leer()
+        pintar()
+        -- auto cargar: el script crea sus opciones mientras carga; se espera a que dejen de aparecer (5 s quietas)
+        task.spawn(function()
+            if not PF.Data.auto or not PF.Data.list[PF.Data.auto] then return end
+            local last, quietSince, t0 = -1, os.clock(), os.clock()
+            while os.clock() - t0 < 90 do
                 local n = #(Window._GlobalOptionRegistry or {})
                 if n ~= last then last, quietSince = n, os.clock() end
                 if os.clock() - quietSince >= 5 and n > 0 then break end
@@ -676,62 +764,4 @@ do
         local fg = Kit.New("UIGradient", {}, fill)
         local function paintFill(p) fg.Color = ColorSequence.new(p.Accent, p.Accent:Lerp(Color3.new(1, 1, 1), 0.45)) end
         paintFill(Kit.Palette())
-        acc.Destroying:Connect(Kit.OnTheme(paintFill))
-        local text = Label(acc, {Position = UDim2.fromOffset(12, 74), Size = UDim2.new(1, -24, 0, 14), TextSize = 10, Text = "",
-            TextXAlignment = Enum.TextXAlignment.Left}, "TextDim")
-        local S = {}
-        function S:SetTitle(t) title.Text = t end
-        function S:SetPill(i, t) if pills[i] then pills[i].Text = t end end
-        function S:SetProgress(f, t)
-            if t then text.Text = t end
-            Kit.Tween(fill, 0.35, {Size = UDim2.fromScale(math.clamp(tonumber(f) or 0, 0, 1), 1)}, Enum.EasingStyle.Quad)
-        end
-        return S
-    end
-    -- lista de personas: filas con foto (aro de color), nivel, nombre, @usuario, línea en vivo (RichText),
-    -- pastilla con icono a la derecha y detalle en celdas al tocar. o = {Cells = {{Key, Label}}, Pill = {Icon, Color, Bg}}
-    function Widgets:People(o)
-        o = o or {}
-        local list = Kit.New("ScrollingFrame", {LayoutOrder = self:_next(), Size = o.Size or UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1,
-            BorderSizePixel = 0, ScrollBarThickness = 3, ScrollBarImageColor3 = Kit.Palette().Accent, CanvasSize = UDim2.new(),
-            AutomaticCanvasSize = Enum.AutomaticSize.Y}, self.Frame)
-        if o.Position then list.Position = o.Position end
-        Kit.Pad(list, 0, o.PadX or 0, o.PadBottom or 0, o.PadX or 0)
-        Kit.List(list, 8)
-        local P = {Frame = list, Rows = {}}
-        function P:Row(key, d)
-            if P.Rows[key] then return P.Rows[key] end
-            local r = {Expanded = false}
-            r.Frame = Btn(list, {Size = UDim2.new(1, 0, 0, 66), BackgroundTransparency = 0.2, Text = "", ClipsDescendants = true}, "Secondary", "Text")
-            Kit.Corner(r.Frame, 16)
-            local st = Kit.Stroke(r.Frame, "Accent", 1.5, d.Highlight and 0.15 or 1)
-            st.Transparency = d.Highlight and 0.15 or 1
-            local avatar = Kit.New("ImageLabel", {Position = UDim2.fromOffset(10, 10), Size = UDim2.fromOffset(46, 46), BorderSizePixel = 0,
-                Image = d.UserId and ("rbxthumb://type=AvatarHeadShot&id=" .. d.UserId .. "&w=150&h=150") or ""}, r.Frame, {bg = "Background"})
-            Kit.Corner(avatar, 23)
-            r.Ring = Kit.New("UIStroke", {Thickness = 2.5}, avatar)
-            r.Badge = Kit.New("TextLabel", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 1, 0), Size = UDim2.fromOffset(40, 18),
-                BorderSizePixel = 0, Font = Enum.Font.GothamBlack, TextSize = 12, Text = "-", ZIndex = 3}, avatar, {bg = "Accent", text = "AccentText"})
-            Kit.Corner(r.Badge, 9)
-            Kit.New("UIStroke", {Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, r.Badge, {bg = "Background"})
-            Label(r.Frame, {Position = UDim2.fromOffset(66, 9), Size = UDim2.new(1, -150, 0, 18), TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left,
-                TextTruncate = Enum.TextTruncate.AtEnd, Text = d.Name or ""}, "Text")
-            Label(r.Frame, {Position = UDim2.fromOffset(66, 27), Size = UDim2.new(1, -150, 0, 13), TextSize = 10, Font = Enum.Font.GothamMedium,
-                TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Text = d.Sub or ""}, "TextDim")
-            r.Live = Label(r.Frame, {Position = UDim2.fromOffset(66, 43), Size = UDim2.new(1, -76, 0, 14), TextSize = 11, Font = Enum.Font.GothamMedium,
-                TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, RichText = true, Text = ""}, "TextDim")
-            if o.Pill then
-                local f = Kit.New("Frame", {AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 10), Size = UDim2.fromOffset(72, 26),
-                    BackgroundColor3 = o.Pill.Bg or Color3.fromRGB(58, 46, 12), BorderSizePixel = 0}, r.Frame)
-                Kit.Corner(f, 11)
-                Kit.New("UIListLayout", {FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center,
-                    HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, 4)}, f)
-                Kit.New("ImageLabel", {Size = UDim2.fromOffset(14, 14), BackgroundTransparency = 1, Image = o.Pill.Icon or "", ImageColor3 = o.Pill.Color, LayoutOrder = 1}, f)
-                r.Pill = Kit.New("TextLabel", {LayoutOrder = 2, Size = UDim2.fromOffset(0, 18), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1,
-                    TextSize = 13, Font = Enum.Font.GothamBlack, TextColor3 = o.Pill.Color, Text = "-"}, f)
-            end
-            local detail = Kit.New("Frame", {Position = UDim2.fromOffset(10, 70), Size = UDim2.new(1, -20, 0, 64), BackgroundTransparency = 1}, r.Frame)
-            Kit.New("UIGridLayout", {CellSize = UDim2.new(1 / 3, -6, 0, 29), CellPadding = UDim2.fromOffset(8, 6)}, detail)
-            r.Cells = {}
-            for _, c in ipairs(o.Cells or {}) do
-                local cell = Kit.New("Frame", {Backgroun
+        acc.Destroying:Connect(Kit.OnT

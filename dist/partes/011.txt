@@ -1,4 +1,88 @@
-              end
+. " " .. tostring(s[1]) end
+                        local hay = norm(item.n[1] .. " " .. item.n[2] .. " " .. item.s[1] .. " " .. item.s[2] .. extra)
+                        if string.find(hay, nq, 1, true) then
+                            order = order + 1
+                            found = found + 1
+                            optionCard(content, item, order, T(g.Es, g.En), found)
+                        end
+                    end
+                end
+            end
+            if found == 0 then
+                local es, en = "Sin resultados para \"" .. q .. "\".", "No results for \"" .. q .. "\"."
+                if o.NotFound then es, en = o.NotFound(q) end
+                txt(content, es, en, 12, Enum.Font.GothamMedium, "TextDim", {LayoutOrder = 1, TextXAlignment = Enum.TextXAlignment.Center})
+            end
+        end
+
+        local function paintChips(animate)
+            local p = pal()
+            for key, c in pairs(chips) do
+                local on = key == Current and search.Text == ""
+                local goal = {BackgroundColor3 = on and p.Accent or p.Secondary, BackgroundTransparency = on and 0 or 0.55}
+                if animate and not still() then tw(c.Button, 0.25, goal) else for k, v in pairs(goal) do c.Button[k] = v end end
+                local fg = on and getContrastColor(p.Accent) or p.Text
+                c.Label.TextColor3 = fg
+                if not c.Icon:GetAttribute("YYThemedIcon") then c.Icon.ImageColor3 = fg end
+                c.Count.TextColor3 = fg
+            end
+        end
+        for i, g in ipairs(GUIDE) do
+            local count = 0
+            for _, sec in ipairs(g.Sections or {}) do count = count + #(sec[3] or {}) end
+            local b = new("TextButton", {Size = UDim2.fromOffset(0, 32), AutomaticSize = Enum.AutomaticSize.X, BackgroundColor3 = p0.Secondary, Text = "",
+                AutoButtonColor = false, LayoutOrder = i, ZIndex = 11}, chipScroll)
+            round(b, 999)
+            new("UIPadding", {PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10)}, b)
+            new("UIListLayout", {FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, VerticalAlignment = Enum.VerticalAlignment.Center}, b)
+            local icon = new("ImageLabel", {Size = UDim2.fromOffset(18, 18), BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit, LayoutOrder = 1, ZIndex = 12}, b)
+            applyIcon(icon, g)
+            local label = plain(b, T(g.Es, g.En), 12, Enum.Font.GothamBold, p0.Text, {Size = UDim2.fromOffset(0, 32), AutomaticSize = Enum.AutomaticSize.X, LayoutOrder = 2, ZIndex = 12})
+            label:SetAttribute("TextSpanish", g.Es)
+            label:SetAttribute("TextEnglish", g.En)
+            local cnt = plain(b, tostring(count), 9, Enum.Font.GothamBlack, p0.Text, {Size = UDim2.fromOffset(0, 32), AutomaticSize = Enum.AutomaticSize.X, TextTransparency = 0.35, LayoutOrder = 3, ZIndex = 12})
+            local scale = new("UIScale", {Scale = 1}, b)
+            chips[g.Key] = {Button = b, Label = label, Icon = icon, Count = cnt}
+            b.Activated:Connect(function()
+                Current = g.Key
+                if search.Text ~= "" then search.Text = "" end
+                if not still() then
+                    scale.Scale = 0.9
+                    tw(scale, 0.35, {Scale = 1}, Enum.EasingStyle.Back)
+                end
+                renderTab(Current)
+                paintChips(true)
+                page.CanvasPosition = Vector2.new(0, 0)
+            end)
+        end
+
+        local searchToken = 0
+        search:GetPropertyChangedSignal("Text"):Connect(function()
+            searchToken = searchToken + 1
+            local token = searchToken
+            task.delay(0.25, function()
+                if token ~= searchToken then return end
+                local q = search.Text:match("^%s*(.-)%s*$")
+                if #q >= 2 then renderSearch(q) else renderTab(Current) end
+                paintChips(true)
+            end)
+        end)
+
+        renderTab(Current)
+        paintChips()
+        -- si cambia el tema o el idioma, al volver a la guía se repintan chips, contador y tarjetas
+        page:GetPropertyChangedSignal("Visible"):Connect(function()
+            if page.Visible then
+                if search.Text == "" then renderTab(Current) end
+                local p = pal()
+                heroStrokeGrad.Color = ColorSequence.new({ColorSequenceKeypoint.new(0, p.Accent), ColorSequenceKeypoint.new(0.5, p.Text), ColorSequenceKeypoint.new(1, p.Accent)})
+                badgeText.TextColor3 = getContrastColor(p.Accent)
+                setStat()
+                for key, c in pairs(chips) do
+                    local es, en = c.Label:GetAttribute("TextSpanish"), c.Label:GetAttribute("TextEnglish")
+                    if es then c.Label.Text = T(es, en) end
+                    for _, g in ipairs(GUIDE) do if g.Key == key then applyIcon(c.Icon, g) end end
+                end
                 paintChips()
                 repaintAll()
             end
@@ -957,125 +1041,4 @@ function YinYang._BuildChatGlobal(ctx)
             return request({Url=STICKERS_URL, Method="GET"})
         end)
         if ok and result and result.Success ~= false and type(result.Body) == "string" and #result.Body > 20 then
-            raw = result.Body
-        end
-        if not raw then
-            local ok2, body = pcall(function() return game:HttpGet(STICKERS_URL, true) end)
-            if ok2 and type(body) == "string" and #body > 20 then raw = body end
-        end
-        if not raw or type(loadstring) ~= "function" then
-            warn("[YY Chat] No se pudo descargar el repo de stickers (o falta loadstring); quedan los de respaldo")
-            return
-        end
-        local parsed, data = pcall(function() return loadstring(raw)() end)
-        if not parsed or type(data) ~= "table" or type(data.Stickers) ~= "table" then
-            warn("[YY Chat] El repo de stickers no se pudo leer: " .. tostring(data))
-            return
-        end
-        for name, sticker in pairs(data.Stickers) do
-            if type(sticker) == "table" and type(sticker.Image) == "string" then
-                StickerPalettes[name] = {
-                    Image = sticker.Image,
-                    Frames = normalizeFrames(sticker.Frames),
-                    Interval = sticker.Interval,
-                    LabelES = sticker.LabelES or name,
-                    LabelEN = sticker.LabelEN or name,
-                }
-            end
-        end
-        if type(data.Order) == "table" then StickerOrder = data.Order end
-        Chat.stickersLoaded = true
-        if Chat.onStickersLoaded then pcall(Chat.onStickersLoaded) end
-    end
-    task.spawn(loadStickerRepo)
-    local FIREBASE = "https://neohyper-9a843-default-rtdb.europe-west1.firebasedatabase.app/"
-    local FIREBASE_ROOM = "global"
-    local SCRIPT_IMG = "rbxassetid://113137557066757"
-    local CID_PREFIX = "yy_"
-    local OWNER_ID = 9549448191
-    local chatMessages = {}
-    local renderedKeys = {}
-    local firebaseSeen = {}
-    local firebaseInitialLoad = true
-    local contentSeen = {}
-    local sending = false
-    Chat.OWNER_NAMES = { v_orc = true, n_oqv = true, mousoza = true }
-    Chat.isOwner = function(uid, user)
-        if tonumber(uid) == OWNER_ID then return true end
-        return Chat.OWNER_NAMES[string.lower(tostring(user or ""))] == true
-    end
-    Chat.meIsOwner = Chat.isOwner(LocalPlayer.UserId, LocalPlayer.Name)
-    Chat.renderedKeys = renderedKeys
-    Chat.view = "home"
-    Chat.kind = "global"
-    Chat.room = FIREBASE_ROOM
-    Chat.roomGen = 0
-    Chat.byFbKey = {}
-    Chat.pending = {}
-    Chat.unread = {}
-    Chat.previews = {}
-    Chat.lastSeenKey = {}
-    Chat.notified = {}
-    Chat.checkQueue = {}
-    Chat.reactHold = {}
-    Chat.onlineMap = {}
-    Chat.onlineCount = 0
-    Chat.searchOpen = false
-    Chat.searchQuery = ""
-    Chat.lastInvite = -999
-    Chat.lastTypingPush = 0
-    Chat.inboxOk = true
-    Chat.order = 0
-    Chat.SETTINGS_FILE = "YinYang_ChatSettings.json"
-    Chat.settings = {
-        SideNotifs = true, MentionsEnabled = true,
-        MutedRooms = {}, StickerFavs = {}, RecentDMs = {}, DMLastSeen = {}, HiddenDMs = {},
-    }
-    Chat.loadSettings = function()
-        if readfile and isfile then
-            pcall(function()
-                if isfile(Chat.SETTINGS_FILE) then
-                    local data = HttpService:JSONDecode(readfile(Chat.SETTINGS_FILE))
-                    if type(data) == "table" then
-                        for k, v in pairs(data) do Chat.settings[k] = v end
-                    end
-                end
-            end)
-        end
-        for _, k in ipairs({"MutedRooms", "StickerFavs", "RecentDMs", "DMLastSeen", "HiddenDMs"}) do
-            if type(Chat.settings[k]) ~= "table" then Chat.settings[k] = {} end
-        end
-    end
-    Chat.saveSettings = function()
-        if not writefile then return end
-        pcall(function() writefile(Chat.SETTINGS_FILE, HttpService:JSONEncode(Chat.settings)) end)
-    end
-    Chat.loadSettings()
-    Chat.fbCall = function(method, path, body, query)
-        local ok, res = pcall(function()
-            return request({
-                Url = FIREBASE .. path .. ".json" .. (query and ("?" .. query) or ""),
-                Method = method,
-                Headers = {["Content-Type"] = "application/json"},
-                Body = body ~= nil and HttpService:JSONEncode(body) or nil,
-            })
-        end)
-        if not ok or type(res) ~= "table" then return false, nil, 0 end
-        local code = tonumber(res.StatusCode or res.Status) or 0
-        local success = (res.Success == true) or (code >= 200 and code < 300)
-        if code >= 400 then success = false end
-        local data = nil
-        if type(res.Body) == "string" and res.Body ~= "" then
-            local okD, d = pcall(HttpService.JSONDecode, HttpService, res.Body)
-            if okD then data = d end
-        end
-        return success, data, code
-    end
-    Chat.dmRoom = function(uid)
-        local a, b = tonumber(LocalPlayer.UserId), tonumber(uid)
-        if not b then return nil end
-        if a > b then a, b = b, a end
-        return "dm_" .. a .. "_" .. b
-    end
-    Chat.nextOrder = function()
-        C
+  

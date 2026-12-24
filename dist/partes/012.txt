@@ -1,4 +1,125 @@
-hat.order += 1
+          raw = result.Body
+        end
+        if not raw then
+            local ok2, body = pcall(function() return game:HttpGet(STICKERS_URL, true) end)
+            if ok2 and type(body) == "string" and #body > 20 then raw = body end
+        end
+        if not raw or type(loadstring) ~= "function" then
+            warn("[YY Chat] No se pudo descargar el repo de stickers (o falta loadstring); quedan los de respaldo")
+            return
+        end
+        local parsed, data = pcall(function() return loadstring(raw)() end)
+        if not parsed or type(data) ~= "table" or type(data.Stickers) ~= "table" then
+            warn("[YY Chat] El repo de stickers no se pudo leer: " .. tostring(data))
+            return
+        end
+        for name, sticker in pairs(data.Stickers) do
+            if type(sticker) == "table" and type(sticker.Image) == "string" then
+                StickerPalettes[name] = {
+                    Image = sticker.Image,
+                    Frames = normalizeFrames(sticker.Frames),
+                    Interval = sticker.Interval,
+                    LabelES = sticker.LabelES or name,
+                    LabelEN = sticker.LabelEN or name,
+                }
+            end
+        end
+        if type(data.Order) == "table" then StickerOrder = data.Order end
+        Chat.stickersLoaded = true
+        if Chat.onStickersLoaded then pcall(Chat.onStickersLoaded) end
+    end
+    task.spawn(loadStickerRepo)
+    local FIREBASE = "https://neohyper-9a843-default-rtdb.europe-west1.firebasedatabase.app/"
+    local FIREBASE_ROOM = "global"
+    local SCRIPT_IMG = "rbxassetid://113137557066757"
+    local CID_PREFIX = "yy_"
+    local OWNER_ID = 9549448191
+    local chatMessages = {}
+    local renderedKeys = {}
+    local firebaseSeen = {}
+    local firebaseInitialLoad = true
+    local contentSeen = {}
+    local sending = false
+    Chat.OWNER_NAMES = { v_orc = true, n_oqv = true, mousoza = true }
+    Chat.isOwner = function(uid, user)
+        if tonumber(uid) == OWNER_ID then return true end
+        return Chat.OWNER_NAMES[string.lower(tostring(user or ""))] == true
+    end
+    Chat.meIsOwner = Chat.isOwner(LocalPlayer.UserId, LocalPlayer.Name)
+    Chat.renderedKeys = renderedKeys
+    Chat.view = "home"
+    Chat.kind = "global"
+    Chat.room = FIREBASE_ROOM
+    Chat.roomGen = 0
+    Chat.byFbKey = {}
+    Chat.pending = {}
+    Chat.unread = {}
+    Chat.previews = {}
+    Chat.lastSeenKey = {}
+    Chat.notified = {}
+    Chat.checkQueue = {}
+    Chat.reactHold = {}
+    Chat.onlineMap = {}
+    Chat.onlineCount = 0
+    Chat.searchOpen = false
+    Chat.searchQuery = ""
+    Chat.lastInvite = -999
+    Chat.lastTypingPush = 0
+    Chat.inboxOk = true
+    Chat.order = 0
+    Chat.SETTINGS_FILE = "YinYang_ChatSettings.json"
+    Chat.settings = {
+        SideNotifs = true, MentionsEnabled = true,
+        MutedRooms = {}, StickerFavs = {}, RecentDMs = {}, DMLastSeen = {}, HiddenDMs = {},
+    }
+    Chat.loadSettings = function()
+        if readfile and isfile then
+            pcall(function()
+                if isfile(Chat.SETTINGS_FILE) then
+                    local data = HttpService:JSONDecode(readfile(Chat.SETTINGS_FILE))
+                    if type(data) == "table" then
+                        for k, v in pairs(data) do Chat.settings[k] = v end
+                    end
+                end
+            end)
+        end
+        for _, k in ipairs({"MutedRooms", "StickerFavs", "RecentDMs", "DMLastSeen", "HiddenDMs"}) do
+            if type(Chat.settings[k]) ~= "table" then Chat.settings[k] = {} end
+        end
+    end
+    Chat.saveSettings = function()
+        if not writefile then return end
+        pcall(function() writefile(Chat.SETTINGS_FILE, HttpService:JSONEncode(Chat.settings)) end)
+    end
+    Chat.loadSettings()
+    Chat.fbCall = function(method, path, body, query)
+        local ok, res = pcall(function()
+            return request({
+                Url = FIREBASE .. path .. ".json" .. (query and ("?" .. query) or ""),
+                Method = method,
+                Headers = {["Content-Type"] = "application/json"},
+                Body = body ~= nil and HttpService:JSONEncode(body) or nil,
+            })
+        end)
+        if not ok or type(res) ~= "table" then return false, nil, 0 end
+        local code = tonumber(res.StatusCode or res.Status) or 0
+        local success = (res.Success == true) or (code >= 200 and code < 300)
+        if code >= 400 then success = false end
+        local data = nil
+        if type(res.Body) == "string" and res.Body ~= "" then
+            local okD, d = pcall(HttpService.JSONDecode, HttpService, res.Body)
+            if okD then data = d end
+        end
+        return success, data, code
+    end
+    Chat.dmRoom = function(uid)
+        local a, b = tonumber(LocalPlayer.UserId), tonumber(uid)
+        if not b then return nil end
+        if a > b then a, b = b, a end
+        return "dm_" .. a .. "_" .. b
+    end
+    Chat.nextOrder = function()
+        Chat.order += 1
         return Chat.order
     end
     Chat.clip = function(s, n)
@@ -761,109 +882,4 @@ hat.order += 1
         addHistory(LocalPlayer.Name, LocalPlayer.UserId, text, ts, cid, reply)
         local meta = renderMessage(LocalPlayer.Name, LocalPlayer.UserId, text, ts, cid, reply, {
             dn=LocalPlayer.DisplayName, t=payload.t, place=payload.place, job=payload.job,
-            game=payload.game, pc=payload.pc, mx=payload.mx, state="pending",
-        })
-        rememberReply(text, ts, reply)
-        cancelReply()
-        if meta then Chat.pending[cid] = meta end
-        task.spawn(function() Chat.fbCall("DELETE", "typing/" .. room .. "/" .. tostring(LocalPlayer.UserId)) end)
-        Chat.setPreview(room, {dn=LocalPlayer.DisplayName, user=LocalPlayer.Name, uid=LocalPlayer.UserId, text=text, t=payload.t, ts=ts * 1000})
-        task.spawn(function()
-            local ok, data = Chat.fbCall("POST", "chat/" .. room .. "/messages", payload)
-            if gen == Chat.roomGen and meta then
-                if ok and type(data) == "table" and type(data.name) == "string" then
-                    firebaseSeen[data.name] = true
-                    meta.fbKey = data.name
-                    Chat.byFbKey[data.name] = meta
-                    Chat.pending[cid] = nil
-                    Chat.setStatus(meta, "sent")
-                elseif not ok then
-                    Chat.pending[cid] = nil
-                    Chat.setStatus(meta, "failed")
-                end
-            end
-            if ok and target and Chat.inboxOk then
-                local _, _, code = Chat.fbCall("PUT", "inbox/" .. tostring(target) .. "/" .. tostring(LocalPlayer.UserId), {
-                    uid=LocalPlayer.UserId, user=LocalPlayer.Name, dn=LocalPlayer.DisplayName,
-                    text=Chat.previewText(payload), ts={ [".sv"]="timestamp" }, room=room,
-                })
-                if code == 401 or code == 403 then Chat.inboxOk = false end
-            end
-        end)
-    end
-    local function sendText()
-        if sending then return end
-        local text = tostring(MessageBox.Text or ""):sub(1, CONFIG.MAX_CHAR)
-        text = text:match("^%s*(.-)%s*$") or ""
-        if text == "" then return end
-        sending = true
-        MessageBox.Text = ""
-        if Chat.editing then
-            Chat.submitEdit(text)
-        else
-            sendPayload(text)
-        end
-        task.delay(0.2, function() sending = false end)
-    end
-    Chat.sendText = sendText
-    Chat.isViewing = function(room)
-        return open and Chat.view == "chat" and Chat.room == room
-    end
-    Chat.setReactCounts = function(key, reacts)
-        if type(reacts) ~= "table" then localReactions[key] = nil return end
-        local counts = {}
-        for emoji, n in pairs(reacts) do
-            local v = tonumber(n)
-            if v and v > 0 then counts[tostring(emoji)] = math.floor(v) end
-        end
-        localReactions[key] = counts
-    end
-    Chat.applyServerReacts = function(meta, reacts)
-        if not meta then return end
-        local hold = Chat.reactHold[meta.key]
-        if hold and os.clock() < hold then return end
-        Chat.setReactCounts(meta.key, reacts)
-        refreshReactionChips(meta)
-    end
-    Chat.sendReaction = function(meta, emoji)
-        if not meta then return end
-        Chat.reactHold[meta.key] = os.clock() + 6
-        local room = Chat.room
-        task.spawn(function()
-            local t0 = os.clock()
-            while not meta.fbKey and os.clock() - t0 < 6 do task.wait(0.3) end
-            if not meta.fbKey then return end
-            local path = "chat/" .. room .. "/messages/" .. meta.fbKey .. "/reacts/" .. HttpService:UrlEncode(emoji)
-            local ok = Chat.fbCall("PUT", path, {[".sv"] = {increment = 1}})
-            if not ok then
-                local okGet, current = Chat.fbCall("GET", path)
-                Chat.fbCall("PUT", path, (okGet and tonumber(current) or 0) + 1)
-            end
-            Chat.reactHold[meta.key] = os.clock() + 1.5
-        end)
-    end
-    Chat.setStatus = function(meta, state)
-        if not meta or not meta.isMe or not meta.stamp then return end
-        local holder = meta.statusHolder
-        local ticks = holder and holder:FindFirstChild("Ticks")
-        local alert = holder and holder:FindFirstChild("Alert")
-        meta.stamp.Text = tostring(meta.timeText or "") .. (state == "pending" and " ·" or "")
-        if ticks then ticks.Visible = state ~= "pending" and state ~= "failed" end
-        if alert then alert.Visible = state == "failed" end
-        if state == "failed" then meta.stamp.TextColor3 = THEME.DANGER end
-        meta.state = state or "sent"
-    end
-    Chat.OWNER_AVATAR_NAMES = { v_orc = true, n_oqv = true }
-    Chat.avatarFor = function(uid, user)
-        if string.lower(tostring(user or "")) == "mousoza" then return UI.ICON.mousozaAvatar end
-        if Chat.OWNER_AVATAR_NAMES[string.lower(tostring(user or ""))] then return UI.ICON.ownerAvatar end
-        return ("rbxthumb://type=AvatarHeadShot&id=%d&w=150&h=150"):format(tonumber(uid) or 0)
-    end
-    Chat.scriptTag = function(script)
-        script = tostring(script or "")
-        if script == "" or string.lower(script) == "yinyang" or string.lower(script) == "yin yang" then return nil end
-        return "[" .. script .. "]"
-    end
-    UI.relTime = function(ts)
-        ts = tonumber(ts)
-        if not ts then re
+            game=payload.game, pc=payload.pc, mx=payload.mx, stat

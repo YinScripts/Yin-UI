@@ -1,4 +1,141 @@
-ute("ThemeImageRole", "WindowIcon")
+d(coreType, visible)
+            end)
+        end
+        pcall(function()
+            StarterGui:SetCore("TopbarEnabled", visible)
+        end)
+    end
+
+    local function setOtherScreenObjectsVisible(visible)
+        if not visible then
+            hiddenSiblingStates = {}
+            for _, child in ipairs(ScreenGui:GetChildren()) do
+                if child:IsA("GuiObject") and child ~= Main and child ~= ShadowFrame then
+                    hiddenSiblingStates[child] = child.Visible
+                    child.Visible = false
+                end
+            end
+        else
+            for child, wasVisible in pairs(hiddenSiblingStates) do
+                if child and child.Parent then
+                    child.Visible = wasVisible
+                end
+            end
+            hiddenSiblingStates = {}
+        end
+    end
+
+    local function applyMaximizedState(maximized)
+        if closingUI or isMaximized == maximized then return end
+        isMaximized = maximized
+
+        if maximized then
+            normalWindowSize = Main.Size
+            normalWindowPosition = Main.Position
+            normalWindowAnchorPoint = Main.AnchorPoint
+
+            ShadowFrame.Visible = false
+            setOtherScreenObjectsVisible(false)
+            setRobloxCoreVisible(false)
+
+            Main.AnchorPoint = Vector2.new(0, 0)
+            Main.Position = UDim2.fromOffset(-3, -3)
+            Main.Size = UDim2.new(1, 6, 1, 6)
+            MainScale.Scale = 1
+
+            local mainCorner = Main:FindFirstChildOfClass("UICorner")
+            if mainCorner then mainCorner.CornerRadius = UDim.new(0, 0) end
+            local topCorner = TopBar:FindFirstChildOfClass("UICorner")
+            if topCorner then topCorner.CornerRadius = UDim.new(0, 0) end
+        else
+            setRobloxCoreVisible(true)
+            setOtherScreenObjectsVisible(true)
+
+            Main.AnchorPoint = normalWindowAnchorPoint
+            Main.Position = normalWindowPosition
+            Main.Size = normalWindowSize
+
+            local mainCorner = Main:FindFirstChildOfClass("UICorner")
+            if mainCorner then mainCorner.CornerRadius = UDim.new(0, 10) end
+            local topCorner = TopBar:FindFirstChildOfClass("UICorner")
+            if topCorner then topCorner.CornerRadius = UDim.new(0, 10) end
+            ShadowFrame.Visible = uiVisible
+        end
+    end
+
+    local uiHidden = false
+    local function hideUI()
+        if uiHidden then
+            uiHidden = false
+            uiVisible = true
+            Main.Visible = true
+            ShadowFrame.Visible = true
+            setRobloxCoreVisible(false)
+            return
+        end
+        uiHidden = true
+        uiVisible = false
+        Main.Visible = false
+        ShadowFrame.Visible = false
+        setRobloxCoreVisible(true)
+    end
+
+    local function shutdownUI()
+        if closingUI then return end
+        closingUI = true
+
+        setRobloxCoreVisible(true)
+        if globalConnections.ShaderRestore then pcall(globalConnections.ShaderRestore) end
+        if BoomboxSound then
+            pcall(function() BoomboxSound:Stop() BoomboxSound:Destroy() end)
+            BoomboxSound = nil
+        end
+        for _, conn in ipairs(globalConnections) do
+            pcall(function() conn:Disconnect() end)
+        end
+        pcall(function() dragonConnection:Disconnect() end)
+        pcall(function() ScreenGui:Destroy() end)
+        if Window and type(Window.OnClose) == "function" then
+            pcall(Window.OnClose)
+        end
+    end
+
+    local WindowControls = mk("Frame", {
+        Name = "WindowControls",
+        AnchorPoint = Vector2.new(1, 0.5),
+        Position = UDim2.new(1, -8, 0, 17),
+        Size = UDim2.fromOffset(0, 30),
+        AutomaticSize = Enum.AutomaticSize.X,
+        BackgroundColor3 = Theme.Secondary,
+        BackgroundTransparency = 0.45,
+        ZIndex = 50,
+    }, TopBar)
+    WindowControls:SetAttribute("ThemeRole", "Secondary")
+    corner(WindowControls, 999)
+    stroke(WindowControls, Theme.Stroke, 1, 0.7)
+    mk("UIPadding", {PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6)}, WindowControls)
+
+    local ControlsLayout = mk("UIListLayout", {
+        FillDirection = Enum.FillDirection.Horizontal,
+        HorizontalAlignment = Enum.HorizontalAlignment.Right,
+        VerticalAlignment = Enum.VerticalAlignment.Center,
+        Padding = UDim.new(0, 4),
+        SortOrder = Enum.SortOrder.LayoutOrder,
+    }, WindowControls)
+
+    local function createWindowControl(name, imageId, order, tooltip)
+        local button = mk("ImageButton", {
+            Name = name,
+            Size = UDim2.fromOffset(28, 28),
+            BackgroundTransparency = 1,
+            Image = "rbxassetid://" .. tostring(imageId),
+            ImageColor3 = Theme.WindowIcon,
+            ScaleType = Enum.ScaleType.Fit,
+            AutoButtonColor = false,
+            LayoutOrder = order,
+            ZIndex = 51,
+        }, WindowControls)
+        button:SetAttribute("ThemeImageRole", "WindowIcon")
         button:SetAttribute("DefaultImage", "rbxassetid://" .. tostring(imageId))
         button:SetAttribute("Tooltip", tooltip)
 
@@ -911,106 +1048,4 @@ ute("ThemeImageRole", "WindowIcon")
         local track = view - 12
         local h = math.max(26, math.floor(track * view / canvas))
         local maxY = canvas - view
-        local t = math.clamp(TabList.CanvasPosition.Y / maxY, 0, 1)
-        local x = TabList.AbsolutePosition.X - Body.AbsolutePosition.X + 2
-        local y = TabList.AbsolutePosition.Y - Body.AbsolutePosition.Y + 6 + (track - h) * t
-        TabScroll.Size = UDim2.fromOffset(4, h)
-        TabScroll.Position = UDim2.fromOffset(x, y)
-        TabScroll.Visible = true
-        if show then
-            tabScrollToken = tabScrollToken + 1
-            local token = tabScrollToken
-            TweenService:Create(TabScroll, TweenInfo.new(0.12), { BackgroundTransparency = 0.05 }):Play()
-            task.delay(1.2, function()
-                if tabScrollToken == token and TabScroll.Parent then
-                    TweenService:Create(TabScroll, TweenInfo.new(0.5), { BackgroundTransparency = 1 }):Play()
-                end
-            end)
-        end
-    end
-    TabList:GetPropertyChangedSignal("CanvasPosition"):Connect(function() updateTabScroll(true) end)
-    TabList:GetPropertyChangedSignal("AbsoluteCanvasSize"):Connect(function() updateTabScroll(false) end)
-    TabList:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() updateTabScroll(false) end)
-    TabList:GetPropertyChangedSignal("Visible"):Connect(function() updateTabScroll(false) end)
-    TabListArt = mk("ImageLabel", {
-        Name = "TabListArt",
-        Position = UDim2.new(0, 0, 0, 0),
-        Size = UDim2.new(0, 110, 1, 0),
-        BackgroundTransparency = 1,
-        Image = ThemeTabListImages[startTheme] or "",
-        ImageTransparency = 0.12,
-        ScaleType = Enum.ScaleType.Crop,
-        ZIndex = 6,
-        ClipsDescendants = true,
-    }, Body)
-    corner(TabListArt, 10)
-    mk("UIListLayout", {
-        Padding = UDim.new(0, 3),
-        SortOrder = Enum.SortOrder.LayoutOrder,
-        VerticalAlignment = Enum.VerticalAlignment.Top,
-    }, TabList)
-    mk("UIPadding", {PaddingTop = UDim.new(0, 4), PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6)}, TabList)
-    local TabListDivider = mk("Frame", {Parent = Body, Size = UDim2.new(0, 3, 1, 0), Position = UDim2.new(0, 108, 0, 0), BackgroundColor3 = Theme.Stroke, BackgroundTransparency = 0.1, BorderSizePixel = 0, ZIndex = 8, Visible = false}, Body) -- v15: línea divisoria oculta
-    TabListDivider:SetAttribute("ThemeRole", "Stroke")
-    local TabListDividerGlow = mk("Frame", {Parent = TabListDivider, Name = "TabListDividerGlow", Size = UDim2.new(0, 9, 1, 0), Position = UDim2.new(0, -3, 0, 0), BackgroundColor3 = Theme.Stroke, BackgroundTransparency = 0.8, BorderSizePixel = 0, ZIndex = 7}, TabListDivider)
-    TabListDividerGlow:SetAttribute("ThemeRole", "Stroke")
-
-    local TabCarousel = mk("Frame", {
-        Name = "OptionalIconCarousel",
-        Parent = Body,
-        Size = UDim2.new(1, -12, 0, 48),
-        Position = UDim2.new(0, 6, 1, -48),
-        BackgroundColor3 = Theme.Background,
-        BackgroundTransparency = 0,
-        BorderSizePixel = 0,
-        Active = true,
-        Visible = false,
-        ZIndex = 16,
-        ClipsDescendants = true,
-    }, Body)
-    TabCarousel:SetAttribute("ThemeRole", "Background")
-    corner(TabCarousel, 10)
-    stroke(TabCarousel, Theme.Stroke, 1.2, 0.2)
-
-    local TabCarouselViewport = mk("Frame", {
-        Name = "Viewport",
-        Parent = TabCarousel,
-        Size = UDim2.new(1, 0, 1, 0),
-        Position = UDim2.new(0, 0, 0, 0),
-        BackgroundTransparency = 1,
-        BorderSizePixel = 0,
-        Active = true,
-        ZIndex = 17,
-        ClipsDescendants = true,
-    }, TabCarousel)
-
-    local CatImage = mk("ImageLabel", {
-        Name = "CatImage",
-        Parent = Body,
-        AnchorPoint = Vector2.new(0, 1),
-        Size = UDim2.new(0, 92, 0, 92),
-        Position = UDim2.new(0, 36, 1, 26),
-        BackgroundTransparency = 1,
-        Image = "rbxassetid://117233533763069",
-        ScaleType = Enum.ScaleType.Fit,
-        ZIndex = 9,
-    }, Body)
-
-    -- Iconos normales: descarga en segundo plano y conserva el recurso original si falla.
-    local YinIcons = { cache = {}, loading = {}, waiting = {} }
-    function YinIcons.get(name, callback)
-        if YinIcons.cache[name] then callback(YinIcons.cache[name]); return end
-        if type(writefile) ~= "function" or type(getcustomasset) ~= "function" then return end
-        local queue = YinIcons.waiting[name] or {}
-        YinIcons.waiting[name] = queue
-        table.insert(queue, callback)
-        if YinIcons.loading[name] then return end
-        YinIcons.loading[name] = true
-        task.spawn(function()
-            local ok, asset = pcall(function()
-                local path = "YinUI_Icon_v1_" .. name .. ".png"
-                if type(isfile) ~= "function" or not isfile(path) then
-                    -- Los nuevos íconos de Comunidad se fijan a la revisión que ya los contiene.
-                    local revision = (name == "community" or name == "community_navidad")
-                        and "295675be9a61c106b26ca633ad7517af7c3580c2" or "refs/heads/main"
-                    local data = game:HttpGet("https://raw.
+        local t = math.clamp(TabList.CanvasPosition.Y / maxY, 0, 1

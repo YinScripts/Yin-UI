@@ -1,4 +1,110 @@
-group, ScaleType=Enum.ScaleType.Crop, ZIndex=101,
+alse
+                        if next(messageRows) == nil then
+                            EmptyLabel.Text = "Aún no hay mensajes. ¡Escribe el primero!"
+                            EmptyLabel.Visible = true
+                        end
+                    end
+                end
+                if tick % 2 == 1 and rgen == Chat.roomGen then
+                    local pok, pd = Chat.fbCall("GET", "chat/" .. room .. "/pin")
+                    if pok and rgen == Chat.roomGen then
+                        Chat.pin = (type(pd) == "table" and pd.key) and pd or nil
+                        Chat.refreshPin()
+                    end
+                end
+                if rgen == Chat.roomGen then
+                    local tok, td = Chat.fbCall("GET", "typing/" .. room)
+                    if tok and rgen == Chat.roomGen then
+                        local names = {}
+                        if type(td) == "table" then
+                            local now = Chat.serverNowMs()
+                            for tuid, v in pairs(td) do
+                                if tostring(tuid) ~= tostring(LocalPlayer.UserId) and type(v) == "table"
+                                    and tonumber(v.t) and math.abs(now - v.t) < 5000 then
+                                    names[#names + 1] = tostring(v.n or (Chat.kind == "private" and Chat.targetUser) or "Alguien")
+                                end
+                            end
+                        end
+                        table.sort(names)
+                        local typing = #names > 0
+                        local key = table.concat(names, ",")
+                        if typing ~= Chat.typing or key ~= Chat.typingKey then
+                            Chat.typing = typing
+                            Chat.typingKey = key
+                            Chat.typingNames = names
+                            Chat.updateHeader()
+                            Chat.refreshTypingPill()
+                        end
+                    end
+                end
+            end
+            local waited = 0
+            while waited < CONFIG.FB_POLL_RATE and not Chat.pollNow do
+                task.wait(0.25)
+                waited += 0.25
+            end
+        end
+    end)
+    task.spawn(function()
+        local myGen = generation
+        local rr = 0
+        task.wait(1)
+        while generation == myGen and ScreenGui.Parent do
+            local okTick, err = pcall(Chat.watchTick, rr)
+            if not okTick then warn("[YY Chat] watchTick: " .. tostring(err)) end
+            rr += 1
+            if Chat.dirty then
+                Chat.dirty = false
+                Chat.saveSettings()
+            end
+            task.wait(CONFIG.WATCH_RATE)
+        end
+    end)
+    task.spawn(function()
+        local myGen = generation
+        while generation == myGen and ScreenGui.Parent do
+            pcall(function()
+                local res = request({
+                    Url=FIREBASE .. "presence/" .. tostring(LocalPlayer.UserId) .. ".json",
+                    Method="PUT",
+                    Headers={["Content-Type"]="application/json"},
+                    Body=HttpService:JSONEncode({n=LocalPlayer.Name,t={ [".sv"]="timestamp" }}),
+                })
+                local okD, d = pcall(HttpService.JSONDecode, HttpService, res and res.Body or "")
+                if okD and type(d) == "table" and tonumber(d.t) then
+                    Chat.clockSkew = tonumber(d.t) - os.time() * 1000
+                end
+            end)
+            pcall(Chat.refreshPresence)
+            task.spawn(function() pcall(Chat.refreshRailwayOnline) end)
+            task.spawn(function()
+                pcall(function()
+                    request({
+                        Url = Chat.RAILWAY_URL .. "/api/heartbeat", Method = "POST",
+                        Headers = {["Content-Type"] = "application/json"},
+                        Body = HttpService:JSONEncode({playerId = tostring(LocalPlayer.UserId)}),
+                    })
+                end)
+            end)
+            task.wait(20)
+        end
+    end)
+    MessageBox:GetPropertyChangedSignal("Text"):Connect(function()
+        if #MessageBox.Text > CONFIG.MAX_CHAR then MessageBox.Text=MessageBox.Text:sub(1,CONFIG.MAX_CHAR) end
+        CharLabel.Text=tostring(#MessageBox.Text) .. "/" .. tostring(CONFIG.MAX_CHAR)
+    end)
+    SendButton.MouseButton1Click:Connect(sendText)
+    MessageBox.FocusLost:Connect(function(enterPressed) if enterPressed then sendText() end end)
+    local Reopen = mk("TextButton", {
+        Size=UDim2.fromOffset(62,62), AnchorPoint=Vector2.new(1,0), Position=UDim2.new(1,-16,0.1,0),
+        BackgroundColor3=THEME.BG, BorderSizePixel=0, Text="",
+        AutoButtonColor=true, Visible=false, ZIndex=100,
+    }, ScreenGui)
+    corner(Reopen,30)
+    UI.storyRing(Reopen, 3)
+    UI.ReopenImg = mk("ImageLabel", {
+        Size=UDim2.new(1,-8,1,-8), Position=UDim2.fromOffset(4,4), BackgroundTransparency=1,
+        Image=UI.ICON.group, ScaleType=Enum.ScaleType.Crop, ZIndex=101,
     }, Reopen)
     corner(UI.ReopenImg,26)
     UI.Reopen = Reopen
@@ -482,7 +588,7 @@ function YinYang:CreateWindow(title_text, startTheme, options)
             SavedConfig.ChatCornerMessages = ConfigCargada.chatCorner
         end
         if type(ConfigCargada.floatScale) == "number" then
-            SavedConfig.FloatingToggleScale = math.clamp(ConfigCargada.floatScale, 0.6, 1.6)
+            SavedConfig.FloatingToggleScale = math.clamp(ConfigCargada.floatScale, 0.5, 2)
         end
         if ConfigCargada.cornerFrames ~= nil then
             SavedConfig.CornerFrames = ConfigCargada.cornerFrames
@@ -939,115 +1045,4 @@ function YinYang:CreateWindow(title_text, startTheme, options)
                     local inTurbo = st.turboEndTime > 0 and now < st.turboEndTime
 
                     if inTurbo then
-                        st.speed  = st.turboSpeed
-                        st.tSpeed = st.turboSpeed
-                    else
-                        if (def.Style or "Constant") == "Organic" then
-                            st.tSpeed = spd + math.sin(st.time * 0.8) * (spd * 0.33)
-                            st.speed  = lerpN(st.speed, st.tSpeed, 0.08)
-                        else
-                            st.speed = spd
-                        end
-                    end
-                    st.angle = st.angle + st.speed * dir * dt
-                    lbl.Rotation = st.angle
-
-                elseif mv == "Pulse" then
-                    local sc    = def.Scale or 1.6
-                    local off   = -((sc - 1) / 2)
-                    local scale = 1 + math.sin(st.time * (2 * math.pi / spd)) * ((amt ~= 0 and amt or 12) / 100)
-                    lbl.Size     = UDim2.new(sc * scale, 0, sc * scale, 0)
-                    lbl.Position = UDim2.new(off * scale, 0, off * scale, 0)
-
-                elseif mv == "Orbit" then
-                    local sc     = def.Scale or 1.6
-                    local off    = -((sc - 1) / 2)
-                    local radius = amt ~= 0 and amt or 6
-                    local angle  = st.time * math.rad(spd) * dir
-                    lbl.Position = UDim2.new(off, math.cos(angle) * radius, off, math.sin(angle) * radius)
-
-                elseif mv == "Float" then
-                    local sc  = def.Scale or 1.6
-                    local off = -((sc - 1) / 2)
-                    local oy  = math.sin(st.time * (2 * math.pi / spd)) * (amt ~= 0 and amt or 4)
-                    lbl.Position = UDim2.new(off, 0, off, oy)
-
-                elseif mv == "Shake" then
-                    local sc        = def.Scale or 1.6
-                    local off       = -((sc - 1) / 2)
-                    local intensity = amt ~= 0 and amt or 2
-                    local ox = math.sin(st.time * spd * math.pi * 2 + 0.3) * intensity
-                    local oy = math.cos(st.time * spd * math.pi * 2) * intensity
-                    lbl.Position = UDim2.new(off, ox, off, oy)
-
-                elseif mv == "Fade" then
-                    local maxAlpha = math.clamp(amt ~= 0 and amt or 0.6, 0, 1)
-                    lbl.ImageTransparency = ((math.sin(st.time * (2 * math.pi / spd)) + 1) / 2) * maxAlpha
-                end
-            end
-        end)
-
-        local idleS = iconData.IdleSound
-        if idleS and type(idleS.Id) == "string" and idleS.Id ~= "" then
-            local interval = idleS.Interval or 15
-            local elapsed  = 0
-            logoIdleConn = game:GetService("RunService").Heartbeat:Connect(function(dt)
-                elapsed = elapsed + dt
-                if elapsed >= interval then
-                    elapsed = 0
-                    if not Main or not Main.Visible then
-                        playSound(idleS.Id, idleS.Volume or 0.15)
-                    end
-                end
-            end)
-        end
-
-        if iconData.Eyes then
-            local eyeData  = iconData.Eyes
-            local eyeSize  = eyeData.Size  or 0.09
-            local eyeColor = Color3.fromRGB(255, 255, 255)
-            local eyeZIndex = 38
-
-            local function makeEye(xRel, yRel)
-                local eye = mk("Frame", {
-                    Parent = ToggleButton,
-                    Size = UDim2.new(eyeSize, 0, eyeSize, 0),
-                    Position = UDim2.new(xRel - eyeSize/2, 0, yRel - eyeSize/2, 0),
-                    BackgroundColor3 = eyeColor,
-                    BackgroundTransparency = 1,
-                    BorderSizePixel = 0,
-                    ZIndex = eyeZIndex,
-                })
-                local uc = Instance.new("UICorner")
-                uc.CornerRadius = UDim.new(1, 0)
-                uc.Parent = eye
-
-                local glow = Instance.new("UIStroke")
-                glow.Color = Color3.fromRGB(220, 220, 255)
-                glow.Thickness = 1.5
-                glow.Transparency = 1
-                glow.Parent = eye
-
-                local inner = mk("Frame", {
-                    Parent = eye,
-                    Size = UDim2.new(0.35, 0, 0.35, 0),
-                    Position = UDim2.new(0.12, 0, 0.10, 0),
-                    BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-                    BackgroundTransparency = 1,
-                    BorderSizePixel = 0,
-                    ZIndex = eyeZIndex + 1,
-                })
-                local uc2 = Instance.new("UICorner")
-                uc2.CornerRadius = UDim.new(1, 0)
-                uc2.Parent = inner
-
-                return eye, glow, inner
-            end
-
-            local eyeL, glowL, innerL = makeEye(eyeData.X1 or 0.36, eyeData.Y1 or 0.47)
-            local eyeR, glowR, innerR = makeEye(eyeData.X2 or 0.64, eyeData.Y2 or 0.47)
-
-            table.insert(logoLayers, {
-                label = eyeL,
-                def   = { Movement = "None" },
-                state = { angle=0, speed=0, tSpeed=0, t
+                        st.

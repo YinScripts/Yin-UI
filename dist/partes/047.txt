@@ -1,4 +1,93 @@
-2,2,0,0);chip.TextSize=12
+(0, 8)
+    layout.SortOrder = Enum.SortOrder.LayoutOrder
+    layout.Parent = root
+    local order = 0
+    local themed={}
+    local function style(obj,role)
+        local found=false
+        for _,entry in ipairs(themed) do if entry.obj==obj then entry.role=role;found=true;break end end
+        if not found then themed[#themed+1]={obj=obj,role=role} end
+        if type(opts.getTheme)~="function" then return end
+        local ok,t=pcall(opts.getTheme);if not ok or type(t)~="table" then return end
+        if role=="accent" then obj.BackgroundColor3=t.Accent;obj.TextColor3=t.AccentText or t.Text
+        elseif role=="navactive" then obj.BackgroundColor3=t.TabActive or t.Accent;obj.TextColor3=t.Text
+        elseif role=="nav" then obj.BackgroundColor3=t.Background;obj.TextColor3=t.Text
+        elseif role=="marker" then obj.BackgroundColor3=t.Accent
+        elseif role=="accentstroke" then obj.Color=t.Accent
+        elseif role=="button" then obj.BackgroundColor3=t.Secondary;obj.TextColor3=t.Text
+        elseif role=="input" then obj.BackgroundColor3=t.Secondary;obj.TextColor3=t.Text;obj.PlaceholderColor3=t.TextDim
+        elseif role=="card" then obj.BackgroundColor3=t.Secondary
+        elseif role=="stroke" then obj.Color=t.Stroke
+        elseif role=="notice" then obj.BackgroundColor3=t.Secondary;obj.TextColor3=t.TextDim
+        elseif role=="bar" then obj.BackgroundColor3=t.Background
+        elseif role=="text" then obj.TextColor3=t.Text
+        elseif role=="dim" then obj.TextColor3=t.TextDim end
+    end
+    local function refreshTheme()
+        local old=themed;themed={}
+        for _,entry in ipairs(old) do if entry.obj.Parent then style(entry.obj,entry.role) end end
+    end
+    local function add(class, properties, parent)
+        local obj = Instance.new(class)
+        local container = parent or root
+        if obj:IsA("GuiObject") then obj.ZIndex = container.ZIndex + 1 end
+        for k,v in pairs(properties) do obj[k] = v end
+        obj.Parent = container
+        return obj
+    end
+    local function nextOrder() order = order + 1; return order end
+    -- 20/12: textos en español e inglés (TextSpanish/TextEnglish: la libreria los cambia sola al cambiar de idioma)
+    local function T(es, en) return GetText(es, en or es) end
+    local function tr(obj, es, en)
+        obj:SetAttribute("TextSpanish", es); obj:SetAttribute("TextEnglish", en or es); obj.Text = T(es, en)
+    end
+    local function label(es, en, height)
+        local obj=add("TextLabel", {Size=UDim2.new(1,0,0,height or 25),BackgroundTransparency=1,
+            Text=T(es,en),TextColor3=Color3.fromRGB(240,240,245),Font=Enum.Font.Gotham,
+            TextSize=14,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,LayoutOrder=nextOrder()})
+        obj:SetAttribute("TextSpanish", es); obj:SetAttribute("TextEnglish", en or es)
+        style(obj,"text");return obj
+    end
+    local function button(es, en, parent)
+        local b=add("TextButton", {Size=UDim2.new(1,0,0,58),BackgroundColor3=Color3.fromRGB(63,53,84),BackgroundTransparency=0.43,
+            Text=T(es,en),TextColor3=Color3.fromRGB(255,255,255),Font=Enum.Font.GothamBold,
+            TextSize=14,AutoButtonColor=true,LayoutOrder=nextOrder()},parent)
+        b:SetAttribute("TextSpanish", es); b:SetAttribute("TextEnglish", en or es)
+        add("UICorner",{CornerRadius=UDim.new(0,11)},b)
+        local line=add("UIStroke",{Thickness=1,Transparency=0.68},b);style(line,"stroke")
+        style(b,"button")
+        return b
+    end
+    local function textbox(es, en, maxLength)
+        local box=add("TextBox",{Size=UDim2.new(1,0,0,58),BackgroundColor3=Color3.fromRGB(38,38,47),BackgroundTransparency=0.43,
+            Text="",PlaceholderText=T(es,en),TextColor3=Color3.fromRGB(255,255,255),
+            PlaceholderColor3=Color3.fromRGB(180,180,190),Font=Enum.Font.Gotham,
+            TextSize=14,ClearTextOnFocus=false,TextXAlignment=Enum.TextXAlignment.Left,LayoutOrder=nextOrder()})
+        box:SetAttribute("PlaceholderSpanish", es); box:SetAttribute("PlaceholderEnglish", en or es)
+        add("UICorner",{CornerRadius=UDim.new(0,11)},box)
+        add("UIPadding",{PaddingLeft=UDim.new(0,14),PaddingRight=UDim.new(0,14)},box)
+        local line=add("UIStroke",{Thickness=1,Transparency=0.68},box);style(line,"stroke")
+        style(box,"input")
+        box:GetPropertyChangedSignal("Text"):Connect(function()
+            if #box.Text > maxLength then box.Text=string.sub(box.Text,1,maxLength) end
+        end)
+        return box
+    end
+    local toolbar=add("Frame",{Name="CommunityToolbar",Size=UDim2.new(1,0,0,44),BackgroundTransparency=1,LayoutOrder=1})
+    local search=textbox("Buscar en publicaciones cargadas","Search loaded posts",80)
+    search.Name="CommunitySearch";search.Parent=toolbar;search.Size=UDim2.new(1,-212,1,0);search.Position=UDim2.fromOffset(0,0)
+    local status=label("Preparando comunidad...","Loading community...",20)
+    status.Name="CommunityStatus";status.LayoutOrder=2;status.TextSize=12;style(status,"dim")
+    local function say(es, en) tr(status, es, en) end
+    local category="theme"
+    local filter="all"
+    local composing=false
+    -- 20/12: las 4 categorias a la vista (antes un boton que iba rotando)
+    local selectCategory=add("Frame",{Name="CategoryPicker",Size=UDim2.new(1,0,0,44),BackgroundTransparency=1,LayoutOrder=nextOrder()})
+    local categoryChips={}
+    for i,item in ipairs({{"theme","Temas","Themes"},{"config","Ajustes","Settings"},{"toggle","Toggles","Toggles"},{"logo","Logo","Logo"},{"other","Otros","Other"}}) do
+        local chip=button(item[2],item[3],selectCategory)
+        chip.Name="Category_"..item[1];chip.Size=UDim2.new(.2,-4,1,0);chip.Position=UDim2.new((i-1)*.2,2,0,0);chip.TextSize=12
         categoryChips[#categoryChips+1]={button=chip,id=item[1]}
     end
     local name=textbox("Nombre de la publicación","Post name",60)
@@ -542,121 +631,4 @@
         local encodedOk,encoded=pcall(function() return http:JSONEncode(data) end)
         if not encodedOk or #encoded>15000 then say("La selección es demasiado grande para publicar.","The selection is too big to publish.");return end
         local body={title=name.Text,description=description.Text,author=player.Name,authorId=tostring(player.UserId),
-            category=category=="logo" and "other" or category,image=image.Text,data=data}
-        busy=true
-        say("Publicando...","Publishing...")
-        task.spawn(function()
-            local success,created=pcall(call,"POST","/posts",body)
-            if success and type(created)=="table" and type(created.id)=="string" and type(created.ownerToken)=="string" then
-                ownerTokens[created.id]=created.ownerToken;saveTokens()
-            end
-            if not root.Parent then return end
-            busy=false
-            if success then say("Publicado.","Published.") else say("No se pudo publicar. Revisá los datos.","Couldn't publish. Check the data.") end
-            if success then filter=category=="logo" and "other" or category;showComposer(false);showPosts() end
-        end)
-    end)
-    showPosts()
-    return tab
-end
-
-        end)()
-        local makeThemeAdapter = (function()
--- Adaptador de datos de temas. El host decide cómo guardar y aplicar.
-return function(host)
-    assert(type(host) == "table", "Falta adaptador de Yin-UI")
-    local keys = {"Background", "Secondary", "AccentOff", "Text", "TextDim", "Stroke", "Accent", "ToggleOn"}
-    local function cleanName(value)
-        if type(value) ~= "string" or #value > 48 or value:find("[%c]") then return nil end
-        value = value:match("^%s*(.-)%s*$")
-        if value == "" then return nil end
-        return value
-    end
-    local function image(value)
-        if value == nil or value == "" then return "" end
-        if type(value) ~= "string" or #value > 500 then return nil end
-        if value:match("^%d+$") or value:match("^rbxassetid://%d+$") then return value end
-        return nil
-    end
-    local function asset(value)
-        if value == nil or value == "" then return "" end
-        if type(value) ~= "string" or #value > 50 then return nil end
-        if value:match("^%d+$") or value:match("^rbxassetid://%d+$") then return value end
-        return nil
-    end
-    local function normalize(data)
-        if type(data) ~= "table" or type(data.Palette) ~= "table" then return nil, "Paleta inválida" end
-        local palette = {}
-        for _, key in ipairs(keys) do
-            local color = data.Palette[key]
-            if type(color) ~= "table" then return nil, "Falta un color" end
-            local copy = {}
-            for i = 1, 3 do
-                local value = color[i]
-                if type(value) ~= "number" or value ~= value or value < 0 or value > 255 or value % 1 ~= 0 then
-                    return nil, "Color inválido"
-                end
-                copy[i] = value
-            end
-            palette[key] = copy
-        end
-        local background = image(data.Background)
-        local sound, video = asset(data.Sound), asset(data.Video)
-        if background == nil or sound == nil or video == nil then return nil, "Recurso no compartible" end
-        local volume = data.VideoVolume
-        if volume ~= nil and (type(volume) ~= "number" or volume ~= volume or volume < 0 or volume > 1) then
-            return nil, "Volumen inválido"
-        end
-        local icons, count = {}, 0
-        if data.TabIcons ~= nil then
-            if type(data.TabIcons) ~= "table" then return nil, "Íconos inválidos" end
-            for key, value in pairs(data.TabIcons) do
-                count = count + 1
-                if count > 64 or type(key) ~= "string" or #key > 64 or key:find("[%c]") then return nil, "Íconos inválidos" end
-                local id = asset(value)
-                if id == nil then return nil, "Ícono no compartible" end
-                icons[key] = id
-            end
-        end
-        return {Palette=palette, Background=background, Sound=sound, Video=video,
-            VideoLooped=data.VideoLooped ~= false, VideoVolume=volume or 0, TabIcons=icons}
-    end
-    local adapter = {}
-    function adapter.capture(category)
-        if category ~= "theme" then return nil, "Solo temas por ahora" end
-        local name, data = host.getCurrentTheme()
-        name = cleanName(name)
-        if not name then return nil, "El tema no tiene nombre válido" end
-        local safe, err = normalize(data)
-        if not safe then return nil, err end
-        return {version=1, name=name, theme=safe}
-    end
-    function adapter.apply(category, data)
-        if category ~= "theme" or type(data) ~= "table" or data.version ~= 1 then return false, "Tema incompatible" end
-        local name = cleanName(data.name)
-        local safe, err = normalize(data.theme)
-        if not name or not safe then return false, err or "Nombre inválido" end
-        local base = "Comunidad - " .. name
-        local candidate = base
-        for i = 2, 1000 do
-            if not host.themeExists(candidate) then break end
-            candidate = base .. " (" .. i .. ")"
-        end
-        if host.themeExists(candidate) then return false, "No hay nombre disponible" end
-        local ok, installed = pcall(host.installTheme, candidate, safe)
-        if not ok or installed ~= true then return false, "No se pudo guardar" end
-        local active, result = pcall(host.activateTheme, candidate)
-        if not active or result == false then
-            pcall(host.removeTheme, candidate)
-            return false, "No se pudo aplicar"
-        end
-        return true, candidate
-    end
-    -- 20/12: "Probar": instala el tema como "Vista previa", lo activa y a los segundos vuelve al que tenias y lo borra
-    function adapter.preview(data, seconds)
-        if type(data) ~= "table" or data.version ~= 1 then return false, "Tema incompatible" end
-        local safe, err = normalize(data.theme)
-        if not safe then return false, err end
-        local prev = host.getCurrentTheme()
-        local temp = "Vista previa"
-        if prev == tem
+            category=category=="logo" and "other" or catego

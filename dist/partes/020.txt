@@ -1,4 +1,103 @@
-tChild("Icon")
+   })
+        corner(LockBtn, 6)
+        stroke(LockBtn, Theme.Stroke, 1, 0.5)
+        RowKit.Control(LockBtn)
+
+        local function refresh()
+            local floating = false
+            local locked = false
+            pcall(function() floating = getFloating() end)
+            pcall(function() locked = getLocked() end)
+            FloatBtn.Text = floating and "←" or "↗"
+            LockBtn.Image = locked and "rbxassetid://91959170037380" or "rbxassetid://83537941312438"
+        end
+
+        FloatBtn.MouseButton1Click:Connect(function()
+            playSound(Sounds.Click, 0.6)
+            pcall(toggleFloating)
+            refresh()
+        end)
+        LockBtn.MouseButton1Click:Connect(function()
+            playSound(Sounds.Click, 0.5)
+            pcall(toggleLock)
+            refresh()
+        end)
+        refresh()
+        if type(onRefresh) == "function" then
+            pcall(onRefresh, refresh)
+        end
+    end
+
+    ;(function()
+        local nav = {Compact = false, Entries = {}}
+        nav.Rail = mk("Frame", {
+            Name = "CompactTabRail", Parent = Body, Size = UDim2.new(0, 58, 1, 0),
+            Position = UDim2.new(0, 0, 0, 0), BackgroundColor3 = Theme.Background,
+            BackgroundTransparency = 1, BorderSizePixel = 0, Visible = false, ZIndex = 16,
+        })
+        nav.Rail:SetAttribute("ThemeRole", "Background")
+
+        nav.List = mk("ScrollingFrame", {
+            Name = "CompactTabIcons", Parent = nav.Rail, Size = UDim2.new(1, 0, 1, -48),
+            Position = UDim2.new(0, 0, 0, 4), BackgroundTransparency = 1, BorderSizePixel = 0,
+            ScrollBarThickness = 0, ElasticBehavior = Enum.ElasticBehavior.Never,
+            CanvasPosition = Vector2.new(0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y, ZIndex = 17,
+        })
+        mk("UIListLayout", {Parent = nav.List, Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Center}, nav.List)
+        mk("UIPadding", {Parent = nav.List, PaddingTop = UDim.new(0, 3), PaddingBottom = UDim.new(0, 3)}, nav.List)
+
+        local function makeControl(name, symbol, visible)
+            -- Botón circular hundido, con doble flecha según el estado de navegación.
+            local button = mk("TextButton", {
+                Name = name, Parent = Body, Size = UDim2.fromOffset(34, 34),
+                Position = UDim2.new(0, 12, 1, -40), BackgroundColor3 = Theme.Background,
+                BackgroundTransparency = 0.45, BorderSizePixel = 0, Text = "",
+                AutoButtonColor = false, Visible = visible, ZIndex = 22,
+            })
+            button:SetAttribute("ThemeRole", "Background")
+            corner(button, 999)
+            local border = stroke(button, Theme.Stroke, 1, 0.55)
+            border:SetAttribute("ThemeRole", "Stroke")
+            local scale = mk("UIScale", {Parent = button, Scale = 1})
+            for i = 1, 2 do
+                local arrow = mk("TextLabel", {
+                    Parent = button, Name = "Chevron" .. i,
+                    Size = UDim2.fromOffset(14, 30), Position = UDim2.fromOffset(7 + (i - 1) * 6, 1),
+                    BackgroundTransparency = 1, Text = symbol, TextColor3 = Theme.Text,
+                    Font = Enum.Font.GothamBold, TextSize = 22, ZIndex = 23,
+                })
+                arrow:SetAttribute("ThemeTextRole", "Text")
+            end
+            button.MouseEnter:Connect(function()
+                TweenService:Create(scale, TweenInfo.new(0.14), {Scale = 1.06}):Play()
+            end)
+            button.MouseLeave:Connect(function()
+                TweenService:Create(scale, TweenInfo.new(0.14), {Scale = 1}):Play()
+            end)
+            button.InputBegan:Connect(function(input)
+                if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+                    TweenService:Create(scale, TweenInfo.new(0.08), {Scale = 0.92}):Play()
+                end
+            end)
+            button.InputEnded:Connect(function(input)
+                if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+                    TweenService:Create(scale, TweenInfo.new(0.16), {Scale = 1}):Play()
+                end
+            end)
+            return button
+        end
+
+        nav.Open = makeControl("CompactNavigationOpen", "‹", true)
+        nav.Close = makeControl("CompactNavigationClose", "›", false)
+
+        function Window._RefreshCompactNavigation()
+            for _, tab in ipairs(Window.Tabs) do
+                local entry = tab.CompactButton
+                if entry and entry.Parent then
+                    local active = tab.Page and tab.Page.Visible
+                    entry.BackgroundColor3 = active and Theme.TabActive or Theme.Background
+                    entry.BackgroundTransparency = active and 0.12 or 1
+                    local icon = entry:FindFirstChild("Icon")
                     if icon then icon.ImageColor3 = active and Color3.fromRGB(255, 255, 255) or Theme.Text end
                     local fallback = entry:FindFirstChild("Fallback")
                     if fallback then fallback.TextColor3 = active and Color3.fromRGB(255, 255, 255) or Theme.Text end
@@ -812,114 +911,4 @@ tChild("Icon")
 
     track(UserInputService.InputBegan:Connect(function(input, _gameProcessedEvent)
         local capture = Window._keybindCapture
-        if capture then
-            if input.UserInputType == Enum.UserInputType.Keyboard then
-                if input.KeyCode == Enum.KeyCode.Escape then
-                    capture.Capturing = false
-                    Window._keybindCapture = nil
-                    updateKeybindButton(capture)
-                elseif input.KeyCode ~= Enum.KeyCode.Unknown then
-                    capture.SetKey(input.KeyCode.Name)
-                end
-            end
-            return
-        end
-
-        if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
-        if input.KeyCode == Enum.KeyCode.Unknown then return end
-
-        local focusedTextBox = nil
-        pcall(function()
-            focusedTextBox = UserInputService:GetFocusedTextBox()
-        end)
-        if focusedTextBox then return end
-
-        local keyName = input.KeyCode.Name
-        for _, entry in pairs(Window.Keybinds) do
-            if entry.KeyName == keyName and type(entry.Activate) == "function" then
-                task.spawn(function()
-                    pcall(entry.Activate)
-                end)
-                break
-            end
-        end
-    end))
-
-    pcall(function()
-        Window.BackgroundVideo = mk("VideoFrame", {
-            Name = "BackgroundVideo",
-            Parent = ContentArea,
-            AnchorPoint = Vector2.new(0, 0.5),
-            Position = UDim2.new(0, 0, 0.5, 0),
-            Size = UDim2.new(1, 15, 1, 30),
-            BackgroundTransparency = 1,
-            Video = "",
-            Looped = true,
-            Playing = false,
-            Volume = 0,
-            Visible = false,
-            Active = false,
-            ZIndex = 5,
-        })
-        corner(Window.BackgroundVideo, 8)
-    end)
-    Window.VideoBackgroundSupported = Window.BackgroundVideo ~= nil
-
-    Window.ApplyFloatingStyle = function()
-        local isCircleStyle = (SavedConfig.FloatingToggleStyle or "Pill") == "Circle"
-        local floatW = isCircleStyle and 64 or 200
-        local floatH = isCircleStyle and 64 or 36
-
-        for _, floatData in ipairs(Window.FloatingToggles or {}) do
-            local win = floatData and floatData.Window
-            if win and win.Parent and win:GetAttribute("SupportsFloatStyle") and not win:GetAttribute("YYPillV5") then
-                local winHasLinkedSlider = win:GetAttribute("HasLinkedSlider")
-                local thisFloatW = winHasLinkedSlider and 200 or floatW
-                local thisFloatH = winHasLinkedSlider and (36 + 40) or floatH
-                local thisIsCircle = isCircleStyle and not winHasLinkedSlider
-
-                local curCenterX = win.Position.X.Offset + win.Size.X.Offset / 2
-                local curCenterY = win.Position.Y.Offset + win.Size.Y.Offset / 2
-
-                win.Size = UDim2.fromOffset(thisFloatW, thisFloatH)
-                win.Position = UDim2.new(
-                    win.Position.X.Scale, curCenterX - thisFloatW / 2,
-                    win.Position.Y.Scale, curCenterY - thisFloatH 
-/ 2
-                )
-                win.BackgroundTransparency = thisIsCircle and 0.55 or 0.30
-
-                local existingGradient = win:FindFirstChildOfClass("UIGradient")
-                if thisIsCircle then
-                    if existingGradient then existingGradient:Destroy() end
-                elseif not existingGradient then
-                    mk("UIGradient", {
-                        Color = ColorSequence.new({
-                            ColorSequenceKeypoint.new(0,   Color3.fromRGB(180, 185, 200)),
-                            ColorSequenceKeypoint.new(0.5, Color3.fromRGB(240, 243, 250)),
-                            ColorSequenceKeypoint.new(1,   Color3.fromRGB(180, 185, 200)),
-                        }),
-                        Transparency = NumberSequence.new({
-                            NumberSequenceKeypoint.new(0,   0.45),
-                            NumberSequenceKeypoint.new(0.5, 0.15),
-                            NumberSequenceKeypoint.new(1,   0.45),
-                        }),
-                        Rotation = 90,
-                    }, win)
-                end
-
-                local existingStroke = win:FindFirstChildOfClass("UIStroke")
-                if existingStroke then
-                    existingStroke.Thickness = thisIsCircle and 3 or 2.5
-                end
-
-                local label = win:FindFirstChildOfClass("TextLabel")
-                if label and not winHasLinkedSlider then
-                    label.Size = thisIsCircle and UDim2.new(1, -24, 1, -24) or UDim2.new(1, -24, 1, 0)
-                    label.Position = thisIsCircle and UDim2.new(0, 12, 0, 12) or UDim2.new(0, 12, 0, 0)
-                    label.TextSize = thisIsCircle and 11 or 21
-                    label.TextWrapped = thisIsCircle
-                    label.TextTruncate = thisIsCircle and Enum.TextTruncate.None or Enum.TextTruncate.AtEnd
-                end
-                if floatData.ClampPosition then
-                    pcall(floatData.C
+   
