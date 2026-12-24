@@ -63,16 +63,16 @@ if A.emote then
 	if intro and idDe(intro.AnimationId) then info[#info + 1] = "Tiene una animacion de entrada aparte: " .. idDe(intro.AnimationId) .. " (extraela con animacion)" end
 	local okC, Con = pcall(require, items:FindFirstChild("Content"))
 	if okC and type(Con) == "table" and Con.Peek then
-		local cc
+		local cc, vacio
 		for _ = 1, 40 do
 			for _, k in ipairs({ "CharacterClassic", "Character" }) do local ok, v = pcall(Con.Peek, mod, k) if ok and typeof(v) == "Instance" then cc = v break end end
 			if cc and cc:FindFirstChild("EmoteModel") then break end
 			local okH, hay = pcall(Con.Has, mod, "CharacterClassic")
-			if okH and hay == false and not cc then break end
+			if okH and hay == false and not cc then vacio = true break end
 			task.wait(0.15)
 		end
 		modelo = cc and cc:FindFirstChild("EmoteModel")
-		if not modelo then aviso(cc and "Este emote no usa ningun objeto: solo se extrae la animacion." or "Evade no entrego el contenido del emote (objeto): proba otra vez o entra a una partida.") end
+		if not modelo then aviso((cc or vacio) and "Este emote no usa ningun objeto: solo se extrae la animacion." or "Evade no entrego el contenido del emote (objeto): proba otra vez o entra a una partida.") end
 	end
 	if animId == nil and not modelo then return "Error: el emote " .. mod.Name .. " no tiene animacion R6 ni objeto para extraer." end
 elseif A.ruta then
