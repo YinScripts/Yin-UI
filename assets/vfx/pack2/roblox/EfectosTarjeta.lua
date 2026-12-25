@@ -197,7 +197,7 @@ return function(T)
 			turno = turno % math.max(#vivas, 1) + 1
 			local v = vivas[turno]
 			if not v then return end
-			if not v.detras:IsDescendantOf(game) then
+			if v.muerta then
 				table.remove(vivas, turno)
 				turno = turno - 1
 			elseif seVe(v) then
@@ -274,7 +274,7 @@ return function(T)
 		-- el ViewportFrame no dibuja los emisores: se apagan para que no gasten
 		for _, e in ipairs(lista) do e.Enabled = false end
 		vivas[#vivas + 1] = v
-		vp.Destroying:Connect(function() v.detras:Destroy() v.delante:Destroy() end)
+		vp.Destroying:Connect(function() v.muerta = true v.detras:Destroy() v.delante:Destroy() end)
 		return v
 	end
 
