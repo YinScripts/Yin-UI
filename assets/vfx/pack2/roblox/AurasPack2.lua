@@ -11,8 +11,15 @@ local T = {
 local G8, G4 = Enum.ParticleFlipbookLayout.Grid8x8, Enum.ParticleFlipbookLayout.Grid4x4
 local LOOP, AZAR = Enum.ParticleFlipbookMode.Loop, Enum.ParticleFlipbookMode.Random
 local B = {255, 255, 255}
+local ABAJO = Enum.NormalId.Bottom
 local SIGUE = {0, 1, 0.2, 0, 0.8, 0, 1, 1} -- entra y sale justo mientras el siguiente la tapa
 local function hoja(lay, modo, fps, azar) return {FlipbookLayout = lay, FlipbookMode = modo, FlipbookFramerate = NumberRange.new(fps or 1), FlipbookStartRandom = azar == true} end
+-- hoja 4x4 que cae: con fps da vueltas en el aire, sin fps es un dibujo al azar
+local function cae(fps)
+	local p = fps and hoja(G4, LOOP, fps, true) or hoja(G4, AZAR)
+	p.EmissionDirection = ABAJO
+	return p
+end
 -- imagen animada fija (bucle de 64 cuadros sin salto)
 local function bucle(en, N, t, C, size, z, extra)
 	local d = {en = en, N = N, T = t, C = C, Br = 1.6, LE = 0.8, Z = z or 0, Lock = true, Rate = 0.5, Life = {2.5}, Spd = {0.001}, Size = size, Tr = SIGUE, P = hoja(G8, LOOP, 32)}
@@ -55,14 +62,14 @@ aura("tormenta_voltaica", "Tormenta Voltaica", "mystico", 25000, T.esfera, "La e
 }, {luz("Cuerpo", {120, 180, 255})})
 
 aura("portal_astral", "Portal Astral", "mystico", 25000, T.portal, "Un portal violeta gira a tu espalda entre estrellas.", {ATRAS, CUERPO}, {
-	bucle("Atras", "Portal", T.portal, {165, 80, 255}, 2.9, 0, {O = "VPerp", Dir = "Back", Br = 2}),
+	bucle("Atras", "Portal", T.portal, {165, 80, 255}, 3.3, 0, {O = "VPerp", Dir = "Back", Br = 2}),
 	{en = "Atras", N = "Nucleo", T = T.brillo, C = {90, 20, 200}, Br = 2, LE = 0.6, Z = -0.2, Lock = true, Rate = 1, Life = {2}, Spd = {0.001}, Size = 3, Tr = {0, 1, 0.5, 0.45, 1, 1}},
 	bucle("Cuerpo", "Estrellas", T.brillos, {225, 190, 255}, 3, 0.6, {LE = 1, Br = 3}),
 }, {luz("Atras", {170, 90, 255})})
 
 aura("taiji", "Yin Yang Eterno", "mystico", 25000, T.c_yinyang, "El sello del Yin Yang se dibuja en el piso y gira detrás de vos.", {PISO, ATRAS}, {
 	piso("Sello", T.c_yinyang, B, 4, 0),
-	{en = "Atras", N = "YinYang", T = T.yinyang, C = B, Br = 1.5, LE = 0.4, O = "VPerp", Dir = "Back", Lock = true, Rate = 0.5, Life = {2.5}, Spd = {0.001}, Rot = {0}, Size = 1.7, Tr = SIGUE, P = hoja(G4, LOOP, 8)},
+	{en = "Atras", N = "YinYang", T = T.yinyang, C = B, Br = 1.5, LE = 0.4, O = "VPerp", Dir = "Back", Lock = true, Rate = 0.5, Life = {2.5}, Spd = {0.001}, Rot = {0}, Size = 2.7, Tr = SIGUE, P = hoja(G4, LOOP, 8)},
 	{en = "Piso", N = "HumoNegro", T = T.humo, C = {10, 10, 14}, Br = 1, LE = 0, Rate = 2.2, Life = {1.4, 2}, Spd = {0.6, 1.4}, Dir = "Top", Spr = {75, 75}, Rot = {-180, 180}, RotS = {-20, 20}, Size = {0, 0.6, 1, 1.5}, Tr = {0, 1, 0.25, 0.45, 1, 1}, P = hoja(G8, LOOP, 32, true)},
 	{en = "Piso", N = "HumoBlanco", T = T.humo, C = B, Br = 1.4, LE = 0.5, Rate = 2.2, Life = {1.4, 2}, Spd = {0.6, 1.4}, Dir = "Top", Spr = {75, 75}, Rot = {-180, 180}, RotS = {-20, 20}, Size = {0, 0.5, 1, 1.3}, Tr = {0, 1, 0.25, 0.55, 1, 1}, P = hoja(G8, LOOP, 32, true)},
 })
@@ -88,29 +95,29 @@ aura("sistema", "Sistema", "legendario", 10000, T.c_tecno, "Una interfaz futuris
 })
 
 aura("lluvia_monedas", "Lluvia de Monedas", "legendario", 10000, T.monedas, "Monedas de oro caen girando a tu alrededor.", {CIELO, PISO}, {
-	suelto("Cielo", "Monedas", T.monedas, {255, 205, 60}, 0.36, 7, {1.3, 1.7}, {0.8, 2.4}, {Spr = {80, 80}, Dir = "Top", Acc = {0, -6, 0}, Rot = {-15, 15}, LE = 0.2, Br = 1.3, P = hoja(G4, LOOP, 18, true)}),
+	suelto("Cielo", "Monedas", T.monedas, {255, 205, 60}, 0.36, 9, {1.1, 1.5}, {2.4, 4}, {Spr = {46, 46}, Acc = {0, -3, 0}, Rot = {-15, 15}, LE = 0.2, Br = 1.3, P = cae(18)}),
 	suelto("Piso", "Brillo", T.chispa, {255, 235, 150}, 0.45, 4, {0.3, 0.5}, {0.5, 3}, {Spr = {85, 85}, Dir = "Top", Rot = {0}, LE = 1, Br = 3}),
 	piso("Resplandor", T.brillo, {255, 190, 40}, 2.8, 0, {Tr = {0, 1, 0.2, 0.7, 0.8, 0.7, 1, 1}}),
 })
 
 aura("sakura", "Lluvia de Sakura", "epico", 4000, T.petalos, "Pétalos de cerezo caen y giran con el viento.", {CIELO, CUERPO}, {
-	suelto("Cielo", "Petalos", T.petalos, {255, 170, 205}, 0.3, 11, {2.4, 3.2}, {0.8, 2.2}, {Spr = {85, 85}, Dir = "Top", Acc = {0.5, -1.7, 0}, RotS = {-60, 60}, LE = 0.25, Br = 1.4, P = hoja(G4, LOOP, 12, true)}),
+	suelto("Cielo", "Petalos", T.petalos, {255, 170, 205}, 0.3, 10, {2.6, 3.4}, {1.5, 2.5}, {Spr = {50, 50}, Acc = {0.4, -0.2, 0}, RotS = {-60, 60}, LE = 0.25, Br = 1.4, P = cae(12)}),
 	bucle("Cuerpo", "Brillos", T.brillos, {255, 200, 225}, 2.8, 0.5, {LE = 1}),
 })
 
 aura("ventisca", "Ventisca", "epico", 4000, T.copos, "Copos y cristales de hielo flotan en tu propia tormenta.", {CIELO, CUERPO, PISO}, {
-	suelto("Cielo", "Copos", T.copos, {215, 240, 255}, 0.3, 10, {2.2, 3}, {0.8, 2.4}, {Spr = {85, 85}, Dir = "Top", Acc = {-0.8, -1.8, 0}, RotS = {-50, 50}, LE = 0.7}),
+	suelto("Cielo", "Copos", T.copos, {215, 240, 255}, 0.3, 10, {2.4, 3.2}, {1.5, 2.6}, {Spr = {50, 50}, Acc = {-0.5, -0.2, 0}, RotS = {-50, 50}, LE = 0.7, P = cae()}),
 	suelto("Cuerpo", "Cristales", T.esquirlas, {150, 220, 255}, 0.34, 3, {1.2, 1.8}, {1.2, 2.2}, {RotS = {-90, 90}, Drag = 1.2, LE = 0.4}),
 	{en = "Piso", N = "Niebla", T = T.humo, C = {200, 230, 255}, Br = 1.2, LE = 0.4, Rate = 2.4, Life = {1.6, 2.2}, Spd = {0.6, 1.4}, Dir = "Top", Spr = {82, 82}, Rot = {-180, 180}, Size = {0, 0.6, 1, 1.5}, Tr = {0, 1, 0.3, 0.7, 1, 1}, P = hoja(G8, LOOP, 32, true)},
 })
 
 aura("melodia", "Melodía", "raro", 1500, T.notas, "Notas de colores saltan a tu ritmo.", {CUERPO}, {
-	suelto("Cuerpo", "NotasA", T.notas, {255, 110, 200, 120, 160, 255}, 0.36, 3, {1.2, 1.8}, {2, 3.2}, {Dir = "Top", Spr = {60, 60}, Rot = {-20, 20}, RotS = {-30, 30}, Drag = 0.8, LE = 0.8}),
-	suelto("Cuerpo", "NotasB", T.notas, {90, 255, 190, 255, 230, 90}, 0.3, 3, {1.2, 1.8}, {2, 3.2}, {Dir = "Top", Spr = {60, 60}, Rot = {-20, 20}, RotS = {-30, 30}, Drag = 0.8, LE = 0.8}),
+	suelto("Cuerpo", "NotasA", T.notas, {255, 110, 200, 120, 160, 255}, 0.38, 4, {1.2, 1.8}, {2.4, 4}, {Dir = "Top", Spr = {75, 75}, Rot = {-20, 20}, RotS = {-30, 30}, Drag = 0.8, LE = 0.8}),
+	suelto("Cuerpo", "NotasB", T.notas, {90, 255, 190, 255, 230, 90}, 0.32, 4, {1.2, 1.8}, {2.4, 4}, {Dir = "Top", Spr = {75, 75}, Rot = {-20, 20}, RotS = {-30, 30}, Drag = 0.8, LE = 0.8}),
 })
 
 aura("enamorado", "Enamorado", "raro", 1500, T.corazones, "Corazones que suben y laten con vos.", {CUERPO, PISO}, {
-	suelto("Cuerpo", "Corazones", T.corazones, {255, 70, 120}, 0.36, 5, {1.2, 1.9}, {1.8, 3}, {Dir = "Top", Spr = {55, 55}, Rot = {-18, 18}, Drag = 0.8, LE = 0.4}),
+	suelto("Cuerpo", "Corazones", T.corazones, {255, 70, 120}, 0.38, 6, {1.2, 1.9}, {2.2, 3.8}, {Dir = "Top", Spr = {72, 72}, Rot = {-18, 18}, Drag = 0.8, LE = 0.4}),
 	piso("Latido", T.halo, {255, 90, 140}, 2, 0, {Rate = 1.2, Life = {0.8}, Size = {0, 0.5, 1, 2.6}, Tr = {0, 0.2, 1, 1}}),
 })
 
