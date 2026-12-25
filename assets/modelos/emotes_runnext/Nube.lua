@@ -82,7 +82,7 @@ return {
 	},
 	vfxObjeto = function(raiz)
 		-- vapor alrededor y polvo de estrellas que cae
-		emisor(raiz, V(0, -1.5, 0.1), {Name = "Vapor", Texture = "rbxassetid://85711342217814", FlipbookLayout = Enum.ParticleFlipbookLayout.Grid4x4, FlipbookMode = Enum.ParticleFlipbookMode.OneShot, FlipbookBlendFrames = true,
+		emisor(raiz, V(0, -1.5, 0.1), {Name = "Vapor", Texture = "rbxassetid://85711342217814", FlipbookLayout = Enum.ParticleFlipbookLayout.Grid8x8, FlipbookMode = Enum.ParticleFlipbookMode.OneShot, FlipbookBlendFrames = true,
 			Color = ColorSequence.new(RGB(255, 236, 250), RGB(190, 180, 255)), LightEmission = 0.3, LightInfluence = 0.3, Rate = 5, Lifetime = NumberRange.new(1.4, 2.1),
 			Speed = NumberRange.new(1.2, 2), SpreadAngle = Vector2.new(180, 25), EmissionDirection = Enum.NormalId.Front, Drag = 1, Rotation = NumberRange.new(-20, 20),
 			Size = NumberSequence.new(1.6, 2.6), Transparency = curva({0, 1}, {0.2, 0.6}, {1, 1}), ZOffset = -1})

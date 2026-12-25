@@ -83,14 +83,14 @@ return {
 	vfxObjeto = function(raiz)
 		-- chorros de los dos propulsores y estela de atras
 		for _, z in ipairs({-1.45, 1.45}) do
-			emisor(raiz, V(0, -0.6, z), {Name = "Chorro", Texture = "rbxassetid://76295759432088", FlipbookLayout = Enum.ParticleFlipbookLayout.Grid4x4, FlipbookMode = Enum.ParticleFlipbookMode.Loop,
+			emisor(raiz, V(0, -0.6, z), {Name = "Chorro", Texture = "rbxassetid://76295759432088",
 				Color = ColorSequence.new(RGB(90, 235, 255), RGB(70, 110, 255)), LightEmission = 1, LightInfluence = 0, Rate = 14, Lifetime = NumberRange.new(0.2, 0.32),
 				Speed = NumberRange.new(2.5, 3.5), SpreadAngle = Vector2.new(6, 6), EmissionDirection = Enum.NormalId.Bottom, LockedToPart = true,
 				Size = curva({0, 0.75}, {1, 0.25}), Transparency = curva({0, 0.35}, {1, 1})})
 			luz(raiz, V(0, -0.8, z), RGB(70, 220, 255), 7, 1.2)
 		end
-		emisor(raiz, V(0, -0.1, 2.9), {Name = "Chispas", Texture = "rbxassetid://114889203505844", FlipbookLayout = Enum.ParticleFlipbookLayout.Grid4x4, FlipbookMode = Enum.ParticleFlipbookMode.Random, FlipbookStartRandom = true,
-			Color = ColorSequence.new(RGB(80, 230, 255), RGB(255, 80, 210)), LightEmission = 1, LightInfluence = 0, Rate = 10, Lifetime = NumberRange.new(0.35, 0.7),
+		emisor(raiz, V(0, -0.1, 2.9), {Name = "Chispas", Texture = "rbxassetid://76295759432088",
+			Color = ColorSequence.new(RGB(80, 230, 255), RGB(255, 80, 210)), LightEmission = 1, LightInfluence = 0, Rate = 16, Lifetime = NumberRange.new(0.35, 0.7),
 			Speed = NumberRange.new(2, 4), SpreadAngle = Vector2.new(18, 10), EmissionDirection = Enum.NormalId.Back, Rotation = NumberRange.new(0, 360),
 			Size = curva({0, 0.5}, {1, 0.1}), Transparency = curva({0, 0.1}, {1, 1})})
 	end,

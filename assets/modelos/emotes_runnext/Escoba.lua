@@ -80,11 +80,11 @@ return {
 	},
 	vfxObjeto = function(raiz)
 		-- estela magica que sale de la paja y farol encendido
-		emisor(raiz, V(0, -0.1, 3.1), {Name = "Magia", Texture = "rbxassetid://114889203505844", FlipbookLayout = Enum.ParticleFlipbookLayout.Grid4x4, FlipbookMode = Enum.ParticleFlipbookMode.Random, FlipbookStartRandom = true,
-			Color = ColorSequence.new(RGB(214, 150, 255), RGB(150, 90, 255)), LightEmission = 0.8, LightInfluence = 0, Rate = 16, Lifetime = NumberRange.new(0.7, 1.3),
+		emisor(raiz, V(0, -0.1, 3.1), {Name = "Magia", Texture = "rbxassetid://114889203505844", FlipbookLayout = Enum.ParticleFlipbookLayout.Grid8x8, FlipbookMode = Enum.ParticleFlipbookMode.Loop, FlipbookStartRandom = true,
+			Color = ColorSequence.new(RGB(214, 150, 255), RGB(150, 90, 255)), LightEmission = 0.8, LightInfluence = 0, Rate = 7, Lifetime = NumberRange.new(0.7, 1.3),
 			Speed = NumberRange.new(1, 3), SpreadAngle = Vector2.new(35, 35), EmissionDirection = Enum.NormalId.Back, Drag = 1.5, Rotation = NumberRange.new(0, 360), RotSpeed = NumberRange.new(-60, 60),
-			Size = curva({0, 0.2}, {0.2, 0.75}, {1, 0.1}), Transparency = curva({0, 0.1}, {0.7, 0.2}, {1, 1})})
-		emisor(raiz, V(0, -0.1, 3.0), {Name = "Humo", Texture = "rbxassetid://85711342217814", FlipbookLayout = Enum.ParticleFlipbookLayout.Grid4x4, FlipbookMode = Enum.ParticleFlipbookMode.OneShot,
+			Size = curva({0, 1.2}, {0.3, 2.4}, {1, 2.8}), Transparency = curva({0, 0.1}, {0.7, 0.2}, {1, 1})})
+		emisor(raiz, V(0, -0.1, 3.0), {Name = "Humo", Texture = "rbxassetid://85711342217814", FlipbookLayout = Enum.ParticleFlipbookLayout.Grid8x8, FlipbookMode = Enum.ParticleFlipbookMode.OneShot,
 			Color = ColorSequence.new(RGB(150, 80, 220), RGB(60, 30, 110)), LightEmission = 0.25, LightInfluence = 0, Rate = 6, Lifetime = NumberRange.new(0.8, 1.2),
 			Speed = NumberRange.new(1, 2), SpreadAngle = Vector2.new(20, 20), EmissionDirection = Enum.NormalId.Back, Rotation = NumberRange.new(0, 360),
 			Size = NumberSequence.new(0.9, 2), Transparency = curva({0, 1}, {0.15, 0.55}, {1, 1})})
